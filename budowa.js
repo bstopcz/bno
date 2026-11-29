@@ -328,7 +328,77 @@
     return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
   }
 
-  const hasChoice = (l) => l.nv > 1 && l.gap <= CHOICE_GAP;
+  // Wybór jest prawdziwy tylko wtedy, gdy coś trzeba obiec: dwie prawie równe kreski przez otwarte pole to żaden wariant,
+  // dlatego najszybsza droga musi być co najmniej o 12% dłuższa od linii prostej.
+  const hasChoice = (l) => l.nv > 1 && l.gap <= CHOICE_GAP && l.ratio >= 1.12;
+
+  // ---- szybka ocena wielu kandydatów naraz ----
+  // Zamiast szukać drogi osobno do każdego kandydata (kilka przeszukań na kandydata), raz "rozlewamy" czas biegu
+  // od bieżącego punktu po okolicy (Dijkstra do zadanego kosztu). Z tego jednego rozlania znamy najszybszą drogę
+  // do każdego kandydata, a wybór wariantu poznajemy po tym, że w pobliżu kandydata są pola, do których najszybsza
+  // droga prowadzi zupełnie inną stroną i które są prawie tak samo "daleko".
+  function makeFlood(cost, w, h) {
+    const n = w * h, dist = new Float32Array(n).fill(Infinity), parent = new Int32Array(n).fill(-1);
+    let touched = [];
+    const DX = [1, -1, 0, 0, 1, 1, -1, -1], DY = [0, 0, 1, -1, 1, -1, 1, -1];
+    function run(sx, sy, maxCost) {
+      for (const i of touched) { dist[i] = Infinity; parent[i] = -1; }
+      touched = [];
+      const hk = [], hi = []; // kopiec: klucze i pola
+      const push = (k, i) => { let c = hk.length; hk.push(k); hi.push(i); while (c > 0) { const p = (c - 1) >> 1; if (hk[p] <= k) break; hk[c] = hk[p]; hi[c] = hi[p]; c = p; } hk[c] = k; hi[c] = i; };
+      const pop = () => {
+        const top = hi[0], k = hk.pop(), i = hi.pop(), len = hk.length;
+        if (len) { let c = 0; for (;;) { let a = 2 * c + 1; if (a >= len) break; if (a + 1 < len && hk[a + 1] < hk[a]) a++; if (hk[a] >= k) break; hk[c] = hk[a]; hi[c] = hi[a]; c = a; } hk[c] = k; hi[c] = i; }
+        return top;
+      };
+      const s0 = sy * w + sx;
+      dist[s0] = 0; touched.push(s0); push(0, s0);
+      while (hk.length) {
+        const key = hk[0], i = pop();
+        if (key > dist[i]) continue;
+        if (key > maxCost) break;
+        const x = i % w, y = (i / w) | 0, ci = cost[i];
+        for (let k = 0; k < 8; k++) {
+          const nx = x + DX[k], ny = y + DY[k];
+          if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+          const j = ny * w + nx, cj = cost[j];
+          if (cj === Infinity) continue;
+          if (k >= 4 && (cost[y * w + nx] === Infinity || cost[ny * w + x] === Infinity)) continue; // bez ścinania rogów przeszkód
+          const nd = Math.fround(key + (ci + cj) * (k >= 4 ? 0.7071 : 0.5)); // ta sama precyzja co tablica dist, inaczej pola wracałyby do kolejki bez końca
+          if (nd < dist[j]) { if (dist[j] === Infinity) touched.push(j); dist[j] = nd; parent[j] = i; push(nd, j); }
+        }
+      }
+    }
+    // przodek pola i, do którego koszt od startu wynosi mniej więcej "at"
+    const ancestor = (i, at) => { while (parent[i] >= 0 && dist[i] > at) i = parent[i]; return i; };
+    // Ocena drogi do pola b: długość w polach, udział łatwego terenu, czy jest wybór i jak blisko czasem jest druga droga.
+    function leg(b) {
+      const db = dist[b];
+      if (db === Infinity) return null;
+      let len = 0, easy = 0, steps = 0;
+      for (let i = b; parent[i] >= 0; i = parent[i]) { const pi = parent[i]; const st = (i % w !== pi % w && ((i / w) | 0) !== ((pi / w) | 0)) ? 1.4142 : 1; len += st; if (cost[i] <= 1.3) easy += st; steps++; }
+      const bx = b % w, by = (b / w) | 0, mid = ancestor(b, db / 2), mx = mid % w, my = (mid / w) | 0;
+      const apart = Math.max(8, len * 0.12), rho = Math.max(4, db * 0.09);
+      let gap = 1;
+      for (let ring = 1; ring <= 3; ring++) for (let a = 0; a < 16; a++) {
+        const r = rho * ring / 3, cx = Math.round(bx + Math.cos(a * Math.PI / 8) * r), cy = Math.round(by + Math.sin(a * Math.PI / 8) * r);
+        if (cx < 0 || cy < 0 || cx >= w || cy >= h) continue;
+        const c = cy * w + cx, dc = dist[c];
+        if (dc === Infinity) continue;
+        // dojście z pola c do b po prostej: musi być wolne od przeszkód
+        let hop = 0, clear = true;
+        const n2 = Math.max(1, Math.round(r));
+        for (let q = 1; q <= n2 && clear; q++) { const v = cost[Math.round(cy + (by - cy) * q / n2) * w + Math.round(cx + (bx - cx) * q / n2)]; if (v === Infinity) clear = false; else hop += v * r / n2; }
+        if (!clear) continue;
+        const g = (dc + hop) / db - 1;
+        if (g >= gap || g > 0.3) continue;
+        const m2 = ancestor(c, db / 2);
+        if (Math.hypot(m2 % w - mx, ((m2 / w) | 0) - my) > apart) gap = Math.max(0, g);
+      }
+      return { len, easy: len ? easy / len : 0, nv: gap <= 0.3 ? 2 : 1, gap };
+    }
+    return { run, leg, dist };
+  }
 
   // Ocena przebiegu pod poziom (0 = zły, 1 = wzorcowy). s: { d, len, ratio, easy, nv, gap }.
   function rate(s, forest, level) {
@@ -377,6 +447,7 @@
     const twist = !forest && level !== 'easy'; // sprint średni i trudny: trasa ma być pokręcona i pełna wyborów
     const FLOOR = forest ? 60 : 35; // najkrótszy dopuszczalny przebieg w metrach
     const controls = [{ x: start.x, y: start.y, type: 'start', code: 'S1', name: 'start' }], legs = [];
+    const flood = o.flood || makeFlood(cost, w, h);
     const used = new Set();
     let cur = start, prev = null, left = o.lengthM, lastBand = -1, sumD = 0, sumLen = 0;
     const evalLeg = (a, b) => {
@@ -402,7 +473,7 @@
       // Liczona co krok, bo dopiero ułożone przebiegi pokazują, ile na tej mapie droga nadkłada względem kreski.
       const need = Math.max(1, minN - (controls.length - 1));
       const sc = Math.max(0.15, Math.min(1, leftS / (need + 2.5) / profAvg));
-      const L = P.legs.map((l) => [l[0] * sc, l[1] * sc, l[2]]), sep = Math.max(12, P.sep * sc);
+      const L = P.legs.map((l) => [l[0] * sc, l[1] * sc, l[2]]), sep = Math.max(forest ? 40 : 25, P.sep * sc);
       const minLeg = L[0][0], maxLeg = L[L.length - 1][1], avgLeg = profAvg * sc;
       const cap = left / (need + 1) * 2.2; // najdłuższa droga, na jaką stać jeden przebieg, żeby starczyło na resztę punktów
       const placed = controls.length - 1;
@@ -441,34 +512,53 @@
           let spread = 1e9;
           for (const c of controls) spread = Math.min(spread, m(c, s));
           pre += Math.min(0.5, spread / maxLeg * 0.5);
+          let crowd = 0; // gromada punktów w jednym miejscu jest nieczytelna na mapie i nudna w biegu
+          for (const c of controls) if (m(c, s) < (forest ? 150 : 90)) crowd++;
+          pre -= Math.max(0, crowd - 1) * 0.5;
           // przebieg dłuższy, niż zakłada plan, zjada długość potrzebną na pozostałe punkty
           pre -= Math.max(0, d - L[band][1]) / avgLeg * 0.8;
           // przebieg przecinający wcześniejsze przebiegi oznacza kręcenie się w tym samym miejscu
           let cross = 0;
           for (let q = 0; q + 2 < controls.length; q++) if (crosses(controls[q], controls[q + 1], cur, s)) cross++;
-          if (!twist) pre -= Math.min(1.2, cross * 0.6); // w sprincie krzyżowanie się przebiegów jest zaletą
+          pre -= Math.min(1.2, cross * (twist ? 0.3 : 0.6)); // w sprincie pojedyncze skrzyżowanie nie szkodzi, ale gwiazda wracająca w to samo miejsce tak
           // Trasa ma być pętlą: odległość od mety rośnie do połowy trasy i potem maleje (jak na okręgu), dzięki czemu
           // trasa obchodzi mapę i nie kończy się gromadą punktów przy mecie. S = cała trasa "po kresce".
           const S = o.lengthM / re, tAfter = clamp01(1 - (leftS - d) / S), far = 0.25 * S;
-          pre -= Math.min(1, Math.abs(back - far * Math.sin(Math.PI * tAfter)) / far) * (twist ? 0.35 : 0.9);
+          pre -= Math.min(1, Math.abs(back - far * Math.sin(Math.PI * tAfter)) / far) * (twist ? 0.7 : 0.9);
           cands.push({ s, pre, t });
         }
       }
       if (!cands.length) break;
       cands.sort((p, q) => q.pre - p.pre);
-      // sprint: dopóki przebiegów z wariantami jest za mało, liczymy dwa razy więcej kandydatów i mocno premiujemy te z wyborem
+      // Ocena kandydatów z jednego rozlania (patrz makeFlood); prawdziwe warianty liczymy dopiero dla wybranego.
       const behind = twist && legs.filter(hasChoice).length < Math.ceil((legs.length + 1) * CHOICE_SHARE[level]);
-      const tries = behind ? P.tries * 2 : P.tries;
-      let best = null;
-      for (const c of cands.slice(0, tries)) {
-        const st = evalLeg(cur, c.s);
-        if (!st) continue;
+      const top = cands.slice(0, 60);
+      let far = 0;
+      for (const c of top) far = Math.max(far, m(cur, c.s));
+      flood.run(cur.x, cur.y, far / mpp * 2.4 + 40);
+      const ranked = [];
+      for (const c of top) {
+        const q = flood.leg(c.s.y * w + c.s.x);
+        if (!q) continue;
+        const d = m(cur, c.s), len = q.len * mpp * 0.96; // droga z rozlania jest lekko "schodkowa"
+        const st = { d, len, ratio: len / Math.max(d, 1), easy: q.easy, nv: q.nv, gap: q.gap };
         if (st.ratio > 3.2) continue; // punkt po drugiej stronie długiej przeszkody: taki przebieg to tylko bieganie dookoła
-        const val = st.score + c.pre * 0.5 + (twist && hasChoice(st) && st.len <= cap ? (behind ? 1 : 0.3) : 0) - (st.len > cap ? 2 + st.len / cap : 0); // za drogi przebieg bierzemy tylko, gdy nie ma innego
-        if (!best || val > best.val) best = { val, st, c };
+        st.score = rate(st, forest, level);
+        ranked.push({ c, val: st.score + c.pre * 0.5 + (twist && hasChoice(st) && len <= cap ? (behind ? 1 : 0.3) : 0) - (len > cap ? 2 + len / cap : 0) });
+      }
+      ranked.sort((p, q) => q.val - p.val);
+      // Szybka ocena jest przybliżeniem, więc kilku najlepszych kandydatów liczymy naprawdę i wybieramy spośród nich
+      // (w sprincie średnim i trudnym trzech, bo tam liczy się, czy wybór wariantu rzeczywiście istnieje).
+      let best = null;
+      for (const r of ranked.slice(0, twist ? 3 : 2)) {
+        const st = evalLeg(cur, r.c.s);
+        if (!st || st.ratio > 3.2) { used.add(r.c.s); continue; }
+        const val = st.score + r.c.pre * 0.5 + (twist && hasChoice(st) && st.len <= cap ? (behind ? 1 : 0.3) : 0) - (st.len > cap ? 2 + st.len / cap : 0);
+        if (!best || val > best.val) best = { val, st, c: r.c };
+        if (!twist) break;
       }
       if (o.onProgress) { o.onProgress(clamp01(1 - (left - m(cur, finish)) / total)); await new Promise((res) => setTimeout(res, 0)); }
-      if (!best) { for (const c of cands.slice(0, tries)) used.add(c.s); continue; }
+      if (!best) { for (const c of top.slice(0, 8)) used.add(c.s); continue; }
       const s = best.c.s;
       used.add(s);
       best.st.turn = best.c.t;
@@ -507,40 +597,40 @@
     // Sprint średni i trudny: co najmniej połowa przebiegów ma mieć nieoczywisty wybór drogi. Gdy jest ich mniej,
     // przestawiamy punkty: punkt, przy którym brakuje wyboru, próbujemy przenieść w sąsiednie miejsce, które daje
     // więcej przebiegów z wariantami (i nie wydłuża tych dwóch przebiegów o więcej niż jedną czwartą).
+    // Robimy to tylko w razie potrzeby i najwyżej po 4 miejsca na punkt, bo każde sprawdzenie to dwa pełne liczenia drogi.
     if (twist) {
       const blocked = (a, b) => { let hit = 0; for (let q = 1; q < 24; q++) if (cost[Math.round(a.y + (b.y - a.y) * q / 24) * w + Math.round(a.x + (b.x - a.x) * q / 24)] === Infinity) hit++; return hit / 23; };
       const share = () => legs.filter(hasChoice).length / legs.length;
-      for (let round = 0; round < 2 && share() < CHOICE_SHARE[level]; round++) {
-        for (let i = 1; i < controls.length - 1 && share() < CHOICE_SHARE[level]; i++) {
-          const a = controls[i - 1], c = controls[i], b = controls[i + 1], l1 = legs[i - 1], l2 = legs[i];
-          const have = (hasChoice(l1) ? 1 : 0) + (hasChoice(l2) ? 1 : 0);
-          if (have === 2 || l1.blocked || l2.blocked) continue;
-          const reach = Math.min(150, Math.max(40, Math.min(l1.d, l2.d) * 0.7)), alts = [];
-          for (const q of pool) {
-            if (used.has(q)) continue;
-            const dc = m(c, q);
-            if (dc < 15 || dc > reach || m(a, q) < FLOOR || m(q, b) < FLOOR) continue;
-            let near = false;
-            for (const k of controls) if (k !== c && m(k, q) < 15) { near = true; break; }
-            if (!near) alts.push({ q, v: blocked(a, q) + blocked(q, b) });
-          }
-          alts.sort((x, y) => y.v - x.v);
-          let pick = null;
-          for (const alt of alts.slice(0, 6)) {
-            const n1 = evalLeg(a, alt.q), n2 = n1 && evalLeg(alt.q, b);
-            if (!n2 || n1.len + n2.len > (l1.len + l2.len) * 1.25 + 30 || n1.ratio > 3.2 || n2.ratio > 3.2) continue;
-            const got = (hasChoice(n1) ? 1 : 0) + (hasChoice(n2) ? 1 : 0);
-            if (got > (pick ? pick.got : have)) pick = { got, n1, n2, q: alt.q };
-            if (got === 2) break;
-          }
-          if (o.onProgress) { o.onProgress(1); await new Promise((res) => setTimeout(res, 0)); }
-          if (!pick) continue;
-          used.add(pick.q);
-          legs[i - 1] = pick.n1; legs[i] = pick.n2;
-          controls[i] = { x: pick.q.x, y: pick.q.y, type: 'punkt', code: '', name: pick.q.name, dPath: pick.q.dPath, tech: pick.q.tech };
+      for (let i = 1; i < controls.length - 1 && share() < 0.55; i++) {
+        const a = controls[i - 1], c = controls[i], b = controls[i + 1], l1 = legs[i - 1], l2 = legs[i];
+        const have = (hasChoice(l1) ? 1 : 0) + (hasChoice(l2) ? 1 : 0);
+        if (have === 2 || l1.blocked || l2.blocked) continue;
+        const reach = Math.min(150, Math.max(40, Math.min(l1.d, l2.d) * 0.7)), alts = [];
+        for (const q of pool) {
+          if (used.has(q)) continue;
+          const dc = m(c, q);
+          if (dc < 15 || dc > reach || m(a, q) < FLOOR || m(q, b) < FLOOR) continue;
+          let near = false;
+          for (const k of controls) if (k !== c && m(k, q) < 25) { near = true; break; }
+          if (!near) alts.push({ q, v: blocked(a, q) + blocked(q, b) });
         }
+        alts.sort((x, y) => y.v - x.v);
+        let pick = null;
+        for (const alt of alts.slice(0, 4)) {
+          const n1 = evalLeg(a, alt.q), n2 = n1 && evalLeg(alt.q, b);
+          if (!n2 || n1.len + n2.len > (l1.len + l2.len) * 1.25 + 30 || n1.ratio > 3.2 || n2.ratio > 3.2) continue;
+          const got = (hasChoice(n1) ? 1 : 0) + (hasChoice(n2) ? 1 : 0);
+          if (got > (pick ? pick.got : have)) pick = { got, n1, n2, q: alt.q };
+          if (got === 2) break;
+        }
+        if (o.onProgress) { o.onProgress(1); await new Promise((res) => setTimeout(res, 0)); }
+        if (!pick) continue;
+        used.add(pick.q);
+        legs[i - 1] = pick.n1; legs[i] = pick.n2;
+        controls[i] = { x: pick.q.x, y: pick.q.y, type: 'punkt', code: '', name: pick.q.name, dPath: pick.q.dPath, tech: pick.q.tech };
       }
-      if (share() < 0.5) notes.push(`Przebiegów z nieoczywistym wyborem drogi jest ${Math.round(share() * 100)}%, a miała być co najmniej połowa: w zasięgu tej trasy mapa nie daje więcej. Spróbuj „Ułóż inną”, dłuższej trasy albo startu w gęściej zabudowanej części.`);
+      const sh = legs.filter(hasChoice).length / legs.length;
+      if (sh < 0.5) notes.push(`Przebiegów z nieoczywistym wyborem drogi jest ${Math.round(sh * 100)}%, a miała być co najmniej połowa: w zasięgu tej trasy mapa nie daje więcej. Spróbuj „Ułóż inną”, dłuższej trasy albo startu w gęściej zabudowanej części.`);
     }
     // po wstawieniach: kody po kolei i zmiany kierunku od nowa
     let code = FIRST_CODE;
@@ -558,14 +648,15 @@
   }
 
   // Układanie z powtórkami. Trasa zależy od losowania, a sprint średni i trudny ma mieć co najmniej połowę przebiegów
-  // z nieoczywistym wyborem drogi: gdy próba tego nie spełnia, układamy od nowa (do 4 prób) i zostawiamy najlepszą.
+  // z nieoczywistym wyborem drogi: gdy próba tego nie spełnia, układamy od nowa (do 3 prób) i zostawiamy najlepszą.
   // To samo ziarno nadal daje tę samą trasę.
   async function generate(o) {
     const twist = !o.g.forest && o.level !== 'easy', share = (r) => r.legs.filter(hasChoice).length / r.legs.length;
     let best = null, err = null;
-    for (let k = 0; k < (twist ? 4 : 1); k++) {
+    const flood = makeFlood(o.g.cost, o.g.w, o.g.h);
+    for (let k = 0; k < (twist ? 3 : 1); k++) {
       let r = null;
-      try { r = await generateOnce(Object.assign({}, o, { seed: (o.seed || 1) * 1009 + k * 7919, attempt: k })); } catch (e) { err = e; }
+      try { r = await generateOnce(Object.assign({}, o, { seed: (o.seed || 1) * 1009 + k * 7919, attempt: k, flood })); } catch (e) { err = e; }
       if (r && (!best || share(r) > share(best))) best = r;
       if (best && (!twist || share(best) >= 0.5)) break;
     }
