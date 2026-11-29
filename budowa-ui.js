@@ -183,8 +183,8 @@
       };
       const level = $('blevel').value;
       result = await B.generate({ g: wg, sites: work.sites, level, lengthM, start: snap(start), finish: finish ? snap(finish) : null, seed,
-        onProgress: (v) => status(`Układam trasę… ${Math.round(v * 100)}% (sprint średni i trudny bywa układany kilka razy, aż połowa przebiegów ma warianty)`) });
-      status(`Gotowe: trasa ${wg.forest ? 'leśna' : 'sprinterska'}, poziom ${B.LEVEL_NAMES[level]}. Miejsc na punkty na mapie: ${work.sites.list.length}.`);
+        onProgress: (v) => status(`Układam trasę… ${Math.round(v * 100)}% (KM16 i KM21 w sprincie bywają układane dwa razy)`) });
+      status(`Gotowe: trasa ${wg.forest ? 'leśna' : 'sprinterska'}, kategoria ${B.LEVEL_NAMES[level]}. Miejsc na punkty na mapie: ${work.sites.list.length}.`);
       showResult(level);
     } catch (err) {
       result = null; $('bresult').hidden = true;
@@ -202,14 +202,14 @@
     const body = $('blegs'); body.replaceChildren();
     result.legs.forEach((l, i) => {
       const c = result.controls[i + 1], tr = document.createElement('tr');
-      const grade = l.blocked ? 'brak przejścia' : c.type === 'meta' ? '–' : l.score >= 0.7 ? 'bardzo dobry' : l.score >= 0.45 ? 'dobry' : l.score >= 0.25 ? 'przeciętny' : 'słaby';
+      const grade = l.blocked ? 'brak przejścia' : !result.forest && l.q != null ? `wybór ${l.q} / 3` : c.type === 'meta' ? '–' : l.score >= 0.7 ? 'bardzo dobry' : l.score >= 0.45 ? 'dobry' : l.score >= 0.25 ? 'przeciętny' : 'słaby';
       const cells = [c.type === 'meta' ? `${i + 1}. meta` : `${i + 1}. (${c.code}) ${c.name}` + (result.forest ? `, ${c.dPath} m od ścieżki` : ''),
         Math.round(l.d) + ' m', Math.round(l.len) + ' m',
         l.nv > 1 ? `${l.nv} · ${'ABC'[1]} +${Math.round(l.gap * 100)}%` : '1', Math.round(l.easy * 100) + '%', l.turn == null ? '–' : Math.round(l.turn) + '°', grade];
-      cells.forEach((t, k) => { const td = document.createElement('td'); td.textContent = t; if (k === 6 && c.type !== 'meta') td.className = l.score >= 0.7 ? 'good' : l.score < 0.25 ? 'weak' : ''; tr.append(td); });
+      cells.forEach((t, k) => { const td = document.createElement('td'); td.textContent = t; if (k === 6 && (c.type !== 'meta' || !result.forest)) td.className = (result.forest ? l.score >= 0.7 : l.q >= 2) ? 'good' : (result.forest ? l.score < 0.25 : l.q === 0) ? 'weak' : ''; tr.append(td); });
       body.append(tr);
     });
-    const names = { easy: 'łatwa', medium: 'średnia', hard: 'trudna' };
+    const names = { easy: 'KM12', medium: 'KM16', hard: 'KM21' };
     $('bname').value = `${names[level]} ${km(result.lengthM)} km` + (seed > 1 ? ` (${seed})` : '');
     $('bdone').textContent = '';
     $('bresult').hidden = false;

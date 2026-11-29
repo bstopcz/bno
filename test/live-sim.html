@@ -568,11 +568,11 @@
         <option value="forest">las – middle</option>
       </select>
     </label>
-    <label class="mode">Poziom:
+    <label class="mode">Kategoria:
       <select id="blevel">
-        <option value="easy">łatwy – jak KM10</option>
-        <option value="medium" selected>średni – jak KM14–16</option>
-        <option value="hard">trudny – jak KM21</option>
+        <option value="easy">KM12</option>
+        <option value="medium" selected>KM16</option>
+        <option value="hard">KM21</option>
       </select>
     </label>
     <label class="mode">Długość trasy po najszybszych wariantach [km]:
@@ -620,14 +620,29 @@
           Z plikiem OCAD rogi i końce płotów są brane prosto z wierzchołków linii na mapie.</li>
       <li><b>Długość i liczba punktów.</b> Długość liczona jest po najszybszych wariantach, nie po kresce. Trasa łatwa ma co najmniej 11 punktów,
           średnia 15, trudna 22 – przy krótkiej trasie apka skraca przebiegi, żeby tyle się zmieściło.</li>
-      <li><b>Sprint.</b> Łatwy: krótkie przebiegi z jedną oczywistą drogą. Średni i trudny: trasa ma być pokręcona – ostre zmiany kierunku
-          na punktach, przebiegi mogą się krzyżować – i co najmniej połowa przebiegów ma mieć nieoczywisty wybór drogi, czyli drugi wariant
-          wolniejszy najwyżej o 15%. Apka układa taką trasę do czterech razy i zostawia najlepszą; gdy mapa nie daje połowy, pisze o tym pod trasą.
-          Trudny ma dodatkowo przebiegi krótkie, średnie i długie na zmianę.</li>
-      <li><b>Las (middle).</b> Łatwy: punkty na ścieżkach i przy nich, droga prowadzi ścieżkami. Średni: punkty do ok. 60 m od ścieżki, pół drogi terenem.
-          Trudny: punkty daleko od ścieżek, krótkie przebiegi przez teren, na każdym punkcie zmiana kierunku.</li>
-      <li><b>Ocena przebiegu</b> mówi, jak dobrze przebieg pasuje do wybranego poziomu – nie, czy jest „ładny”. Na mapie rysowane są warianty każdego
-          przebiegu: najszybszy czerwony, pozostałe niebieski i pomarańczowy.</li>
+      <li><b>Sprint – zasady.</b> Punkty są technicznie łatwe (wyraźne rogi), trudny ma być wybór drogi. Każdy przebieg dostaje ocenę
+          w skali używanej przez IOF do oceny tras sprinterskich: <b>0</b> – brak wyboru, <b>1</b> – dwie podobne drogi, łatwe do zauważenia,
+          <b>2</b> – kilka dróg albo jedna dłuższa i złożona w wykonaniu, <b>3</b> – złożony wybór z wieloma punktami decyzji.
+          Dobra trasa elity ma średnio ok. 1,4 na przebieg, słaba 0,6–0,75. Do tego dużo punktów (średni przebieg 110–130 m),
+          dużo zmian kierunku, długie przebiegi tylko z oceną 2–3 i ostry zwrot na punkcie tam, gdzie się da
+          („najbardziej oczywiste wyjście z punktu nie powinno być najlepsze”).</li>
+      <li><b>Sprint – kategorie.</b> KM12: krótkie przebiegi, jedna droga albo łatwy wybór (cel: średnio 0,5). KM16: wybór na większości
+          przebiegów (cel 1,0). KM21: jak najwyższa ocena (cel 1,4), przebiegi krótkie, średnie i kilka długich.
+          Gdy pierwsza ułożona trasa KM16 albo KM21 nie sięga celu, apka układa drugą (z przestawianiem punktów) i zostawia lepszą;
+          gdy i ta jest wyraźnie poniżej celu, pisze o tym pod trasą. Pod trasą jest też udział przebiegów, na których druga droga jest wolniejsza najwyżej o 15%.</li>
+      <li><b>Las – kategorie</b> (poziomy trudności technicznej TD3, TD4, TD5). <b>KM12</b>: punkt na ścieżce, płocie, strumieniu albo na wyraźnym
+          obiekcie do 30 m od nich; do punktu da się dojść liniami; przebiegi 100–400 m, co najmniej 10 punktów.
+          <b>KM16</b>: punkty w lesie do ok. 120 m od linii, za punktem ma być linia zatrzymująca (ścieżka, płot, strumień w zasięgu 150 m),
+          przebiegi różnej długości. <b>KM21 (middle)</b>: punkty daleko od linii, gęsto, zmiany kierunku i zmiany tempa
+          (inny teren na kolejnych przebiegach), bez bardzo długich przebiegów.</li>
+      <li><b>Zasady wspólne.</b> Bez zawracania pod ostrym kątem. Punkty nie bliżej niż 30 m od siebie w lesie (60 m, gdy stoją na takich
+          samych obiektach), w sprincie 25 m (30 m przy takich samych obiektach).</li>
+      <li><b>Kolumna „Ocena”.</b> W sprincie to ocena wyboru drogi 0–3. W lesie mówi, jak dobrze przebieg pasuje do kategorii.
+          Na mapie rysowane są warianty każdego przebiegu: najszybszy czerwony, pozostałe niebieski i pomarańczowy.</li>
+      <li><b>Źródła zasad.</b> IOF Competition Rules (Appendix 2 – zasady budowy tras, opisy konkurencji sprint i middle);
+          D. May, „What makes a good Sprint course?” (IOF Foot-O Commission, 2012); British Orienteering, poradniki
+          „Planning the Orange / Light Green / Green courses”. Przypisanie KM12 → TD3, KM16 → TD4, KM21 → TD5 jest przybliżeniem:
+          polskich wytycznych PZOS z takim podziałem nie znalazłem.</li>
       <li><b>Co dalej.</b> „Dodaj trasę do mapy” wstawia ją do zakładki „Na żywo” (można po niej biec) i do paczki treningu z „Generacji danych”.
           „Pobierz trasę (IOF XML)” daje plik do wczytania w OCAD Course Setting albo Purple Pen – ta droga nie była jeszcze sprawdzona w OCAD-zie.</li>
     </ol>
