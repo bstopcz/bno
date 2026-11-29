@@ -1,0 +1,487 @@
+// Generator map: z publicznych danych (wysokości GUGiK, OpenStreetMap) układa podkład mapy do biegu na orientację
+// i zapisuje go jako plik OCAD. Symbole i kolory bierze z pliku-wzorca (dowolna mapa OCAD 10/11 z właściwym zestawem
+// symboli): nowy plik ma te same symbole, ale tylko nowe obiekty. Wszystko liczy się w przeglądarce.
+(function (root) {
+  'use strict';
+  const node = typeof module !== 'undefined' && module.exports;
+  const Align = node ? require('./align.js') : root.BnoAlign;
+  const Symbols = node ? null : root.BnoSymbols;
+  const PUWG92 = { name: 'PUWG 1992', lon0: 19, k0: 0.9993, fe: 5e5, fn: -5300000 };
+  const toEN = (lat, lon) => Align.tmForward(lat, lon, PUWG92);
+
+  // ---------- wysokości: API GUGiK (numeryczny model terenu), lista punktów "północ wschód" ----------
+  const NMT_API = 'https://services.gugik.gov.pl/nmt/?request=GetHByPointList&list=';
+  const NMT_CHUNK = 250;   // punktów w jednym zapytaniu (dłuższe adresy serwer odrzuca)
+  const NMT_PARALLEL = 5;  // zapytań naraz – usługa jest publiczna, nie zalewamy jej
+
+  // Siatka wysokości dla prostokąta w PUWG 1992. Zwraca { w, h, step, e0, n0, z: Float32Array } (wiersz 0 = południe).
+  async function fetchHeights(e0, n0, e1, n1, step, onProgress) {
+    const w = Math.floor((e1 - e0) / step) + 1, h = Math.floor((n1 - n0) / step) + 1, z = new Float32Array(w * h).fill(NaN);
+    const chunks = [];
+    for (let i = 0; i < w * h; i += NMT_CHUNK) chunks.push(i);
+    let done = 0, next = 0;
+    async function worker() {
+      while (next < chunks.length) {
+        const start = chunks[next++], end = Math.min(w * h, start + NMT_CHUNK), list = [];
+        for (let i = start; i < end; i++) list.push((n0 + ((i / w) | 0) * step).toFixed(1) + '%20' + (e0 + (i % w) * step).toFixed(1));
+        // Usługa co jakiś czas (mniej więcej raz na kilka zapytań) odpowiada samymi zerami zamiast wysokości.
+        // Odpowiedź, w której wszystkie punkty mają dokładnie 0,0 albo liczba punktów się nie zgadza, traktujemy jak błąd i pytamy ponownie.
+        let vals = null;
+        for (let attempt = 0; attempt < 6 && vals == null; attempt++) {
+          try {
+            const r = await fetch(NMT_API + list.join(','));
+            if (r.ok) {
+              const got = (await r.text()).trim().split(',').map((part) => parseFloat(part.trim().split(/\s+/)[2]));
+              if (got.length === end - start && got.some((v) => isFinite(v) && v !== 0)) vals = got;
+            }
+          } catch (err) { /* ponawiamy */ }
+          if (vals == null) await new Promise((res) => setTimeout(res, 500 * (attempt + 1)));
+        }
+        if (vals == null) throw new Error('Usługa wysokości GUGiK nie odpowiada albo nie ma danych dla tego miejsca. Spróbuj ponownie za chwilę.');
+        for (let k = 0; k < vals.length; k++) if (isFinite(vals[k]) && vals[k] > -500 && vals[k] !== 0) z[start + k] = vals[k]; // pojedyncze 0,0 = brak danych w tym punkcie
+        if (onProgress) onProgress(++done / chunks.length);
+      }
+    }
+    await Promise.all(Array.from({ length: NMT_PARALLEL }, worker));
+    // dziury (brak danych) wypełniamy sąsiadami, żeby warstwice się nie rwały
+    for (let pass = 0; pass < 8; pass++) {
+      let holes = 0;
+      for (let i = 0; i < w * h; i++) {
+        if (!isNaN(z[i])) continue;
+        let s = 0, c = 0;
+        for (const j of [i - 1, i + 1, i - w, i + w]) if (j >= 0 && j < w * h && !isNaN(z[j])) { s += z[j]; c++; }
+        if (c) z[i] = s / c; else holes++;
+      }
+      if (!holes) break;
+    }
+    return { w, h, step, e0, n0, z };
+  }
+
+  // ---------- warstwice ----------
+  // Wygładzenie siatki (średnia 3x3, kilka razy): model co kilka metrów ma drobne schodki, które dawałyby poszarpane linie.
+  function smoothGrid(g, passes) {
+    let z = g.z;
+    for (let p = 0; p < passes; p++) {
+      const o = new Float32Array(z.length);
+      for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
+        let s = 0, c = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= g.w || yy >= g.h) continue;
+          const wgt = dx === 0 && dy === 0 ? 4 : dx === 0 || dy === 0 ? 2 : 1;
+          s += z[yy * g.w + xx] * wgt; c += wgt;
+        }
+        o[y * g.w + x] = s / c;
+      }
+      z = o;
+    }
+    return Object.assign({}, g, { z });
+  }
+  // Warstwice metodą "maszerujących kwadratów": [{ level, index (co piąta), pts: [E, N, E, N, ...], closed }].
+  function contours(g, interval) {
+    const { w, h, step, e0, n0, z } = g;
+    let lo = Infinity, hi = -Infinity;
+    for (const v of z) { if (v < lo) lo = v; if (v > hi) hi = v; }
+    const out = [];
+    for (let level = Math.ceil(lo / interval) * interval; level <= hi; level += interval) {
+      const L = level + 1e-4; // poziom dokładnie na węźle siatki dawałby zdegenerowane odcinki
+      const segs = new Map(); // klucz końca odcinka -> lista odcinków
+      const key = (x, y) => Math.round(x * 1000) + ':' + Math.round(y * 1000);
+      const add = (ax, ay, bx, by) => { const s = { a: [ax, ay], b: [bx, by], used: false }; for (const k of [key(ax, ay), key(bx, by)]) { if (!segs.has(k)) segs.set(k, []); segs.get(k).push(s); } };
+      for (let y = 0; y < h - 1; y++) for (let x = 0; x < w - 1; x++) {
+        const v0 = z[y * w + x], v1 = z[y * w + x + 1], v2 = z[(y + 1) * w + x + 1], v3 = z[(y + 1) * w + x];
+        const c = (v0 > L ? 1 : 0) | (v1 > L ? 2 : 0) | (v2 > L ? 4 : 0) | (v3 > L ? 8 : 0);
+        if (c === 0 || c === 15) continue;
+        const t = (a, b) => (L - a) / (b - a);
+        const S = [x + t(v0, v1), y], E = [x + 1, y + t(v1, v2)], N = [x + t(v3, v2), y + 1], Wd = [x, y + t(v0, v3)];
+        const pairs = { 1: [[Wd, S]], 2: [[S, E]], 3: [[Wd, E]], 4: [[E, N]], 5: [[Wd, N], [S, E]], 6: [[S, N]], 7: [[Wd, N]], 8: [[N, Wd]], 9: [[N, S]], 10: [[N, E], [S, Wd]], 11: [[N, E]], 12: [[E, Wd]], 13: [[E, S]], 14: [[S, Wd]] }[c];
+        for (const [p, q] of pairs) add(p[0], p[1], q[0], q[1]);
+      }
+      const all = new Set();
+      for (const list of segs.values()) for (const s of list) all.add(s);
+      for (const s0 of all) {
+        if (s0.used) continue;
+        s0.used = true;
+        const line = [s0.a, s0.b];
+        for (const forward of [true, false]) {
+          for (;;) {
+            const end = forward ? line[line.length - 1] : line[0];
+            const nxt = (segs.get(key(end[0], end[1])) || []).find((s) => !s.used);
+            if (!nxt) break;
+            nxt.used = true;
+            const other = key(nxt.a[0], nxt.a[1]) === key(end[0], end[1]) ? nxt.b : nxt.a;
+            if (forward) line.push(other); else line.unshift(other);
+          }
+        }
+        if (line.length < 4) continue;
+        const closed = key(line[0][0], line[0][1]) === key(line[line.length - 1][0], line[line.length - 1][1]);
+        let pts = line.map((p) => [e0 + p[0] * step, n0 + p[1] * step]);
+        for (let pass = 0; pass < 2; pass++) pts = chaikin(pts, closed);
+        pts = simplify(pts, step * 0.08);
+        let len = 0;
+        for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+        if (len < (closed ? step * 8 : step * 5)) continue; // okruchy
+        out.push({ level, index: Math.round(level / interval) % 5 === 0, closed, pts: pts.flat() });
+      }
+    }
+    return out;
+  }
+  function chaikin(pts, closed) { // ścinanie rogów: każda łamana staje się gładsza
+    const out = [], n = pts.length;
+    if (!closed) out.push(pts[0]);
+    for (let i = 0; i < n - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      out.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
+    }
+    if (closed) out.push(out[0]); else out.push(pts[n - 1]);
+    return out;
+  }
+  function simplify(pts, tol) { // Douglas-Peucker
+    if (pts.length < 3) return pts;
+    const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+    const stack = [[0, pts.length - 1]];
+    while (stack.length) {
+      const [a, b] = stack.pop();
+      let best = -1, bd = tol;
+      const ax = pts[a][0], ay = pts[a][1], dx = pts[b][0] - ax, dy = pts[b][1] - ay, len = Math.hypot(dx, dy) || 1;
+      for (let i = a + 1; i < b; i++) { const d = Math.abs((pts[i][0] - ax) * dy - (pts[i][1] - ay) * dx) / len; if (d > bd) { bd = d; best = i; } }
+      if (best > 0) { keep[best] = 1; stack.push([a, best], [best, b]); }
+    }
+    return pts.filter((p, i) => keep[i]);
+  }
+
+  // ---------- OpenStreetMap ----------
+  // Publiczne serwery Overpass bywają przeciążone, więc próbujemy kolejnych; każdy dostaje ograniczony czas na odpowiedź.
+  const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+  const OVERPASS_WAIT = 45000;
+  async function fetchOsm(south, west, north, east) {
+    const bb = `(${south},${west},${north},${east})`;
+    const q = `[out:json][timeout:60];(way["highway"]${bb};way["building"]${bb};relation["building"]${bb};way["barrier"]${bb};way["waterway"]${bb};`
+      + `way["natural"~"water|wetland|grassland|heath|scrub"]${bb};relation["natural"="water"]${bb};way["landuse"]${bb};relation["landuse"]${bb};`
+      + `way["leisure"~"park|pitch|garden|playground"]${bb};way["railway"="rail"]${bb};way["power"="line"]${bb};way["access"="private"]${bb};);out geom;`;
+    let last = null;
+    for (const url of OVERPASS) {
+      const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null, timer = ctl && setTimeout(() => ctl.abort(), OVERPASS_WAIT);
+      try {
+        const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctl ? ctl.signal : undefined });
+        if (timer) clearTimeout(timer);
+        if (r.ok) return await r.json();
+        last = new Error('OpenStreetMap (Overpass) odpowiedział błędem ' + r.status + '.');
+      } catch (err) { last = err; }
+    }
+    throw new Error('Nie udało się pobrać danych OpenStreetMap: ' + (last && last.message));
+  }
+
+  // Zamiana obiektów OSM na obiekty mapy. Zwraca [{ kind, type: 'line' | 'area', rings: [[E, N, ...], ...] }].
+  // sprint: ulice i chodniki stają się powierzchniami utwardzonymi o szerokości zależnej od rodzaju drogi.
+  const ROAD_W = { motorway: 12, trunk: 11, primary: 10, secondary: 9, tertiary: 8, residential: 6, unclassified: 6, living_street: 6, pedestrian: 6, service: 4, footway: 2.5, cycleway: 2.5, path: 2, steps: 2.5, track: 3 };
+  const PRIVATE_USE = /^(residential|industrial|commercial|retail|allotments|cemetery|military|garages|farmyard|railway|construction|education|religious)$/;
+  const OPEN_USE = /^(meadow|grass|recreation_ground|village_green|greenfield|brownfield)$/;
+  function osmFeatures(osm, sprint) {
+    const out = [];
+    const ring = (geom) => { const r = []; for (const p of geom) { const q = toEN(p.lat, p.lon); r.push(q.e, q.n); } return r; };
+    const closedGeom = (g) => g.length > 3 && g[0].lat === g[g.length - 1].lat && g[0].lon === g[g.length - 1].lon;
+    const area = (kind, rings) => { if (rings.length && rings[0].length >= 6) out.push({ kind, type: 'area', rings }); };
+    const line = (kind, r) => { if (r.length >= 4) out.push({ kind, type: 'line', rings: [r] }); };
+    for (const el of osm.elements || []) {
+      const t = el.tags || {};
+      let rings = null, closed = false;
+      if (el.type === 'way' && el.geometry) { rings = [ring(el.geometry)]; closed = closedGeom(el.geometry); }
+      else if (el.type === 'relation' && el.members) { // wielokąt z dziurami: najpierw zewnętrzne pierścienie, potem dziury
+        const outer = [], inner = [];
+        for (const m of el.members) if (m.type === 'way' && m.geometry && closedGeom(m.geometry)) (m.role === 'inner' ? inner : outer).push(ring(m.geometry));
+        if (!outer.length) continue;
+        rings = outer.length === 1 ? outer.concat(inner) : null;
+        if (!rings) { for (const o of outer) classifyArea(t, [o]); continue; }
+        closed = true;
+      } else continue;
+      if (t.building && closed) { area('building', rings); continue; }
+      if (t.highway) {
+        const h = t.highway;
+        if (/^(proposed|construction|platform|bus_stop|rest_area|services|elevator|corridor|razed|abandoned)$/.test(h)) continue;
+        if (closed && (t.area === 'yes' || h === 'pedestrian' && t.area !== 'no')) { area('paved', rings); continue; }
+        const unpaved = /^(unpaved|ground|dirt|earth|grass|sand|gravel|fine_gravel|compacted|mud|woodchips)$/.test(t.surface || '') || (h === 'path' && !t.surface) || h === 'track' || h === 'bridleway';
+        if (sprint && !unpaved) { const w = ROAD_W[h] || 4; area('paved', [buffer(rings[0], w / 2)]); continue; }
+        const major = /^(motorway|trunk|primary|secondary|tertiary)/.test(h), street = /^(residential|unclassified|living_street|service|pedestrian|road)/.test(h);
+        if (major) line('roadwide', rings[0]);
+        else if (street) line('road', rings[0]);
+        else if (h === 'track') line(/grade[45]/.test(t.tracktype || '') ? 'footpath' : 'track', rings[0]);
+        else if (/^(path|footway|cycleway|bridleway|steps)$/.test(h)) line(t.trail_visibility && /bad|horrible|no/.test(t.trail_visibility) ? 'faintpath' : unpaved && h === 'path' ? 'smallpath' : 'footpath', rings[0]);
+        continue;
+      }
+      if (t.barrier) {
+        if (/^(fence|wall|city_wall|guard_rail|retaining_wall)$/.test(t.barrier)) line(t.barrier === 'fence' ? 'fence' : 'wall', rings[0]);
+        else if (t.barrier === 'hedge') line('hedge', rings[0]);
+        continue;
+      }
+      if (t.waterway) {
+        if (/^(river|canal)$/.test(t.waterway)) line('river', rings[0]);
+        else if (/^(stream|ditch|drain)$/.test(t.waterway)) line(t.waterway === 'stream' ? 'stream' : 'ditch', rings[0]);
+        continue;
+      }
+      if (t.railway === 'rail') { line('railway', rings[0]); continue; }
+      if (t.power === 'line') { line('powerline', rings[0]); continue; }
+      if (closed) classifyArea(t, rings);
+    }
+    function classifyArea(t, rings) {
+      if (t.natural === 'water' || t.landuse === 'reservoir' || t.landuse === 'basin') return area('water', rings);
+      if (t.natural === 'wetland') return area('marsh', rings);
+      if (t.access === 'private' || PRIVATE_USE.test(t.landuse || '') || t.leisure === 'garden') { if (!sprint || t.access === 'private' || /^(allotments|cemetery|military|industrial|construction)$/.test(t.landuse || '')) area('private', rings); return; }
+      if (/^(farmland|orchard|vineyard|plant_nursery)$/.test(t.landuse || '')) return area('cult', rings);
+      if (OPEN_USE.test(t.landuse || '') || /^(park|pitch|playground)$/.test(t.leisure || '') || t.natural === 'grassland') return area('open', rings);
+      if (/^(heath|scrub)$/.test(t.natural || '')) return area('rough', rings);
+    }
+    return out;
+  }
+  // Pas o połowie szerokości r wokół łamanej (lewa strona tam, prawa z powrotem) – do rysowania ulic w sprincie.
+  function buffer(r, half) {
+    const n = r.length / 2, left = [], right = [];
+    for (let i = 0; i < n; i++) {
+      const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
+      let dx = r[2 * b] - r[2 * a], dy = r[2 * b + 1] - r[2 * a + 1];
+      const len = Math.hypot(dx, dy) || 1; dx /= len; dy /= len;
+      left.push(r[2 * i] - dy * half, r[2 * i + 1] + dx * half);
+      right.push(r[2 * i] + dy * half, r[2 * i + 1] - dx * half);
+    }
+    const out = left.slice();
+    for (let i = n - 1; i >= 0; i--) out.push(right[2 * i], right[2 * i + 1]);
+    return out;
+  }
+
+  // ---------- przycinanie do prostokąta ----------
+  function clipLine(r, e0, n0, e1, n1) { // łamana -> kawałki leżące w prostokącie
+    const inside = (x, y) => x >= e0 && x <= e1 && y >= n0 && y <= n1, parts = [];
+    let cur = [];
+    for (let i = 0; i < r.length - 2; i += 2) {
+      const seg = clipSeg(r[i], r[i + 1], r[i + 2], r[i + 3], e0, n0, e1, n1);
+      if (!seg) { if (cur.length >= 4) parts.push(cur); cur = []; continue; }
+      if (!cur.length || cur[cur.length - 2] !== seg[0] || cur[cur.length - 1] !== seg[1]) { if (cur.length >= 4) parts.push(cur); cur = [seg[0], seg[1]]; }
+      cur.push(seg[2], seg[3]);
+      if (!inside(r[i + 2], r[i + 3])) { if (cur.length >= 4) parts.push(cur); cur = []; }
+    }
+    if (cur.length >= 4) parts.push(cur);
+    return parts;
+  }
+  function clipSeg(x0, y0, x1, y1, e0, n0, e1, n1) { // Liang-Barsky
+    let t0 = 0, t1 = 1;
+    const dx = x1 - x0, dy = y1 - y0;
+    for (const [p, q] of [[-dx, x0 - e0], [dx, e1 - x0], [-dy, y0 - n0], [dy, n1 - y0]]) {
+      if (p === 0) { if (q < 0) return null; continue; }
+      const t = q / p;
+      if (p < 0) { if (t > t1) return null; if (t > t0) t0 = t; } else { if (t < t0) return null; if (t < t1) t1 = t; }
+    }
+    return [x0 + t0 * dx, y0 + t0 * dy, x0 + t1 * dx, y0 + t1 * dy];
+  }
+  function clipRing(r, e0, n0, e1, n1) { // Sutherland-Hodgman: wielokąt -> wielokąt w prostokącie
+    let pts = [];
+    for (let i = 0; i < r.length; i += 2) pts.push([r[i], r[i + 1]]);
+    const edges = [[(p) => p[0] >= e0, (a, b) => [e0, a[1] + (b[1] - a[1]) * (e0 - a[0]) / (b[0] - a[0])]], [(p) => p[0] <= e1, (a, b) => [e1, a[1] + (b[1] - a[1]) * (e1 - a[0]) / (b[0] - a[0])]],
+      [(p) => p[1] >= n0, (a, b) => [a[0] + (b[0] - a[0]) * (n0 - a[1]) / (b[1] - a[1]), n0]], [(p) => p[1] <= n1, (a, b) => [a[0] + (b[0] - a[0]) * (n1 - a[1]) / (b[1] - a[1]), n1]]];
+    for (const [isIn, cut] of edges) {
+      const out = [];
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length], ia = isIn(a), ib = isIn(b);
+        if (ia) out.push(a);
+        if (ia !== ib) out.push(cut(a, b));
+      }
+      pts = out;
+      if (pts.length < 3) return null;
+    }
+    return pts.flat();
+  }
+  function clipFeatures(list, e0, n0, e1, n1) {
+    const out = [];
+    for (const f of list) {
+      if (f.type === 'line') { for (const part of clipLine(f.rings[0], e0, n0, e1, n1)) out.push({ kind: f.kind, type: 'line', rings: [part] }); continue; }
+      const rings = [];
+      for (let i = 0; i < f.rings.length; i++) { const c = clipRing(f.rings[i], e0, n0, e1, n1); if (c) rings.push(c); else if (i === 0) break; }
+      if (rings.length) out.push({ kind: f.kind, type: 'area', rings });
+    }
+    return out;
+  }
+
+  // ---------- dobór symboli ze wzorca ----------
+  // Dla każdego rodzaju obiektu: numery główne symboli (w kolejności od najlepszego) w czterech zestawach.
+  const WANT = {
+    contour:      { type: 2, isom2017: [101], issprom2019: [101], isom2000: [101], issom2007: [101] },
+    indexcontour: { type: 2, isom2017: [102, 101], issprom2019: [102, 101], isom2000: [102, 101], issom2007: [102, 101] },
+    roadwide:     { type: 2, isom2017: [502, 503], issprom2019: [502, 503], isom2000: [502, 503, 504], issom2007: [] },
+    road:         { type: 2, isom2017: [503, 502], issprom2019: [503], isom2000: [504, 503, 505], issom2007: [] },
+    track:        { type: 2, isom2017: [504, 505], issprom2019: [505], isom2000: [505, 506], issom2007: [506] },
+    footpath:     { type: 2, isom2017: [505, 506], issprom2019: [505, 506], isom2000: [507, 506], issom2007: [506, 507] },
+    smallpath:    { type: 2, isom2017: [506, 505], issprom2019: [506, 505], isom2000: [508, 507], issom2007: [507, 506] },
+    faintpath:    { type: 2, isom2017: [507, 506], issprom2019: [507, 506], isom2000: [509, 508], issom2007: [508, 507] },
+    paved:        { type: 3, isom2017: [501], issprom2019: [501], isom2000: [529], issom2007: [529] },
+    building:     { type: 3, isom2017: [521], issprom2019: [521], isom2000: [526], issom2007: [526] },
+    fence:        { type: 2, isom2017: [518, 516], issprom2019: [518, 516], isom2000: [524, 522], issom2007: [524, 522] },
+    wall:         { type: 2, isom2017: [515, 513, 518], issprom2019: [515, 513, 518], isom2000: [521, 519, 524], issom2007: [521, 519, 524] },
+    hedge:        { type: 2, isom2017: [411, 518], issprom2019: [411, 518], isom2000: [524], issom2007: [421, 524] },
+    private:      { type: 3, isom2017: [520], issprom2019: [520], isom2000: [527, 528], issom2007: [527, 528] },
+    water:        { type: 3, isom2017: [301, 302], issprom2019: [301, 302], isom2000: [301, 302], issom2007: [304, 305] },
+    river:        { type: 2, isom2017: [304, 305], issprom2019: [304, 305], isom2000: [305, 306], issom2007: [306] },
+    stream:       { type: 2, isom2017: [304, 305], issprom2019: [304, 305], isom2000: [305, 306], issom2007: [306] },
+    ditch:        { type: 2, isom2017: [305, 304], issprom2019: [305, 304], isom2000: [306, 305], issom2007: [306] },
+    marsh:        { type: 3, isom2017: [308, 307], issprom2019: [308, 307], isom2000: [310, 309], issom2007: [310, 309] },
+    open:         { type: 3, isom2017: [401], issprom2019: [401], isom2000: [401], issom2007: [401] },
+    rough:        { type: 3, isom2017: [403, 401], issprom2019: [403, 401], isom2000: [403, 401], issom2007: [403, 401] },
+    cult:         { type: 3, isom2017: [412, 401], issprom2019: [401], isom2000: [415, 401], issom2007: [415, 401] },
+    railway:      { type: 2, isom2017: [509], issprom2019: [509], isom2000: [515], issom2007: [515] },
+    powerline:    { type: 2, isom2017: [510], issprom2019: [510], isom2000: [516], issom2007: [516] },
+  };
+  const KIND_PL = { contour: 'warstwice', indexcontour: 'warstwice pogrubione', roadwide: 'szerokie drogi', road: 'drogi', track: 'drogi leśne', footpath: 'ścieżki', smallpath: 'małe ścieżki',
+    faintpath: 'ścieżki słabo widoczne', paved: 'powierzchnie utwardzone', building: 'budynki', fence: 'płoty', wall: 'mury', hedge: 'żywopłoty', private: 'tereny prywatne',
+    water: 'wody stojące', river: 'rzeki', stream: 'strumienie', ditch: 'rowy', marsh: 'bagna', open: 'teren otwarty', rough: 'teren otwarty nierówny', cult: 'pola uprawne', railway: 'tory', powerline: 'linie energetyczne' };
+
+  // ---------- zapis pliku OCAD ----------
+  // template: ArrayBuffer pliku-wzorca (OCAD 10 albo 11). features: [{ kind, type, rings }] we współrzędnych PUWG 1992.
+  // opts: { scale, e0, n0 (punkt, który ma leżeć w środku papieru) }. Zwraca { buffer, report: { counts, missing, set } }.
+  function writeOcd(template, features, opts) {
+    const src = new DataView(template), size = template.byteLength, bytes = new Uint8Array(template);
+    if (size < 200 || src.getUint16(0, true) !== 0x0cad) throw new Error('Wzorzec nie jest plikiem OCAD.');
+    const version = src.getInt16(4, true);
+    if (version !== 10 && version !== 11) throw new Error('Wzorzec symboli musi być plikiem OCAD 10 albo 11 (ten ma wersję ' + version + '). W OCAD-zie użyj „Zapisz jako” i wybierz format OCAD 10.');
+    const u32 = (o) => src.getUint32(o, true), i32 = (o) => src.getInt32(o, true);
+    const inside = (o, len) => o > 0 && o + len <= size;
+    // symbole wzorca: numer, typ, bajty
+    const syms = [];
+    for (let blk = u32(8), guard = 0; blk && inside(blk, 1028) && guard < 1000; blk = u32(blk), guard++) {
+      for (let k = 0; k < 256; k++) {
+        const pos = i32(blk + 4 + 4 * k);
+        if (!inside(pos, 60)) continue;
+        const len = i32(pos);
+        if (len < 60 || !inside(pos, len)) continue;
+        syms.push({ num: i32(pos + 4), type: src.getUint8(pos + 8), bytes: bytes.subarray(pos, pos + len) });
+      }
+    }
+    if (!syms.length) throw new Error('We wzorcu nie ma symboli.');
+    // kolor główny symbolu: z istniejących obiektów wzorca (OCAD zapisuje go przy każdym obiekcie)
+    const colOf = new Map();
+    for (let blk = u32(12), guard = 0; blk && inside(blk, 4 + 256 * 40) && guard < 100000; blk = u32(blk), guard++) {
+      for (let k = 0; k < 256; k++) { const e = blk + 4 + 40 * k, sym = i32(e + 24); if (i32(e + 16) > 0 && src.getUint8(e + 30) === 1 && !colOf.has(sym)) colOf.set(sym, src.getInt16(e + 32, true)); }
+    }
+    // zestaw symboli i wybór numerów
+    const map = { symbols: new Map(syms.map((s) => [s.num, { num: s.num, type: s.type }])), geo: { scale: opts.scale } };
+    const set = Symbols ? Symbols.detectSet(map) : (opts.scale <= 5000 ? 'issprom2019' : 'isom2017');
+    const pick = new Map(), missing = [];
+    for (const kind of Object.keys(WANT)) {
+      const want = WANT[kind];
+      let found = null;
+      for (const main of want[set] || []) {
+        const c = syms.filter((s) => ((s.num / 1000) | 0) === main && s.type === want.type).sort((a, b) => a.num - b.num);
+        if (c.length) { found = c[0].num; break; }
+      }
+      pick.set(kind, found);
+    }
+    // obiekty: współrzędne papieru w 0,01 mm względem środka (opts.e0, opts.n0)
+    const k = 100000 / opts.scale; // 0,01 mm na metr terenu
+    const objs = [], counts = {};
+    for (const f of features) {
+      const sym = pick.get(f.kind);
+      if (sym == null) { if (!missing.includes(f.kind)) missing.push(f.kind); continue; }
+      const coords = [];
+      f.rings.forEach((r, ri) => {
+        for (let i = 0; i < r.length; i += 2) {
+          const x = Math.round((r[i] - opts.e0) * k), y = Math.round((r[i + 1] - opts.n0) * k);
+          if (coords.length && ri === (coords.ring || 0) && coords[coords.length - 2] >> 8 === x && coords[coords.length - 1] >> 8 === y) continue; // powtórzony punkt
+          coords.push(x << 8, (y << 8) | (ri > 0 && i === 0 ? 2 : 0)); // znacznik początku dziury w powierzchni
+          coords.ring = ri;
+        }
+      });
+      const n = coords.length / 2;
+      if (n < (f.type === 'area' ? 3 : 2) || n > 32000) continue;
+      objs.push({ sym, type: f.type === 'area' ? 3 : 2, coords });
+      counts[f.kind] = (counts[f.kind] || 0) + 1;
+    }
+    // napisy wzorca, które przenosimy: kolory (9, 10), drzewo symboli (15) i ustawienia niezwiązane z obszarem mapy
+    const KEEP = new Set([9, 10, 15, 1024, 1028, 1044, 1046]);
+    const strings = [];
+    for (let blk = u32(32), guard = 0; blk && inside(blk, 4 + 256 * 16) && guard < 1000; blk = u32(blk), guard++) {
+      for (let q = 0; q < 256; q++) {
+        const e = blk + 4 + 16 * q, pos = u32(e), len = i32(e + 4), type = i32(e + 8);
+        if (!pos || len <= 0 || !inside(pos, len) || !KEEP.has(type)) continue;
+        strings.push({ type, bytes: bytes.subarray(pos, pos + len) });
+      }
+    }
+    const enc = new TextEncoder();
+    const str = (type, text) => { const raw = enc.encode(text), len = Math.ceil((raw.length + 1) / 64) * 64, b = new Uint8Array(len); b.set(raw); strings.push({ type, bytes: b }); };
+    // georeferencja: skala, układ PUWG 1992 (EPSG 2180), środek papieru w (e0, n0), mapa zorientowana na północ siatki
+    str(1039, `\tm${opts.scale.toFixed(6)}\tg50.0000\tr1\tx${Math.round(opts.e0)}\ty${Math.round(opts.n0)}\ta0.00000000\td${(opts.scale / 20).toFixed(2)}\tb0.00\tc0.00\te2180\ti48001`);
+    str(1030, '\tx0.000000\ty0.000000\tz1.000000\tv0\tm100\tt50\tb50\tc50\th0\tk0\tp0\td0\ti0\tl0');
+
+    // ---- składanie pliku ----
+    const HEAD = Math.max(48, u32(8) && u32(8) < 4096 ? Math.min(u32(8), 4096) : 48); // nagłówek razem z nazwą pliku, do pierwszego bloku symboli
+    const symBlocks = Math.ceil(syms.length / 256), objBlocks = Math.max(1, Math.ceil(objs.length / 256)), strBlocks = Math.max(1, Math.ceil(strings.length / 256));
+    let total = HEAD + symBlocks * 1028;
+    for (const s of syms) total += s.bytes.length;
+    total += objBlocks * (4 + 256 * 40);
+    for (const o of objs) total += 40 + o.coords.length * 4;
+    total += strBlocks * (4 + 256 * 16);
+    for (const s of strings) total += s.bytes.length;
+    const out = new Uint8Array(total), d = new DataView(out.buffer);
+    out.set(bytes.subarray(0, HEAD));
+    for (let o = 16; o < 32; o += 4) d.setUint32(o, 0, true);
+    let pos = HEAD;
+    // symbole
+    const symIdx = pos; pos += symBlocks * 1028;
+    d.setUint32(8, symIdx, true);
+    syms.forEach((s, i) => {
+      const blk = symIdx + ((i / 256) | 0) * 1028;
+      if (i % 256 === 0) d.setUint32(blk, i + 256 < syms.length ? blk + 1028 : 0, true);
+      d.setInt32(blk + 4 + 4 * (i % 256), pos, true);
+      out.set(s.bytes, pos); pos += s.bytes.length;
+    });
+    // obiekty
+    const OB = 4 + 256 * 40, objIdx = pos; pos += objBlocks * OB;
+    d.setUint32(12, objIdx, true);
+    for (let b = 0; b < objBlocks; b++) d.setUint32(objIdx + b * OB, b + 1 < objBlocks ? objIdx + (b + 1) * OB : 0, true);
+    objs.forEach((o, i) => {
+      const e = objIdx + ((i / 256) | 0) * OB + 4 + 40 * (i % 256), n = o.coords.length / 2, col = colOf.get(o.sym) || 0;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (let q = 0; q < o.coords.length; q += 2) { const x = o.coords[q] >> 8, y = o.coords[q + 1] >> 8; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      d.setInt32(e, x0 << 8, true); d.setInt32(e + 4, y0 << 8, true); d.setInt32(e + 8, x1 << 8, true); d.setInt32(e + 12, y1 << 8, true);
+      d.setUint32(e + 16, pos, true); d.setUint32(e + 20, 40 + n * 8, true); d.setInt32(e + 24, o.sym, true);
+      d.setUint8(e + 28, o.type); d.setUint8(e + 30, 1); d.setInt16(e + 32, col, true);
+      d.setInt32(pos, o.sym, true); d.setUint8(pos + 4, o.type); d.setUint32(pos + 8, n, true); d.setInt32(pos + 16, col, true);
+      for (let q = 0; q < o.coords.length; q++) d.setInt32(pos + 40 + 4 * q, o.coords[q], true);
+      pos += 40 + n * 8;
+    });
+    // napisy
+    const SB = 4 + 256 * 16, strIdx = pos; pos += strBlocks * SB;
+    d.setUint32(32, strIdx, true);
+    for (let b = 0; b < strBlocks; b++) d.setUint32(strIdx + b * SB, b + 1 < strBlocks ? strIdx + (b + 1) * SB : 0, true);
+    strings.forEach((s, i) => {
+      const e = strIdx + ((i / 256) | 0) * SB + 4 + 16 * (i % 256);
+      d.setUint32(e, pos, true); d.setInt32(e + 4, s.bytes.length, true); d.setInt32(e + 8, s.type, true);
+      out.set(s.bytes, pos); pos += s.bytes.length;
+    });
+    return { buffer: out.buffer, report: { set, counts, missing, symbols: syms.length, objects: objs.length } };
+  }
+
+  // ---------- całość: prostokąt w WGS84 -> plik OCAD ----------
+  // o: { south, west, north, east, scale, interval (m), step (m, siatka wysokości), template (ArrayBuffer), onStatus(tekst) }
+  async function generate(o) {
+    const say = o.onStatus || (() => {});
+    const sw = toEN(o.south, o.west), ne = toEN(o.north, o.east);
+    const e0 = Math.floor(sw.e), n0 = Math.floor(sw.n), e1 = Math.ceil(ne.e), n1 = Math.ceil(ne.n);
+    const sprint = o.scale <= 5000, features = [], notes = [];
+    say('Pobieram wysokości terenu z GUGiK…');
+    const pad = o.step * 2;
+    try {
+      const raw = await fetchHeights(e0 - pad, n0 - pad, e1 + pad, n1 + pad, o.step, (v) => say(`Pobieram wysokości terenu z GUGiK… ${Math.round(v * 100)}%`));
+      const lines = contours(smoothGrid(raw, 2), o.interval);
+      for (const c of lines) features.push({ kind: c.index ? 'indexcontour' : 'contour', type: 'line', rings: [c.pts] });
+    } catch (err) { notes.push('Bez warstwic: ' + err.message); }
+    say('Pobieram obiekty z OpenStreetMap…');
+    try { features.push(...osmFeatures(await fetchOsm(o.south, o.west, o.north, o.east), sprint)); } catch (err) { notes.push('Bez obiektów OSM: ' + err.message); }
+    say('Zapisuję plik OCAD…');
+    const clipped = clipFeatures(features, e0, n0, e1, n1);
+    const res = writeOcd(o.template, clipped, { scale: o.scale, e0: (e0 + e1) / 2, n0: (n0 + n1) / 2 });
+    res.report.notes = notes;
+    res.report.sizeM = [e1 - e0, n1 - n0];
+    return res;
+  }
+
+  const api = { PUWG92, toEN, fetchHeights, smoothGrid, contours, fetchOsm, osmFeatures, clipFeatures, writeOcd, generate, WANT, KIND_PL };
+  if (node) module.exports = api;
+  else root.BnoMapGen = api;
+})(typeof self !== 'undefined' ? self : this);
