@@ -219,6 +219,7 @@
   // Wyświetlamy PDF, a teren, skalę i położenie na świecie bierzemy z OCAD-a. PDF jest dopasowywany automatycznie.
   let ocadCtx = null; // { map, region (wycinek mapy OCAD pokrywający obraz, w mm), note }
   let gridCtx = null; // gotowa siatka terenu treningu: { w, h, cls, contour }
+  let trainCorners = []; // rogi i końce płotów, murów, budynków zapisane w paczce treningu (do budowy tras): [{ kind, end, x, y }] w pikselach obrazu
   let objects = [];   // obiekty punktowe mapy (kamienie, górki, wykroty...) w pikselach obrazu: [{ kind, x, y }]
   let gridOcad = false; // siatka treningu pochodzi z pliku OCAD (rozróżnia drogi i ścieżki)
   let desc = { steps: [], marks: [] }, descFor = null; // opis wybranego wariantu słowami
@@ -454,8 +455,9 @@
       ocadCtx = null; ocadNote = ''; gridCtx = null; $('lmode').hidden = false;
       gridOcad = !!opts.ocad; descFor = null;
       objects = (opts.objects || []).map((q) => ({ kind: q[0], x: +q[1], y: +q[2] }));
+      trainCorners = (opts.corners || []).map((q) => ({ kind: q[0], end: !!q[1], x: +q[2], y: +q[3] }));
       if (opts.grid) loadGrid(opts.grid);
-      setCourses(opts.courses || []);
+      setCourses((opts.courses || []).concat(ownCourses(opts.key)));
       pairs = [];
       if (locked) pairs = opts.preset.map((p) => ({ lat: +p.lat, lon: +p.lon, px: +p.px, py: +p.py }));
       else try { pairs = JSON.parse(localStorage.getItem(mapKey)) || []; } catch (err) { /* brak pamięci – trudno */ }
@@ -468,13 +470,25 @@
       setTapMode(null);
       fitView(); describe(); guide(); renderRuns();
       if (opts.world) attachWorld(opts.world);
-      if (opts.ocad) {
+      if (opts.ocad && opts.ocad.map) { // trening z gotową siatką ma tu tylko znacznik "teren pochodzi z OCAD-a", bez pliku
         say('Dopasowuję obraz do mapy z pliku OCAD… (to może potrwać kilkanaście sekund)');
         setTimeout(() => { try { attachOcad(opts.ocad); } catch (err) { say('Nie udało się połączyć PDF-a z plikiem OCAD: ' + err.message); } }, 80);
       }
     };
     img.onerror = () => say(opts.preset ? 'Nie udało się pobrać mapy treningu. Sprawdź połączenie z internetem.' : 'Nie udało się wczytać tego pliku jako obrazu.');
     img.src = src;
+  }
+
+  // Trasy ułożone wcześniej przez użytkownika na tej mapie (zakładka "Budowa tras").
+  function ownCourses(key) {
+    try { return (JSON.parse(localStorage.getItem('bno-own:' + key)) || []).filter((c) => c && c.name && Array.isArray(c.points)).map((c) => ({ name: c.name, points: c.points, own: true })); } catch (err) { return []; }
+  }
+  // Rogi i końce przeszkód w pikselach obrazu: z pliku OCAD, gdy jest wczytany, inaczej z paczki treningu.
+  function ocadCorners() {
+    if (!ocadCtx) return trainCorners;
+    const { x0, y1 } = ocadCtx.region, mm = ocadCtx.mmImg;
+    return BnoSymbols.corners(ocadCtx.map, ocadCtx.setId, symOverrides(ocadCtx.setId)).map((q) => ({ kind: q.kind, end: q.end, x: (q.x - x0) / mm, y: (y1 - q.y) / mm }))
+      .filter((q) => q.x >= 0 && q.y >= 0 && q.x < W && q.y < H);
   }
 
   window.BnoLive = {
@@ -499,12 +513,7 @@
       if (!W) return null;
       ensureProc();
       const sc = ocadCtx ? ocadCtx.map.geo.scale : mapScale;
-      let corners = [];
-      if (ocadCtx) {
-        const { x0, y1 } = ocadCtx.region, mm = ocadCtx.mmImg;
-        corners = BnoSymbols.corners(ocadCtx.map, ocadCtx.setId, symOverrides(ocadCtx.setId)).map((q) => ({ kind: q.kind, end: q.end, x: (q.x - x0) / mm, y: (y1 - q.y) / mm }))
-          .filter((q) => q.x >= 0 && q.y >= 0 && q.x < W && q.y < H);
-      }
+      const corners = ocadCorners();
       return { img, W, H, proc, name: mapName, scale: sc, dpi: mapDpi, objects, corners, ocad: !!ocadCtx || gridOcad,
         pxPerM: cal ? cal.pxPerM : ocadCtx ? 1000 / (ocadCtx.mmImg * sc) : 0,
         forest: ocadCtx ? sc > 5000 : $('lmode').value === 'forest',
@@ -514,17 +523,19 @@
     },
     // dopisuje trasę do tras mapy (zastępuje trasę o tej samej nazwie) i od razu ją wybiera
     addCourse(name, points) {
-      const list = courses.filter((c) => c.name !== name).concat([{ name, points }]);
+      const list = courses.filter((c) => c.name !== name).concat([{ name, points, own: true }]);
       setCourses(list);
       $('lcourse').value = String(list.length - 1);
       setCourse(points, name); target = null; route = null; routes = []; refresh();
+      // trasy ułożone przez użytkownika zostają w telefonie przy tej mapie (ostatnie 5), żeby można było wrócić do nich w terenie
+      try { localStorage.setItem('bno-own:' + mapKey, JSON.stringify(list.filter((c) => c.own).slice(-5))); } catch (err) { /* brak pamięci – trasa zostaje do zamknięcia strony */ }
       window.dispatchEvent(new Event('bno-courses'));
     },
     state: () => ({ loaded: !!W, calibrated: !!cal, ocad: !!ocadCtx, name: mapName, courses: courses.map((c) => c.name),
       courseInfo: courses.map((c) => `${c.name} (${c.points.filter((p) => p.type === 'punkt').length} pkt)`) }),
     openTraining(t) {
       say('Pobieram mapę treningu…');
-      loadMap(t.plik, { key: 'trening:' + t.id, name: t.plik, title: t.nazwa, preset: t.kalibracja, mode: t.rodzaj, contour: t.ciecie, grid: t.siatka, scale: t.skala, objects: t.obiekty, ocad: t.zrodlo === 'OCAD',
+      loadMap(t.plik, { key: 'trening:' + t.id, name: t.plik, title: t.nazwa, preset: t.kalibracja, mode: t.rodzaj, contour: t.ciecie, grid: t.siatka, scale: t.skala, objects: t.obiekty, corners: t.rogi, ocad: t.zrodlo === 'OCAD',
         courses: Array.isArray(t.trasy) ? t.trasy.map((c) => ({ name: c.nazwa, points: (c.punkty || []).map((p) => ({ x: +p.px, y: +p.py, type: p.typ, code: p.kod })) })) : [] });
     },
   };
@@ -580,6 +591,7 @@
       zrodlo: ocadCtx ? 'OCAD' : 'obraz',
       trasy: courses.length ? courses.map((c) => ({ nazwa: c.name, punkty: c.points.map((p) => ({ px: r(p.x * es, 10), py: r(p.y * es, 10), typ: p.type, kod: p.code })) })) : undefined,
       obiekty: objects.length ? objects.map((q) => [q.kind, Math.round(q.x * es), Math.round(q.y * es)]) : undefined,
+      rogi: ((list) => (list.length ? list.map((q) => [q.kind, q.end ? 1 : 0, Math.round(q.x * es), Math.round(q.y * es)]) : undefined))(ocadCorners()),
       kalibracja: pairs.map((q) => ({ lat: r(q.lat, 1e7), lon: r(q.lon, 1e7), px: r(q.px * es, 100), py: r(q.py * es, 100) })),
     };
     return { files, entry };
@@ -697,6 +709,8 @@
 
   // ---------- trasa rysowana ręcznie ----------
   $('ldraw').addEventListener('click', () => setTapMode('draw'));
+  // "Ułóż trasę": zakładka "Budowa tras" na mapie, która jest właśnie otwarta (także na mapie treningu)
+  $('lbuild').addEventListener('click', () => { $('tabbtn-build').click(); window.scrollTo(0, 0); if (window.BnoBudowaUi) BnoBudowaUi.useMap(); });
   $('ldrawundo').addEventListener('click', () => { strokes.pop(); drawMarkers(); });
   $('ldrawdone').addEventListener('click', () => {
     const pts = strokes.flat();

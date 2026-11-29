@@ -247,6 +247,7 @@
     <select id="lcourse" aria-label="Trasa" hidden></select>
     <button id="lnext" hidden>Następny punkt</button>
     <button id="ldraw">Narysuj trasę</button>
+    <button id="lbuild">Ułóż trasę</button>
     <button id="lcam">Kamera</button>
     <button id="lrot"></button>
     <button id="ldescon"></button>
@@ -558,7 +559,9 @@
   <label class="pick">Wybierz pliki: mapa OCAD + obraz/PDF tej samej mapy
     <input id="bfile" type="file" multiple accept="image/*,application/pdf,.pdf,.ocd,.jgw,.jpgw,.pgw,.pngw,.tfw,.wld">
   </label>
-  <div class="tools"><button id="buse">Użyj mapy wczytanej wcześniej</button></div>
+  <div class="tools"><button id="buse">Użyj mapy otwartej w „Na żywo” (także mapy treningu)</button></div>
+  <p class="note">Trasę można ułożyć także na mapie treningu: otwórz trening w zakładce „Treningi” i kliknij „Ułóż trasę” nad mapą.
+     Ułożona i dodana trasa zostaje w tym telefonie przy tej mapie.</p>
   <div id="bstatus" class="status" role="status"></div>
   <div id="bform" hidden>
     <label class="mode">Rodzaj trasy:
@@ -755,7 +758,8 @@
       <li>Przekaż ten jeden plik osobie, która publikuje stronę (albo zapisz go w folderze <code>treningi/mapytrening</code> projektu).
           Ona rozpakowuje go do folderu <code>treningi</code> i dopisuje wpis do <code>treningi/treningi.json</code>.</li>
       <li>Po opublikowaniu trening pojawi się w zakładce „Treningi”. Uczestnik dostaje gotowy obraz, teren i kalibrację –
-          jego telefon niczego nie przelicza.</li>
+          jego telefon niczego nie przelicza. Paczka z pliku OCAD zawiera też położenia rogów i końców płotów, murów i budynków,
+          żeby uczestnik mógł na tej mapie sam ułożyć sobie trasę („Ułóż trasę”).</li>
     </ol>
     <p class="note">Samo wygenerowanie niczego nie publikuje: strona nie ma jak zapisać plików na serwerze, więc trening
        pojawia się dopiero po ręcznym dodaniu. Co jest w paczce: obraz to mapa zmniejszona do 4000 pikseli na dłuższym boku.
