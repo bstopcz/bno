@@ -502,6 +502,12 @@
     const sameSep = forest ? 60 : 30; // najmniejszy odstęp punktów stojących na takich samych obiektach [m]
     const controls = [{ x: start.x, y: start.y, type: 'start', code: 'S1', name: 'start' }], legs = [];
     const flood = o.flood || makeFlood(cost, w, h);
+    // Prawdziwa droga powrotna do mety z każdego miejsca (jedno rozlanie od mety). Sama odległość w linii prostej myli,
+    // gdy między punktem a metą jest jezioro albo długi płot: trasa kończyłaby się wtedy dobiegiem dookoła przeszkody.
+    const kTyp = forest ? 1.4 : 1.05; // typowy koszt pola na drodze, żeby zamienić koszt z rozlania na metry
+    const fin = makeFlood(cost, w, h);
+    fin.run(finish.x, finish.y, o.lengthM / mpp * 0.8 * kTyp);
+    const backTo = (q, re) => { const v = fin.dist[q.y * w + q.x]; return v === Infinity ? Infinity : Math.max(m(q, finish), v * mpp / kTyp / re); };
     const used = new Set();
     let cur = start, prev = null, left = o.lengthM, lastBand = -1, sumD = 0, sumLen = 0;
     const evalLeg = (a, b) => {
@@ -524,8 +530,8 @@
     };
     const total = Math.max(1, o.lengthM);
     for (let guard = 0; guard < 90; guard++) {
-      const home = m(cur, finish);
       const re = sumD > 0 ? Math.max(1, (sumLen + ratio0 * 200) / (sumD + 200)) : ratio0; // droga / kreska na tej trasie
+      const home = cur === start ? m(cur, finish) : Math.min(backTo(cur, re), m(cur, finish) * 4);
       const leftS = left / re;                                                           // ile jeszcze metrów "po kresce" mamy do wydania
       // Skala przebiegów na ten krok: tyle, żeby z pozostałej długości wyszło jeszcze brakujące minimum punktów.
       // Liczona co krok, bo dopiero ułożone przebiegi pokazują, ile na tej mapie droga nadkłada względem kreski.
@@ -552,7 +558,7 @@
           const d = m(cur, s);
           if (d < lo || d > hi || d < FLOOR) continue; // przebieg krótszy niż FLOOR to dwa punkty obok siebie, nie przebieg
           // musi starczyć długości na powrót do mety, i to z zapasem: inaczej trasa kończy się jednym długim przebiegiem do mety
-          const back = m(s, finish);
+          const back = backTo(s, re);
           if (d + back > leftS * 1.05 + (widen ? minLeg : 0) || (widen < 3 && back > Math.max((leftS - d) * 0.8, avgLeg))) continue;
           let near = false;
           for (const c of controls) if (m(c, s) < (c.name === s.name ? Math.max(sep, sameSep) : sep)) { near = true; break; }
