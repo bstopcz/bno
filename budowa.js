@@ -12,6 +12,8 @@
   const RAYS = 24;          // tyle promieni wypuszczamy z pola przy przeszkodzie, żeby rozpoznać róg
   const RAY_M = 5;          // długość promienia w metrach
   const RING_M = 7;         // promień okręgu, na którym liczymy odnogi ścieżek
+  const BEND_M = 8;         // promień okręgu, na którym oceniamy zagięcie warstwicy
+  const KNOLL_M = 35;       // zamknięta warstwica o boku do tylu metrów to górka albo dołek
   const FIRST_CODE = 31;    // kody punktów zaczynają się od 31, jak na zawodach
 
   // Poziomy. legs: [od, do (metry w linii prostej), udział]; sep: najmniejsza odległość między punktami;
@@ -125,6 +127,39 @@
     return out;
   }
 
+  // Małe zamknięte warstwice (górki, dołki): spójny kawałek rysunku warstwic mieszczący się w kwadracie maxSide pól,
+  // którego środek jest pusty i otoczony linią ze wszystkich stron (kreska linii pomocniczej tego nie spełnia).
+  function loops(mask, w, h, maxSide) {
+    const seen = new Uint8Array(w * h), out = [], stack = [];
+    for (let s = 0; s < w * h; s++) {
+      if (!mask[s] || seen[s]) continue;
+      let x0 = w, y0 = h, x1 = 0, y1 = 0, big = false;
+      seen[s] = 1; stack.push(s);
+      while (stack.length) {
+        const i = stack.pop(), x = i % w, y = (i / w) | 0;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        if (x1 - x0 > maxSide || y1 - y0 > maxSide) big = true; // dalej tylko zaznaczamy, żeby nie wracać do tej linii
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+          const j = ny * w + nx;
+          if (mask[j] && !seen[j]) { seen[j] = 1; stack.push(j); }
+        }
+      }
+      if (big || x1 - x0 < 3 || y1 - y0 < 3) continue;
+      const cx = (x0 + x1) >> 1, cy = (y0 + y1) >> 1;
+      if (mask[cy * w + cx]) continue;
+      let closed = true;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        let hit = false;
+        for (let t = 1; t <= maxSide && !hit; t++) { const x = cx + dx * t, y = cy + dy * t; if (x < x0 || y < y0 || x > x1 || y > y1) break; hit = !!mask[y * w + x]; }
+        if (!hit) { closed = false; break; }
+      }
+      if (closed) out.push({ x: cx, y: cy });
+    }
+    return out;
+  }
+
   const BLOCK_NAMES = new Map([[T.BUILDING, ['róg budynku', 'wnęka budynku']], [T.WALL, ['róg albo koniec płotu / muru', 'narożnik płotu / muru od środka']],
     [T.IMPVEG, ['róg zieleni nie do przejścia', 'wnęka w zieleni nie do przejścia']], [T.LAKE, ['cypel brzegu wody', 'zatoka brzegu wody']],
     [T.CLIFF, ['koniec skały', 'załom skały']]]);
@@ -151,7 +186,7 @@
         if (!best) return;
         x = best[0]; y = best[1];
       }
-      const dp = dPath[y * w + x] * mpp;
+      const dp = Math.min(999, dPath[y * w + x] * mpp);
       if (tech == null) tech = dp < 20 ? 1 : dp < 60 ? 2 : 3;
       list.push({ x, y, name, tech, group, dPath: Math.round(dp) });
     };
@@ -168,14 +203,26 @@
         const m = inSet(set);
         for (const c of thin(corners(m, ok, w, h, r), 30 / mpp, w, h)) add(c.x, c.y, c.inner ? b : a, null, 'edge');
       }
+      // 4. rzeźba z warstwic: wyraźne zagięcia (dolinki i grzbieciki) oraz małe zamknięte warstwice (górki, dołki).
+      // Z samej linii nie wiadomo, gdzie jest góra, więc nazwa podaje obie możliwości.
+      if (g.contour) {
+        const cm = new Uint8Array(n); // linia pogrubiona o jedno pole, żeby cienka skośna warstwica nie "przeciekała" przez okrąg
+        for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; if (g.contour[i]) { cm[i] = cm[i - 1] = cm[i + 1] = cm[i - w] = cm[i + w] = 1; } }
+        const bends = junctions(cm, w, h, Math.max(4, Math.round(BEND_M / mpp))).filter((j) => j.kind === 'bend');
+        const side = Math.round(KNOLL_M / mpp), knolls = loops(cm, w, h, side);
+        for (const k of knolls) add(k.x, k.y, 'górka albo dołek (mała zamknięta warstwica)', null, 'contour');
+        // łuk małej zamkniętej warstwicy też wygląda jak zagięcie – tam punkt stoi już jako górka
+        const free = bends.filter((j) => !knolls.some((k) => Math.abs(k.x - j.x) <= side && Math.abs(k.y - j.y) <= side));
+        for (const j of thin(free, 30 / mpp, w, h)) add(j.x, j.y, 'zagięcie warstwicy (dolinka albo grzbiecik)', null, 'contour');
+      }
     }
-    // 4. obiekty punktowe z mapy
+    // 5. obiekty punktowe z mapy
     for (const o of g.objects || []) {
       const def = Opis && Opis.OBJECTS[o.kind];
       if (def) add(o.x, o.y, def.nom || def[0] || o.kind, g.forest ? null : 1, 'object');
     }
-    // obiekty i rogi tuż obok siebie: zostaje pierwszy z listy w kolejności ważności (obiekt > ścieżka > róg > skraj)
-    const rank = { object: 0, path: 1, corner: 2, edge: 3 };
+    // obiekty i rogi tuż obok siebie: zostaje pierwszy z listy w kolejności ważności (obiekt > ścieżka > rzeźba > róg > skraj)
+    const rank = { object: 0, path: 1, contour: 2, corner: 3, edge: 4 };
     list.sort((p, q) => rank[p.group] - rank[q.group]);
     return { list: thin(list, 8 / mpp, w, h), dPath };
   }

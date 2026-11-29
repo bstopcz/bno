@@ -436,3 +436,20 @@ print('1600x1200 routeLeg ms:', Date.now() - t1);
     print(`OK budowa tras: łatwa ${out.easy.controls.length - 2} pkt (droga ${ratio(out.easy).toFixed(2)}× prostej), trudna ${out.hard.controls.length - 2} pkt (${ratio(out.hard).toFixed(2)}×)`);
   })().catch((err) => print('FAIL budowa tras: ' + err.message));
 }
+
+// ---- budowa tras w lesie: zagięcie warstwicy i mała zamknięta warstwica są miejscami na punkty ----
+{
+  const Bud = typeof require !== 'undefined' ? require('../budowa.js') : BnoBudowa;
+  const FW = 400, FH = 300, fc = new Uint8Array(FW * FH).fill(T.FOREST), ct = new Uint8Array(FW * FH);
+  const dot = (x, y) => { for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) ct[(Math.round(y) + dy) * FW + Math.round(x) + dx] = 1; };
+  for (let x = 20; x <= 380; x++) dot(x, 220 - Math.max(0, 80 - Math.abs(x - 200))); // warstwica z ostrym zagięciem w (200, 140)
+  for (let a = 0; a < 630; a++) dot(80 + Math.cos(a / 100) * 9, 60 + Math.sin(a / 100) * 9); // górka: kółko o średnicy 18 m
+  for (let x = 300; x < 312; x++) dot(x, 60);                                              // krótka kreska: to nie górka
+  const st = Bud.sites({ cls: fc, cost: costGrid(fc), contour: ct, w: FW, h: FH, mpp: 1, objects: [], forest: true });
+  const bend = st.list.filter((q) => /zagięcie warstwicy/.test(q.name)), knoll = st.list.filter((q) => /górka albo dołek/.test(q.name));
+  assert.ok(bend.some((q) => Math.hypot(q.x - 200, q.y - 140) < 12), 'zagięcie warstwicy: ' + JSON.stringify(bend));
+  assert.ok(!bend.some((q) => q.x < 100 || q.x > 300), 'prosta warstwica nie jest zagięciem: ' + JSON.stringify(bend));
+  assert.strictEqual(knoll.length, 1); assert.ok(Math.hypot(knoll[0].x - 80, knoll[0].y - 60) < 4, 'górka w środku kółka');
+  assert.strictEqual(bend[0].tech, 3, 'bez ścieżek w pobliżu to miejsce trudne');
+  print('OK rzeźba: zagięć ' + bend.length + ', górek ' + knoll.length);
+}
