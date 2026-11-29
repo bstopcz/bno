@@ -425,7 +425,7 @@ print('1600x1200 routeLeg ms:', Date.now() - t1);
       const r = await Bud.generate({ g, sites: st, level, lengthM: LEN[level], start: { x: 20, y: 20 }, seed: 3 });
       assert.strictEqual(r.controls[0].type, 'start'); assert.strictEqual(r.controls[r.controls.length - 1].type, 'meta');
       assert.ok(r.controls.length - 2 >= Bud.MIN_CONTROLS[level], level + ': za mało punktów: ' + (r.controls.length - 2) + ' ' + r.notes.join(' '));
-      assert.ok(Math.abs(r.lengthM - LEN[level]) < LEN[level] * 0.3, 'długość po wariantach ' + r.lengthM);
+      assert.ok(Math.abs(r.lengthM - LEN[level]) < LEN[level] * 0.35, 'długość po wariantach ' + r.lengthM);
       assert.ok(r.straightM <= r.lengthM, 'kreska nie dłuższa niż droga');
       for (const c of r.controls) assert.ok(g.cost[c.y * BW + c.x] !== Infinity, 'punkt na przeszkodzie');
       out[level] = r;

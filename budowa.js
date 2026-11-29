@@ -21,8 +21,10 @@
   const PROFILE = {
     sprint: {
       easy: { legs: [[50, 150, 1]], sep: 30, tries: 4, def: 1500 },
-      medium: { legs: [[40, 90, 0.4], [90, 180, 0.45], [180, 300, 0.15]], sep: 25, tries: 7, def: 3200 },
-      hard: { legs: [[35, 80, 0.4], [80, 170, 0.4], [170, 350, 0.2]], sep: 25, tries: 9, def: 5000 },
+      // KM16 i KM21: jeden szeroki przedział. O długości przebiegu decyduje to, czy ma warianty (zwykle trzeba obiec cały blok),
+      // a krótkie przebiegi służą tylko jako łączniki między przebiegami z wyborem.
+      medium: { legs: [[50, 320, 1]], sep: 25, tries: 7, def: 3200 },
+      hard: { legs: [[50, 420, 1]], sep: 25, tries: 9, def: 5000 },
     },
     forest: {
       easy: { legs: [[100, 220, 0.6], [220, 400, 0.4]], sep: 60, tries: 4, def: 2500 },
@@ -30,10 +32,12 @@
       hard: { legs: [[60, 150, 0.4], [150, 320, 0.45], [320, 550, 0.15]], sep: 40, tries: 6, def: 5000 },
     },
   };
-  const MIN_CONTROLS = { easy: 11, medium: 15, hard: 22 }; // najmniejsza liczba punktów na trasie sprinterskiej
+  // Najmniejsza liczba punktów na trasie sprinterskiej. W KM16 i KM21 ważniejsze od liczby punktów jest to, żeby przebiegi
+  // miały warianty, więc minimum jest niskie i liczba punktów wynika z ułożonych przebiegów.
+  const MIN_CONTROLS = { easy: 11, medium: 8, hard: 10 };
   const MIN_FOREST = { easy: 10, medium: 12, hard: 18 };   // i na leśnej (TD3: 10-15 punktów, TD4: co najmniej 10-12, middle: gęsto) // najmniejsza liczba punktów na trasie danego poziomu
   const CHOICE_GAP = 0.15; // przebieg "ma warianty", gdy druga droga jest wolniejsza najwyżej o tyle (nieoczywisty wybór)
-  const CHOICE_SHARE = { medium: 0.6, hard: 0.65 }; // do takiego udziału przebiegów z wariantami dąży trasa sprinterska (wymagana połowa)
+  const CHOICE_SHARE = { medium: 0.7, hard: 0.8 }; // do takiego udziału przebiegów z wariantami dąży trasa sprinterska (wymagana połowa)
   const LEVEL_NAMES = { easy: 'KM12', medium: 'KM16', hard: 'KM21' };
   // Zasady, według których układana jest trasa (źródła: IOF Competition Rules, Appendix 2 i opisy konkurencji;
   // D. May, "What makes a good Sprint course?", IOF Foot-O Commission 2012; British Orienteering, poradniki
@@ -569,7 +573,7 @@
           for (const c of controls) if (m(c, s) < (forest ? 150 : 90)) crowd++;
           pre -= Math.max(0, crowd - 1) * 0.5;
           // przebieg dłuższy, niż zakłada plan, zjada długość potrzebną na pozostałe punkty
-          pre -= Math.max(0, d - L[band][1]) / avgLeg * 0.8;
+          if (!twist) pre -= Math.max(0, d - L[band][1]) / avgLeg * 0.8;
           // przebieg przecinający wcześniejsze przebiegi oznacza kręcenie się w tym samym miejscu
           let cross = 0;
           for (let q = 0; q + 2 < controls.length; q++) if (crosses(controls[q], controls[q + 1], cur, s)) cross++;
@@ -585,7 +589,7 @@
       cands.sort((p, q) => q.pre - p.pre);
       // Ocena kandydatów z jednego rozlania (patrz makeFlood); prawdziwe warianty liczymy dopiero dla wybranego.
       const behind = twist && legs.filter(hasChoice).length < Math.ceil((legs.length + 1) * CHOICE_SHARE[level]);
-      const top = cands.slice(0, 60);
+      const top = cands.slice(0, twist ? 150 : 60);
       let far = 0;
       for (const c of top) far = Math.max(far, m(cur, c.s));
       flood.run(cur.x, cur.y, far / mpp * 2.4 + 40);
@@ -597,15 +601,17 @@
         const st = { d, len, ratio: len / Math.max(d, 1), easy: q.easy, nv: q.nv, gap: q.gap };
         if (st.ratio > 3.2) continue; // punkt po drugiej stronie długiej przeszkody: taki przebieg to tylko bieganie dookoła
         st.score = rate(st, forest, level);
+        if (twist && !hasChoice(st)) st.score = d <= 120 ? 0.25 - d / 600 : -0.5; // łącznik: im krótszy, tym lepiej; długi przebieg bez wyboru odpada
         ranked.push({ c, val: st.score + c.pre * 0.5 + (twist && hasChoice(st) && len <= cap ? (behind ? 1 : 0.3) : 0) - (len > cap ? 2 + len / cap : 0) });
       }
       ranked.sort((p, q) => q.val - p.val);
       // Szybka ocena jest przybliżeniem, więc kilku najlepszych kandydatów liczymy naprawdę i wybieramy spośród nich
       // (w sprincie średnim i trudnym trzech, bo tam liczy się, czy wybór wariantu rzeczywiście istnieje).
       let best = null;
-      for (const r of ranked.slice(0, twist ? 3 : 2)) {
+      for (const r of ranked.slice(0, twist ? 4 : 2)) {
         const st = evalLeg(cur, r.c.s);
         if (!st || st.ratio > 3.2) { used.add(r.c.s); continue; }
+        if (twist && !hasChoice(st)) st.score = st.d <= 120 ? 0.25 - st.d / 600 : -0.5;
         let val = st.score + r.c.pre * 0.5 + (twist && hasChoice(st) && st.len <= cap ? (behind ? 1 : 0.3) : 0) - (st.len > cap ? 2 + st.len / cap : 0);
         const last = legs[legs.length - 1];
         if (last && last.inn != null && st.out != null) { // "najbardziej oczywiste wyjście z punktu nie powinno być najlepsze": premia za ostry zwrot po drodze
