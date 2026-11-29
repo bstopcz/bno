@@ -329,6 +329,7 @@
     const start = { x: Math.round(o.start.x), y: Math.round(o.start.y) };
     const finish = o.finish ? { x: Math.round(o.finish.x), y: Math.round(o.finish.y) } : start;
     const minLeg = P.legs[0][0], maxLeg = P.legs[P.legs.length - 1][1];
+    const avgLeg = P.legs.reduce((acc, l) => acc + (l[0] + l[1]) / 2 * l[2], 0);
     const controls = [{ x: start.x, y: start.y, type: 'start', code: 'S1', name: 'start' }], legs = [];
     const used = new Set();
     let cur = start, prev = null, left = o.lengthM, lastBand = -1;
@@ -362,12 +363,14 @@
           if (used.has(s)) continue;
           const d = m(cur, s);
           if (d < lo || d > hi) continue;
-          if (d + m(s, finish) > left * 1.05 + (widen ? minLeg : 0)) continue; // musi jeszcze starczyć długości na powrót do mety
+          // musi starczyć długości na powrót do mety, i to z zapasem: inaczej trasa kończy się jednym długim przebiegiem do mety
+          const back = m(s, finish);
+          if (d + back > left * 1.05 + (widen ? minLeg : 0) || back > Math.max((left - d) * 0.8, avgLeg)) continue;
           let near = false;
           for (const c of controls) if (m(c, s) < P.sep) { near = true; break; }
           if (near || m(s, finish) < P.sep) continue;
           const t = turnOf(s);
-          if (t != null && t > 150 && widen < 2) continue; // zawracanie tą samą drogą
+          if (t != null && t > 150) continue; // zawracanie tą samą drogą
           let pre = rand() * 0.5;
           if (t != null) pre += level === 'hard' ? (t >= 45 && t <= 135 ? 0.5 : t < 25 ? -0.3 : 0.15) : level === 'medium' ? (t >= 30 ? 0.25 : 0) : 0;
           if (wantTech) pre += s.tech === wantTech[0] ? 0.5 : wantTech.includes(s.tech) ? 0.2 : -0.3;

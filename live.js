@@ -426,7 +426,8 @@
       + `: zgodność terenu ${Math.round(Math.max(0, score) * 100)}%`;
     if (o.dpi && Math.abs(a1.scale - 1) > 0.01) note += `, wydruk w skali 1:${Math.round(map.geo.scale / a1.scale)}`;
     if (!o.dpi) note += `, obraz ok. ${Math.round(300 / a1.scale)} dpi`;
-    if (score < 0.35) note += '. UWAGA: słaba zgodność – sprawdź, czy obraz pochodzi z tego pliku OCAD';
+    if (score < 0.35) note += exact ? '. Obraz wygląda inaczej niż mapa z pliku OCAD (np. ma podkład ze zdjęcia lotniczego albo nadruk) – położenie jest i tak pewne, bo pochodzi z pliku georeferencji'
+      : '. UWAGA: słaba zgodność – sprawdź, czy obraz pochodzi z tego pliku OCAD';
     if (crs) {
       pairs = [[0, 0], [W, 0], [0, H], [W, H]].map(([px, py]) => Object.assign(BnoAlign.ocadToLatLon(map.geo, crs, left + px * mmImg, top - py * mmImg), { px, py }));
       cal = fit(pairs); locked = true;
