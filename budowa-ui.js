@@ -183,7 +183,7 @@
       };
       const level = $('blevel').value;
       result = await B.generate({ g: wg, sites: work.sites, level, lengthM, start: snap(start), finish: finish ? snap(finish) : null, seed,
-        onProgress: (v) => status(`Układam trasę… ${Math.round(v * 100)}%`) });
+        onProgress: (v) => status(`Układam trasę… ${Math.round(v * 100)}% (sprint średni i trudny bywa układany kilka razy, aż połowa przebiegów ma warianty)`) });
       status(`Gotowe: trasa ${wg.forest ? 'leśna' : 'sprinterska'}, poziom ${B.LEVEL_NAMES[level]}. Miejsc na punkty na mapie: ${work.sites.list.length}.`);
       showResult(level);
     } catch (err) {
