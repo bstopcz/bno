@@ -275,6 +275,126 @@
     $('bdone').textContent = ter.toLatLon || ter.toMm ? 'Plik pobrany.' : 'Plik pobrany, ale bez pozycji punktów: mapa nie ma ani kalibracji, ani pliku OCAD, więc program do tras nie będzie wiedział, gdzie je postawić.';
   });
 
+
+  // ---------- PDF do druku ----------
+  // Jedna strona A4: wycinek mapy z trasą (bez wariantów, jak mapa na zawodach), podpis i opisy punktów.
+  // Mapa jest drukowana w swojej skali, o ile trasa mieści się na kartce; gdy nie, jest pomniejszana i podpis podaje nową skalę.
+  // Strona jest jednym obrazem JPEG osadzonym w pliku PDF, dzięki czemu polskie znaki i wygląd są takie same w każdym programie.
+  const PDF_DPI = 250, A4 = [210, 297];
+  function coursePage() {
+    const pts = imgPoints(), ppm = pxPerM(), scale = ter.scale || parseFloat($('bscale').value) || (forest() ? 10000 : 4000);
+    const name = $('bname').value.trim() || 'Trasa';
+    const pad = 45 * ppm; // 45 m mapy wokół trasy
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of pts) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+    x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(ter.W, x1 + pad); y1 = Math.min(ter.H, y1 + pad);
+    const cw = x1 - x0, ch = y1 - y0;
+    const land = cw > ch, pageW = land ? A4[1] : A4[0], pageH = land ? A4[0] : A4[1];
+    const margin = 8, textH = 30;                               // mm: marginesy i miejsce na podpis z opisami punktów
+    const mmPerPx = 1000 / ppm / scale;                         // tyle mm na kartce ma piksel obrazu przy druku w skali mapy
+    const k = Math.min(1, (pageW - 2 * margin) / (cw * mmPerPx), (pageH - 2 * margin - textH) / (ch * mmPerPx));
+    const printScale = Math.round(scale / k / 50) * 50;
+    const mm = PDF_DPI / 25.4;                                  // pikseli strony na milimetr
+    const c = document.createElement('canvas');
+    c.width = Math.round(pageW * mm); c.height = Math.round(pageH * mm);
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    const mw = cw * mmPerPx * k * mm, mh = ch * mmPerPx * k * mm, mx = (c.width - mw) / 2, my = margin * mm;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(ter.img, x0, y0, cw, ch, mx, my, mw, mh);
+    g.strokeStyle = '#000'; g.lineWidth = 0.15 * mm; g.strokeRect(mx, my, mw, mh);
+    // trasa: wymiary jak nadruk na mapie do biegu (kółko 6 mm, linia 0,35 mm)
+    const f = mw / cw, P = pts.map((p) => ({ x: mx + (p.x - x0) * f, y: my + (p.y - y0) * f, type: p.type }));
+    const Rr = 3 * mm, rad = (p) => (p.type === 'start' ? Rr * 1.35 : p.type === 'meta' ? Rr * 1.17 : Rr);
+    g.save(); g.beginPath(); g.rect(mx, my, mw, mh); g.clip();
+    g.strokeStyle = 'rgba(160,0,200,0.9)'; g.fillStyle = 'rgba(160,0,200,0.95)'; g.lineWidth = 0.35 * mm; g.lineJoin = 'round';
+    let num = 0;
+    P.forEach((p, i) => {
+      const next = P[i + 1], prev = P[i - 1];
+      if (next) {
+        const d = Math.hypot(next.x - p.x, next.y - p.y), a = rad(p), b = rad(next);
+        if (d > a + b) { g.beginPath(); g.moveTo(p.x + (next.x - p.x) / d * a, p.y + (next.y - p.y) / d * a); g.lineTo(next.x - (next.x - p.x) / d * b, next.y - (next.y - p.y) / d * b); g.stroke(); }
+      }
+      if (p.type === 'start') {
+        const a0 = next ? Math.atan2(next.y - p.y, next.x - p.x) : -Math.PI / 2, r = rad(p);
+        g.beginPath();
+        for (let q = 0; q < 3; q++) { const x = p.x + Math.cos(a0 + q * 2.0944) * r, y = p.y + Math.sin(a0 + q * 2.0944) * r; if (q) g.lineTo(x, y); else g.moveTo(x, y); }
+        g.closePath(); g.stroke();
+      } else if (p.type === 'meta') {
+        g.beginPath(); g.arc(p.x, p.y, Rr * 0.83, 0, 7); g.stroke(); g.beginPath(); g.arc(p.x, p.y, Rr * 1.17, 0, 7); g.stroke();
+      } else {
+        g.beginPath(); g.arc(p.x, p.y, Rr, 0, 7); g.stroke();
+        const away = Math.atan2(p.y - (prev.y + (next ? next.y : prev.y)) / 2, p.x - (prev.x + (next ? next.x : prev.x)) / 2);
+        g.font = `bold ${Math.round(4 * mm)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText(String(++num), p.x + Math.cos(away) * Rr * 2.1, p.y + Math.sin(away) * Rr * 2.1);
+      }
+    });
+    g.restore();
+    // podpis i opisy punktów
+    const ty = my + mh + 6 * mm;
+    g.fillStyle = '#000'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    g.font = `bold ${Math.round(4.2 * mm)}px sans-serif`;
+    g.fillText(name, margin * mm, ty);
+    g.font = `${Math.round(3.2 * mm)}px sans-serif`;
+    const count = result.controls.length - 2;
+    g.fillText(`skala 1:${printScale}` + (k < 1 ? ` (mapa 1:${Math.round(scale)} pomniejszona, żeby trasa zmieściła się na kartce)` : '')
+      + ` · ${km(result.lengthM)} km najszybszymi wariantami, ${km(result.straightM)} km po kresce · ${count} PK`, margin * mm, ty + 5 * mm);
+    g.font = `${Math.round(2.6 * mm)}px sans-serif`;
+    const items = result.controls.filter((q) => q.type === 'punkt').map((q, i) => `${i + 1} (${q.code}) ${q.name}`);
+    let line = '', row = 0;
+    const maxW = c.width - 2 * margin * mm, flush = () => { if (line && row < 5) g.fillText(line, margin * mm, ty + (10 + row * 3.6) * mm); row++; line = ''; };
+    for (const it of items) { const next = line ? line + ';  ' + it : it; if (g.measureText(next).width > maxW) { flush(); line = it; } else line = next; }
+    flush();
+    return { canvas: c, pageW, pageH, name };
+  }
+  // Plik PDF z jedną stroną, na której jest jeden obraz JPEG na całą kartkę.
+  function pdfFromJpeg(jpeg, wPx, hPx, pageWmm, pageHmm) {
+    const enc = new TextEncoder(), pt = (v) => (v / 25.4 * 72).toFixed(2), W = pt(pageWmm), H = pt(pageHmm);
+    const content = `q ${W} 0 0 ${H} 0 0 cm /Im0 Do Q`;
+    const objs = [
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`,
+      null,
+      `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    ];
+    const parts = [], offsets = [];
+    let pos = 0;
+    const put = (bytes) => { parts.push(bytes); pos += bytes.length; };
+    put(enc.encode('%PDF-1.4\n'));
+    objs.forEach((o, i) => {
+      offsets.push(pos);
+      if (o !== null) { put(enc.encode(`${i + 1} 0 obj\n${o}\nendobj\n`)); return; }
+      put(enc.encode(`${i + 1} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${wPx} /Height ${hPx} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`));
+      put(jpeg); put(enc.encode('\nendstream\nendobj\n'));
+    });
+    const xref = pos;
+    let tail = `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+    for (const o of offsets) tail += String(o).padStart(10, '0') + ' 00000 n \n';
+    tail += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+    put(enc.encode(tail));
+    return new Blob(parts, { type: 'application/pdf' });
+  }
+  async function coursePdf() {
+    const page = coursePage();
+    const blob = await new Promise((res) => page.canvas.toBlob(res, 'image/jpeg', 0.9));
+    if (!blob) throw new Error('Przeglądarka nie przygotowała obrazu strony (za mało pamięci?).');
+    return { blob: pdfFromJpeg(new Uint8Array(await blob.arrayBuffer()), page.canvas.width, page.canvas.height, page.pageW, page.pageH), name: page.name };
+  }
+  $('bpdf').addEventListener('click', async () => {
+    if (!result) return;
+    $('bdone').textContent = 'Przygotowuję PDF…';
+    try {
+      const { blob, name } = await coursePdf();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name.replace(/[^\w\-]+/g, '_') + '.pdf';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      $('bdone').textContent = `PDF pobrany (${(blob.size / 1048576).toFixed(1).replace('.', ',')} MB). Drukuj w rozmiarze rzeczywistym (100%, bez dopasowania do strony), żeby skala się zgadzała.`;
+    } catch (err) { $('bdone').textContent = err.message; }
+  });
+
   // ---------- wczytanie mapy ----------
   $('bfile').addEventListener('change', (e) => {
     const files = [...e.target.files];
@@ -290,5 +410,5 @@
     });
   });
   $('buse').addEventListener('click', useMap);
-  window.BnoBudowaUi = { useMap, build, state: () => ({ ter: !!ter, result, busy }) };
+  window.BnoBudowaUi = { useMap, build, coursePdf, state: () => ({ ter: !!ter, result, busy }) };
 })();
