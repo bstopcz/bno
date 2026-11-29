@@ -575,7 +575,7 @@
         <option value="hard">trudny – jak KM21</option>
       </select>
     </label>
-    <label class="mode">Długość trasy w linii prostej [km]:
+    <label class="mode">Długość trasy po najszybszych wariantach [km]:
       <input id="blen" type="text" inputmode="decimal">
     </label>
     <label class="mode" id="bscalebox" hidden>Skala mapy 1: (apka nie zna skali tego obrazu)
@@ -616,7 +616,10 @@
       <li><b>Start i meta.</b> „Ustaw start” i stuknij miejsce na mapie. Meta domyślnie jest w miejscu startu; „Ustaw metę” pozwala postawić ją gdzie indziej.</li>
       <li><b>Gdzie stoją punkty.</b> Na rogach i końcach budynków, płotów, murów i zieleni nie do przejścia, na obiektach punktowych z mapy,
           a w lesie także na skrzyżowaniach i zakrętach ścieżek, rogach polan i gęstwin oraz na rzeźbie: wyraźnych zagięciach warstwic
-          (dolinki, grzbieciki) i małych zamkniętych warstwicach (górki, dołki). Zielone kropki („Pokaż miejsca”) to wszystkie takie miejsca.</li>
+          (dolinki, grzbieciki) i małych zamkniętych warstwicach (górki, dołki). Zielone kropki („Pokaż miejsca”) to wszystkie takie miejsca.
+          Z plikiem OCAD rogi i końce płotów są brane prosto z wierzchołków linii na mapie.</li>
+      <li><b>Długość i liczba punktów.</b> Długość liczona jest po najszybszych wariantach, nie po kresce. Trasa łatwa ma co najmniej 11 punktów,
+          średnia 15, trudna 22 – przy krótkiej trasie apka skraca przebiegi, żeby tyle się zmieściło.</li>
       <li><b>Sprint.</b> Łatwy: krótkie przebiegi z jedną oczywistą drogą. Średni: droga wyraźnie inna niż linia prosta, czasem dwa warianty.
           Trudny: przebiegi krótkie, średnie i długie na zmianę, jak najwięcej przebiegów z dwoma–trzema wariantami o prawie równym czasie,
           zmiana kierunku na punktach.</li>

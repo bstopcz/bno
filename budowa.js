@@ -30,6 +30,7 @@
       hard: { legs: [[70, 140, 0.3], [140, 300, 0.5], [300, 500, 0.2]], sep: 50, tries: 6, def: 4200 },
     },
   };
+  const MIN_CONTROLS = { easy: 11, medium: 15, hard: 22 }; // najmniejsza liczba punktów na trasie danego poziomu
   const LEVEL_NAMES = { easy: 'łatwy (KM10)', medium: 'średni (KM14–16)', hard: 'trudny (KM21)' };
 
   function rng(seed) { // mulberry32: ta sama liczba = ta sama trasa
@@ -199,6 +200,29 @@
     const nearestBlock = (x, y) => { for (let d = 1; d <= 2; d++) for (const [dx, dy] of [[d, 0], [-d, 0], [0, d], [0, -d], [d, d], [d, -d], [-d, d], [-d, -d]]) { const c = cls[(y + dy) * w + x + dx]; if (BLOCK_NAMES.has(c)) return c; } return -1; };
     const named = corners(block, ok, w, h, r).map((c) => Object.assign(c, { cls: nearestBlock(c.x, c.y) })).filter((c) => c.cls >= 0);
     for (const c of thin(named, 8 / mpp, w, h)) add(c.x, c.y, BLOCK_NAMES.get(c.cls)[c.inner ? 1 : 0], g.forest ? null : 1, 'corner');
+    // 1a. rogi i końce płotów, murów, budynków prosto z wierzchołków linii w pliku OCAD (g.corners). Na siatce o polu
+    // bliskim metra płot w wąskiej uliczce zlewa się z sąsiednim i róg z samej siatki przepada. Punkt stawiamy na
+    // przebieżnym polu przy wierzchołku, po tej stronie, z której widać najwięcej wolnego miejsca; miejsce, w którym
+    // linia tylko dochodzi do innego płotu (wolnej jest najwyżej połowa otoczenia), rogiem nie jest.
+    if (g.corners && g.corners.length) {
+      const rr = Math.max(3, Math.round(r / 2)), reach = Math.max(2, Math.round(2.5 / mpp)), dirs = [];
+      for (let k = 0; k < RAYS; k++) dirs.push([Math.cos(k * 2 * Math.PI / RAYS), Math.sin(k * 2 * Math.PI / RAYS)]);
+      const freeAt = (x, y) => { let f = 0; for (const [dx, dy] of dirs) { let hit = 0; for (let t = 1; t <= rr && !hit; t++) { const px = Math.round(x + dx * t), py = Math.round(y + dy * t); if (px < 0 || py < 0 || px >= w || py >= h) break; hit = block[py * w + px]; } if (!hit) f++; } return f; };
+      const NAMES = { wall: ['róg płotu / muru', 'koniec płotu / muru'], fence: ['róg płotu do przejścia', 'koniec płotu do przejścia'], building: ['róg budynku', 'róg budynku'],
+        impveg: ['róg zieleni nie do przejścia', 'koniec żywopłotu'], cliff: ['załom skały', 'koniec skały'] };
+      for (const c of g.corners) {
+        const cx = Math.round(c.x), cy = Math.round(c.y);
+        if (!NAMES[c.kind] || cx < edge || cy < edge || cx >= w - edge || cy >= h - edge || (g.cut && g.cut[cy * w + cx])) continue;
+        let best = null, bs = -1;
+        for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
+          const x = cx + dx, y = cy + dy;
+          if (!ok[y * w + x]) continue;
+          const v = freeAt(x, y) - Math.hypot(dx, dy) * 0.5;
+          if (v > bs) { bs = v; best = [x, y]; }
+        }
+        if (best && freeAt(best[0], best[1]) >= RAYS * 0.58) add(best[0], best[1], NAMES[c.kind][c.end ? 1 : 0], g.forest ? null : 1, 'vector');
+      }
+    }
     if (g.forest) {
       // 2. skrzyżowania, zakręty i końce ścieżek
       const lines = inSet(PATHS.concat([T.PAVED]));
@@ -228,7 +252,7 @@
       if (def) add(o.x, o.y, def.nom || def[0] || o.kind, g.forest ? null : 1, 'object');
     }
     // obiekty i rogi tuż obok siebie: zostaje pierwszy z listy w kolejności ważności (obiekt > ścieżka > rzeźba > róg > skraj)
-    const rank = { object: 0, path: 1, contour: 2, corner: 3, edge: 4 };
+    const rank = { object: 0, vector: 1, path: 2, contour: 3, corner: 4, edge: 5 };
     list.sort((p, q) => rank[p.group] - rank[q.group]);
     return { list: thin(list, 6 / mpp, w, h), dPath };
   }
@@ -256,6 +280,7 @@
     }
     return { cls, cost, contour, w, h, mpp: g.mpp * f, forest: g.forest, factor: f,
       objects: (g.objects || []).map((q) => ({ kind: q.kind, x: q.x / f, y: q.y / f })),
+      corners: (g.corners || []).map((q) => ({ kind: q.kind, end: q.end, x: q.x / f, y: q.y / f })),
       climb: g.climb && contour ? { contour, perCrossing: g.climb.perCrossing / f } : null };
   }
 
@@ -340,11 +365,14 @@
     const m = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) * mpp;
     const start = { x: Math.round(o.start.x), y: Math.round(o.start.y) };
     const finish = o.finish ? { x: Math.round(o.finish.x), y: Math.round(o.finish.y) } : start;
-    const minLeg = P.legs[0][0], maxLeg = P.legs[P.legs.length - 1][1];
-    const avgLeg = P.legs.reduce((acc, l) => acc + (l[0] + l[1]) / 2 * l[2], 0);
+    // Długość trasy liczymy po najszybszych wariantach, nie po kresce. Trasa ma mieć co najmniej MIN_CONTROLS punktów:
+    // gdy przy zadanej długości przebiegi z profilu dałyby ich mniej, skracamy przebiegi (i odstęp między punktami).
+    const ratio0 = forest ? 1.1 : 1.3; // o ile droga jest zwykle dłuższa od kreski, zanim poznamy to z ułożonych przebiegów
+    const profAvg = PROFILE[forest ? 'forest' : 'sprint'][level].legs.reduce((acc, l) => acc + (l[0] + l[1]) / 2 * l[2], 0);
+    const minN = MIN_CONTROLS[level];
     const controls = [{ x: start.x, y: start.y, type: 'start', code: 'S1', name: 'start' }], legs = [];
     const used = new Set();
-    let cur = start, prev = null, left = o.lengthM, lastBand = -1;
+    let cur = start, prev = null, left = o.lengthM, lastBand = -1, sumD = 0, sumLen = 0;
     const evalLeg = (a, b) => {
       const leg = routeLeg(cost, w, h, a, b, g.climb);
       if (!leg.best) return null;
@@ -360,16 +388,28 @@
       return Math.abs(Math.atan2(Math.sin(a2 - a1), Math.cos(a2 - a1))) * 180 / Math.PI;
     };
     const total = Math.max(1, o.lengthM);
-    for (let guard = 0; guard < 60; guard++) {
+    for (let guard = 0; guard < 90; guard++) {
       const home = m(cur, finish);
-      if (left - home < minLeg * 1.2 && controls.length > 3) break;
+      const re = sumD > 0 ? Math.max(1, (sumLen + ratio0 * 200) / (sumD + 200)) : ratio0; // droga / kreska na tej trasie
+      const leftS = left / re;                                                           // ile jeszcze metrów "po kresce" mamy do wydania
+      // Skala przebiegów na ten krok: tyle, żeby z pozostałej długości wyszło jeszcze brakujące minimum punktów.
+      // Liczona co krok, bo dopiero ułożone przebiegi pokazują, ile na tej mapie droga nadkłada względem kreski.
+      const need = Math.max(1, minN - (controls.length - 1));
+      const sc = Math.max(0.15, Math.min(1, leftS / (need + 2.5) / profAvg));
+      const L = P.legs.map((l) => [l[0] * sc, l[1] * sc, l[2]]), sep = Math.max(12, P.sep * sc);
+      const minLeg = L[0][0], maxLeg = L[L.length - 1][1], avgLeg = profAvg * sc;
+      const cap = left / (need + 1) * 2.2; // najdłuższa droga, na jaką stać jeden przebieg, żeby starczyło na resztę punktów
+      const placed = controls.length - 1;
+      if (placed >= minN ? leftS - home < minLeg * 1.2 : leftS - home < 15 && placed >= 2) break;
       // długość tego przebiegu: losujemy przedział z profilu, ale nie dwa razy z rzędu ten sam, gdy jest wybór
       let band = 0, x = rand();
-      for (let i = 0; i < P.legs.length; i++) { if (x < P.legs[i][2]) { band = i; break; } x -= P.legs[i][2]; band = i; }
-      if (P.legs.length > 2 && band === lastBand && rand() < 0.6) band = (band + 1 + ((rand() * (P.legs.length - 1)) | 0)) % P.legs.length;
+      for (let i = 0; i < L.length; i++) { if (x < L[i][2]) { band = i; break; } x -= L[i][2]; band = i; }
+      if (L.length > 2 && band === lastBand && rand() < 0.6) band = (band + 1 + ((rand() * (L.length - 1)) | 0)) % L.length;
       let cands = [];
-      for (let widen = 0; widen < 3 && cands.length < P.tries; widen++) {
-        const lo = widen === 2 ? minLeg * 0.7 : P.legs[band][0] * (widen ? 0.7 : 1), hi = widen === 2 ? maxLeg * 1.2 : P.legs[band][1] * (widen ? 1.3 : 1);
+      // kolejne poluzowania, gdy kandydatów jest za mało: szerszy przedział, potem dowolna długość z profilu,
+      // na końcu cokolwiek w zasięgu, byle starczyło długości na metę (lepszy nietypowy przebieg niż urwana trasa)
+      for (let widen = 0; widen < 4 && cands.length < (widen < 3 ? P.tries : 1); widen++) {
+        const lo = widen === 3 ? sep : widen === 2 ? minLeg * 0.7 : L[band][0] * (widen ? 0.7 : 1), hi = widen === 3 ? Math.max(maxLeg * 2, leftS) : widen === 2 ? maxLeg * 1.2 : L[band][1] * (widen ? 1.3 : 1);
         cands = [];
         for (const s of pool) {
           if (used.has(s)) continue;
@@ -377,10 +417,10 @@
           if (d < lo || d > hi) continue;
           // musi starczyć długości na powrót do mety, i to z zapasem: inaczej trasa kończy się jednym długim przebiegiem do mety
           const back = m(s, finish);
-          if (d + back > left * 1.05 + (widen ? minLeg : 0) || back > Math.max((left - d) * 0.8, avgLeg)) continue;
+          if (d + back > leftS * 1.05 + (widen ? minLeg : 0) || (widen < 3 && back > Math.max((leftS - d) * 0.8, avgLeg))) continue;
           let near = false;
-          for (const c of controls) if (m(c, s) < P.sep) { near = true; break; }
-          if (near || m(s, finish) < P.sep) continue;
+          for (const c of controls) if (m(c, s) < sep) { near = true; break; }
+          if (near || m(s, finish) < sep) continue;
           const t = turnOf(s);
           if (t != null && t > 150) continue; // zawracanie tą samą drogą
           let pre = rand() * 0.5;
@@ -390,12 +430,14 @@
           let spread = 1e9;
           for (const c of controls) spread = Math.min(spread, m(c, s));
           pre += Math.min(0.5, spread / maxLeg * 0.5);
+          // przebieg dłuższy, niż zakłada plan, zjada długość potrzebną na pozostałe punkty
+          pre -= Math.max(0, d - L[band][1]) / avgLeg * 0.8;
           // przebieg przecinający wcześniejsze przebiegi oznacza kręcenie się w tym samym miejscu
           let cross = 0;
           for (let q = 0; q + 2 < controls.length; q++) if (crosses(controls[q], controls[q + 1], cur, s)) cross++;
           pre -= Math.min(1.2, cross * 0.6);
           // w pierwszej połowie trasy wolimy oddalać się od mety, żeby trasa obeszła mapę, a nie kręciła się przy starcie
-          if (left > o.lengthM * 0.45) pre += 0.6 * Math.min(1, back / Math.max(1, (left - d) * 0.8));
+          if (left > o.lengthM * 0.45) pre += 0.6 * Math.min(1, back / Math.max(1, (leftS - d) * 0.8));
           cands.push({ s, pre, t });
         }
       }
@@ -406,7 +448,7 @@
         const st = evalLeg(cur, c.s);
         if (!st) continue;
         if (st.ratio > 3.2) continue; // punkt po drugiej stronie długiej przeszkody: taki przebieg to tylko bieganie dookoła
-        const val = st.score + c.pre * 0.5;
+        const val = st.score + c.pre * 0.5 - (st.len > cap ? 2 + st.len / cap : 0); // za drogi przebieg bierzemy tylko, gdy nie ma innego
         if (!best || val > best.val) best = { val, st, c };
       }
       if (o.onProgress) { o.onProgress(clamp01(1 - (left - m(cur, finish)) / total)); await new Promise((res) => setTimeout(res, 0)); }
@@ -416,21 +458,56 @@
       best.st.turn = best.c.t;
       legs.push(best.st);
       controls.push({ x: s.x, y: s.y, type: 'punkt', code: String(FIRST_CODE + controls.length - 1), name: s.name, dPath: s.dPath, tech: s.tech });
-      left -= best.st.d; prev = cur; cur = s; lastBand = band;
+      left -= best.st.len; sumD += best.st.d; sumLen += best.st.len; prev = cur; cur = s; lastBand = band;
     }
     if (controls.length < 3) throw new Error('Nie udało się ułożyć trasy z tego miejsca: w zasięgu startu nie ma pasujących miejsc na punkty albo start jest odcięty przeszkodami. Spróbuj postawić start gdzie indziej.');
     const last = evalLeg(cur, finish);
     if (last) { last.turn = turnOf(finish); legs.push(last); } else { legs.push({ d: m(cur, finish), len: m(cur, finish), ratio: 1, easy: 0, nv: 0, gap: 1, score: 0, lines: [], blocked: true }); notes.push('Do mety nie znalazłem przejścia – przestaw metę albo start.'); }
     controls.push({ x: finish.x, y: finish.y, type: 'meta', code: 'M1', name: 'meta' });
+    // Brakuje punktów do minimum poziomu: dzielimy najdłuższe przebiegi, wstawiając punkt w miejscu leżącym prawie po drodze.
+    const skip = new Set();
+    for (let guard = 0; guard < 60 && controls.length - 2 < minN; guard++) {
+      let li = -1;
+      for (let i = 0; i < legs.length; i++) if (!skip.has(legs[i]) && !legs[i].blocked && (li < 0 || legs[i].d > legs[li].d)) li = i;
+      if (li < 0) break;
+      const a = controls[li], b = controls[li + 1], d0 = legs[li].d;
+      let bs = null, bv = 1e9;
+      for (const q of pool) {
+        if (used.has(q)) continue;
+        const da = m(a, q), db = m(q, b);
+        if (da < 20 || db < 20 || da + db > d0 * 1.35 + 20) continue;
+        let near = false;
+        for (const c of controls) if (m(c, q) < 12) { near = true; break; }
+        if (near) continue;
+        const v = (da + db - d0) + Math.abs(da - db) * 0.3; // mało nadkłada i dzieli przebieg mniej więcej na pół
+        if (v < bv) { bv = v; bs = q; }
+      }
+      const l1 = bs && evalLeg(a, bs), l2 = l1 && evalLeg(bs, b);
+      if (!l2 || l1.len + l2.len > legs[li].len * 1.5 + 40) { if (bs) used.add(bs); else skip.add(legs[li]); continue; }
+      used.add(bs);
+      legs.splice(li, 1, l1, l2);
+      controls.splice(li + 1, 0, { x: bs.x, y: bs.y, type: 'punkt', code: '', name: bs.name, dPath: bs.dPath, tech: bs.tech });
+    }
+    // po wstawieniach: kody po kolei i zmiany kierunku od nowa
+    let code = FIRST_CODE;
+    controls.forEach((c, i) => {
+      if (c.type === 'punkt') c.code = String(code++);
+      if (i > 0) {
+        const pp = controls[i - 2], q = controls[i - 1];
+        if (!pp) legs[i - 1].turn = null;
+        else { const a1 = Math.atan2(q.y - pp.y, q.x - pp.x), a2 = Math.atan2(c.y - q.y, c.x - q.x); legs[i - 1].turn = Math.abs(Math.atan2(Math.sin(a2 - a1), Math.cos(a2 - a1))) * 180 / Math.PI; }
+      }
+    });
+    if (controls.length - 2 < minN) notes.push(`Wyszło ${controls.length - 2} punktów, a ten poziom powinien mieć co najmniej ${minN}: przy tej długości i tym starcie nie ma w zasięgu dość miejsc na punkty. Wydłuż trasę albo przestaw start.`);
     const sum = (f) => legs.reduce((acc, l) => acc + f(l), 0);
-    return { controls, legs, lengthM: Math.round(sum((l) => l.d)), routeM: Math.round(sum((l) => l.len)), notes, forest, level };
+    return { controls, legs, lengthM: Math.round(sum((l) => l.len)), straightM: Math.round(sum((l) => l.d)), notes, forest, level };
   }
 
   // Podsumowanie trasy słowami: to, po czym poznaje się poziom.
   function summary(res) {
     const L = res.legs, n = L.length, turns = L.filter((l) => l.turn != null);
     const avg = (arr, f) => (arr.length ? arr.reduce((a, l) => a + f(l), 0) / arr.length : 0);
-    const out = [`${res.controls.length - 2} punktów, ${(res.lengthM / 1000).toFixed(2).replace('.', ',')} km w linii prostej, ${(res.routeM / 1000).toFixed(2).replace('.', ',')} km najszybszymi wariantami`];
+    const out = [`${res.controls.length - 2} punktów, ${(res.lengthM / 1000).toFixed(2).replace('.', ',')} km najszybszymi wariantami (${(res.straightM / 1000).toFixed(2).replace('.', ',')} km po kresce)`];
     const choice = L.filter((l) => l.nv > 1 && l.gap <= 0.1).length;
     out.push(`przebiegi z realnym wyborem wariantu (drugi najwyżej 10% wolniejszy): ${choice} z ${n}`);
     out.push(`droga średnio o ${Math.round(avg(L, (l) => l.ratio - 1) * 100)}% dłuższa niż linia prosta`);
@@ -440,7 +517,7 @@
     return out;
   }
 
-  const api = { PROFILE, LEVEL_NAMES, sites, coarsen, trim, generate, summary, rate };
+  const api = { PROFILE, MIN_CONTROLS, LEVEL_NAMES, sites, coarsen, trim, generate, summary, rate };
   if (node) module.exports = api;
   else root.BnoBudowa = api;
 })(typeof self !== 'undefined' ? self : this);

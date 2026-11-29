@@ -420,18 +420,19 @@ print('1600x1200 routeLeg ms:', Date.now() - t1);
   assert.ok(st.list.filter((q) => q.name === 'róg budynku').length >= 60, 'rogi budynków: ' + st.list.length);
   assert.ok(st.list.some((q) => q.name === 'wyraźne drzewo'), 'obiekt punktowy jest miejscem na punkt');
   (async () => {
-    const out = {};
+    const out = {}, LEN = { easy: 1500, hard: 3000 };
     for (const level of ['easy', 'hard']) {
-      const r = await Bud.generate({ g, sites: st, level, lengthM: 1200, start: { x: 20, y: 20 }, seed: 3 });
+      const r = await Bud.generate({ g, sites: st, level, lengthM: LEN[level], start: { x: 20, y: 20 }, seed: 3 });
       assert.strictEqual(r.controls[0].type, 'start'); assert.strictEqual(r.controls[r.controls.length - 1].type, 'meta');
-      assert.ok(r.controls.length >= 6, 'za mało punktów: ' + r.controls.length);
-      assert.ok(Math.abs(r.lengthM - 1200) < 400, 'długość ' + r.lengthM);
+      assert.ok(r.controls.length - 2 >= Bud.MIN_CONTROLS[level], level + ': za mało punktów: ' + (r.controls.length - 2) + ' ' + r.notes.join(' '));
+      assert.ok(Math.abs(r.lengthM - LEN[level]) < LEN[level] * 0.3, 'długość po wariantach ' + r.lengthM);
+      assert.ok(r.straightM <= r.lengthM, 'kreska nie dłuższa niż droga');
       for (const c of r.controls) assert.ok(g.cost[c.y * BW + c.x] !== Infinity, 'punkt na przeszkodzie');
       out[level] = r;
     }
-    const ratio = (r) => r.routeM / r.lengthM;
+    const ratio = (r) => r.lengthM / r.straightM;
     assert.ok(ratio(out.hard) > ratio(out.easy), 'trasa trudna ma bardziej okrężne przebiegi');
-    const again = await Bud.generate({ g, sites: st, level: 'hard', lengthM: 1200, start: { x: 20, y: 20 }, seed: 3 });
+    const again = await Bud.generate({ g, sites: st, level: 'hard', lengthM: LEN.hard, start: { x: 20, y: 20 }, seed: 3 });
     assert.strictEqual(JSON.stringify(again.controls), JSON.stringify(out.hard.controls), 'to samo ziarno = ta sama trasa');
     print(`OK budowa tras: łatwa ${out.easy.controls.length - 2} pkt (droga ${ratio(out.easy).toFixed(2)}× prostej), trudna ${out.hard.controls.length - 2} pkt (${ratio(out.hard).toFixed(2)}×)`);
   })().catch((err) => print('FAIL budowa tras: ' + err.message));

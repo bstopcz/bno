@@ -499,7 +499,13 @@
       if (!W) return null;
       ensureProc();
       const sc = ocadCtx ? ocadCtx.map.geo.scale : mapScale;
-      return { img, W, H, proc, name: mapName, scale: sc, dpi: mapDpi, objects, ocad: !!ocadCtx || gridOcad,
+      let corners = [];
+      if (ocadCtx) {
+        const { x0, y1 } = ocadCtx.region, mm = ocadCtx.mmImg;
+        corners = BnoSymbols.corners(ocadCtx.map, ocadCtx.setId, symOverrides(ocadCtx.setId)).map((q) => ({ kind: q.kind, end: q.end, x: (q.x - x0) / mm, y: (y1 - q.y) / mm }))
+          .filter((q) => q.x >= 0 && q.y >= 0 && q.x < W && q.y < H);
+      }
+      return { img, W, H, proc, name: mapName, scale: sc, dpi: mapDpi, objects, corners, ocad: !!ocadCtx || gridOcad,
         pxPerM: cal ? cal.pxPerM : ocadCtx ? 1000 / (ocadCtx.mmImg * sc) : 0,
         forest: ocadCtx ? sc > 5000 : $('lmode').value === 'forest',
         interval: parseFloat($('lcontour').value) || 0, climbFactor: BnoStore.climbFactor(),

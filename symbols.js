@@ -273,6 +273,36 @@
     return out;
   }
 
+  // Rogi i końce przeszkód z wierzchołków obiektów (do budowy tras): linie płotów, murów i skał, obrysy budynków i zieleni
+  // nie do przejścia. Róg = wierzchołek, w którym linia skręca o co najmniej 35 stopni, a oba sąsiednie odcinki mają ponad 0,4 mm.
+  // Zwraca [{ kind: 'wall' | 'fence' | 'building' | 'impveg' | 'cliff', end (koniec linii), x, y }] w milimetrach OCAD-a.
+  const CORNER_KINDS = { wall: 'wall', fence: 'fence', cliff: 'cliff', building: 'building', impveg: 'impveg' };
+  function corners(map, setId, overrides) {
+    setId = setId || detectSet(map);
+    const out = [], kinds = new Map(), MIN = 0.4, COS = Math.cos(35 * Math.PI / 180);
+    for (const o of map.objects) {
+      if (o.type !== 2 && o.type !== 3) continue;
+      if (!kinds.has(o.sym)) { const sym = map.symbols.get(o.sym); kinds.set(o.sym, sym && !sym.hidden ? CORNER_KINDS[kindOf(setId, sym, overrides)] || null : null); }
+      const kind = kinds.get(o.sym);
+      if (!kind || (o.type === 3 && kind !== 'building' && kind !== 'impveg')) continue;
+      for (const r of o.rings) {
+        const n = r.length >> 1;
+        if (n < 2) continue;
+        const closed = o.type === 3 || (n > 3 && Math.hypot(r[0] - r[2 * n - 2], r[1] - r[2 * n - 1]) < 0.05);
+        const m = closed && Math.hypot(r[0] - r[2 * n - 2], r[1] - r[2 * n - 1]) < 0.05 ? n - 1 : n; // bez powtórzonego punktu zamykającego
+        if (!closed) { out.push({ kind, end: true, x: r[0], y: r[1] }); out.push({ kind, end: true, x: r[2 * n - 2], y: r[2 * n - 1] }); }
+        for (let i = closed ? 0 : 1; i < (closed ? m : n - 1); i++) {
+          const a = closed ? (i + m - 1) % m : i - 1, b = closed ? (i + 1) % m : i + 1;
+          const ux = r[2 * i] - r[2 * a], uy = r[2 * i + 1] - r[2 * a + 1], vx = r[2 * b] - r[2 * i], vy = r[2 * b + 1] - r[2 * i + 1];
+          const lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
+          if (lu < MIN || lv < MIN) continue;
+          if ((ux * vx + uy * vy) / (lu * lv) < COS) out.push({ kind, end: false, x: r[2 * i], y: r[2 * i + 1] });
+        }
+      }
+    }
+    return out;
+  }
+
   // Nazwy rodzajów do tabeli symboli (po polsku).
   const KIND_NAMES = {
     ignore: 'pomijany', contour: 'warstwica', open: 'teren otwarty', rough: 'otwarty nierówny / z drzewami', forest: 'las (biały)',
@@ -286,5 +316,5 @@
     oob: 'teren wyłączony (nadruk)', oobline: 'granica wyłączona (nadruk)',
   };
 
-  root.BnoSymbols = { SETS, KIND, KIND_NAMES, detectSet, kindOf, build, points };
+  root.BnoSymbols = { SETS, KIND, KIND_NAMES, detectSet, kindOf, build, points, corners };
 })(typeof self !== 'undefined' ? self : this);

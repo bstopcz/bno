@@ -49,6 +49,7 @@
     const p = ter.proc, mpp = 1 / (p.k * ppm);
     const g0 = { cls: p.cls, cost: p.cost, contour: p.contour, w: p.w, h: p.h, mpp, forest: forest(),
       objects: ter.objects.map((q) => ({ kind: q.kind, x: q.x * p.k, y: q.y * p.k })),
+      corners: ter.corners.map((q) => ({ kind: q.kind, end: q.end, x: q.x * p.k, y: q.y * p.k })),
       climb: ter.interval > 0 && p.contour ? { contour: p.contour, perCrossing: ter.interval / 2 * ter.climbFactor * ppm * p.k } : null };
     const f = Math.max(1, Math.min(3, Math.round(0.55 / mpp)));
     const g = B.trim(B.coarsen(g0, f));
@@ -83,7 +84,8 @@
     }
     if (work && showSites) {
       g.fillStyle = '#00a152';
-      for (const s of work.sites.list) { const p = toImg(s.x, s.y); g.beginPath(); g.arc(p.x, p.y, 2.5 * u, 0, 7); g.fill(); }
+      g.strokeStyle = '#fff'; g.lineWidth = 1 * u;
+      for (const s of work.sites.list) { const p = toImg(s.x, s.y); g.beginPath(); g.arc(p.x, p.y, 3.5 * u, 0, 7); g.fill(); g.stroke(); }
     }
     g.lineJoin = 'round'; g.lineCap = 'round';
     if (result) {
@@ -236,7 +238,7 @@
       if (ter.toMm) { const mm = ter.toMm(p.x, p.y); xml += `<MapPosition x="${mm.x.toFixed(2)}" y="${mm.y.toFixed(2)}" unit="mm"/>`; }
       xml += '</Control>\n';
     }
-    xml += `    <Course><Name>${esc(name)}</Name><Length>${result.lengthM}</Length>\n`;
+    xml += `    <Course><Name>${esc(name)}</Name><Length>${result.straightM}</Length>\n`;
     for (const p of pts) xml += `      <CourseControl type="${TYPE[p.type]}"><Control>${esc(p.code)}</Control></CourseControl>\n`;
     xml += '    </Course>\n  </RaceCourseData>\n</CourseData>\n';
     const a = document.createElement('a');
