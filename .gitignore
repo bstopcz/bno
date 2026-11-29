@@ -6,3 +6,9 @@ treningi/mapytrening/
 desktop.ini
 # paczki treningow przekazywane do publikacji
 *.zip
+# prywatne mapy do testow (OCAD + obraz + georeferencja) i podklady - nigdy nie trafiaja na strone
+dane testowe sprint/
+dane testowe las/
+*.tif
+*.tif.aux.xml
+Zrzut ekranu*.png
