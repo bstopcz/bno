@@ -458,3 +458,13 @@ print('1600x1200 routeLeg ms:', Date.now() - t1);
   assert.strictEqual(bend[0].tech, 3, 'bez ścieżek w pobliżu to miejsce trudne');
   print('OK rzeźba: zagięć ' + bend.length + ', górek ' + knoll.length);
 }
+
+// ---- sugerowana liczba punktów: klasyk ma ich wyraźnie mniej na kilometr niż middle ----
+{
+  const Bud = typeof require !== 'undefined' ? require('../budowa.js') : BnoBudowa;
+  const mid = Bud.suggest('forest', 'hard', 5500), lon = Bud.suggest('long', 'hard', 10000);
+  assert.ok(mid.best >= 18 && mid.best <= 24, 'middle 5,5 km: ' + JSON.stringify(mid));
+  assert.ok(lon.best >= 14 && lon.best <= 20 && lon.max < 30, 'klasyk 10 km: ' + JSON.stringify(lon));
+  assert.ok(lon.best / 10 < mid.best / 5.5, 'klasyk ma mniej punktów na kilometr');
+  print('OK sugerowane punkty: middle 5,5 km ' + mid.min + '-' + mid.max + ', klasyk 10 km ' + lon.min + '-' + lon.max);
+}

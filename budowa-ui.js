@@ -16,7 +16,7 @@
   const hint = (t) => { $('bhint').textContent = t; };
   const km = (m) => (m / 1000).toFixed(2).replace('.', ',');
   const forest = () => ($('btype').value === 'auto' ? ter.forest : $('btype').value === 'forest');
-  const kind = () => (forest() ? 'forest' : 'sprint');
+  const kind = () => (!forest() ? 'sprint' : $('bdist').value === 'long' ? 'long' : 'forest');
 
   function pxPerM() {
     if (ter.pxPerM) return ter.pxPerM;
@@ -40,7 +40,28 @@
     setTap('start');
     draw();
   }
-  function setDefaults() { if (ter) $('blen').value = (B.PROFILE[kind()][$('blevel').value].def / 1000).toFixed(1); }
+  function setDefaults() {
+    if (!ter) return;
+    $('bdistbox').hidden = !forest();
+    $('blen').value = (B.PROFILE[kind()][$('blevel').value].def / 1000).toFixed(1);
+    showSuggest();
+  }
+  // Sugerowana liczba punktów dla wpisanej długości oraz ostrzeżenie, gdy własna liczba do tej trasy nie pasuje.
+  function showSuggest() {
+    if (!ter) return;
+    const lengthM = parseFloat(String($('blen').value).replace(',', '.')) * 1000;
+    if (!(lengthM > 0)) { $('bcounthint').textContent = ''; return; }
+    const k = kind(), sg = B.suggest(k, $('blevel').value, lengthM), n = parseInt($('bcount').value, 10);
+    const what = { sprint: 'sprintu', forest: 'middle', long: 'klasyka' }[k];
+    $('bcount').placeholder = `sugerowane ${sg.min}–${sg.max}`;
+    let text = `Sugerowana liczba punktów dla tej długości: ${sg.min}–${sg.max} (najlepiej ok. ${sg.best}).`;
+    if (n > 0) {
+      const leg = Math.round(lengthM / (n + 1) / 10) * 10;
+      if (n > sg.max) text += ` ${n} punktów to średnio ${leg} m na przebieg – za krótko jak na dobrą trasę ${what}` + (k === 'long' ? ': wyjdzie middle, nie klasyk.' : k === 'sprint' ? ': na krótkich przebiegach nie będzie wariantów.' : '.');
+      else if (n < sg.min) text += ` ${n} punktów to średnio ${leg} m na przebieg – za długo jak na dobrą trasę ${what}` + (k === 'forest' ? ': middle ma mieć gęsto punktów.' : '.');
+    }
+    $('bcounthint').textContent = text;
+  }
 
   // Siatka robocza liczona raz na mapę i rodzaj trasy.
   function ensureWork() {
@@ -157,6 +178,9 @@
   sitesLabel();
   window.addEventListener('resize', () => { if (ter && !$('tab-build').hidden) draw(); });
   $('blevel').addEventListener('change', setDefaults);
+  $('bdist').addEventListener('change', setDefaults);
+  $('blen').addEventListener('input', showSuggest);
+  $('bcount').addEventListener('input', showSuggest);
   $('btype').addEventListener('change', () => { setDefaults(); work = null; result = null; $('bresult').hidden = true; draw(); });
   $('bscale').addEventListener('change', () => { work = null; result = null; $('bresult').hidden = true; draw(); });
 
@@ -184,9 +208,9 @@
         throw new Error('Start albo meta stoi w miejscu nie do przejścia (albo poza narysowaną mapą) – przestaw je.');
       };
       const level = $('blevel').value;
-      result = await B.generate({ g: wg, sites: work.sites, level, lengthM, controls, start: snap(start), finish: finish ? snap(finish) : null, seed,
+      result = await B.generate({ g: wg, sites: work.sites, level, lengthM, controls, dist: $('bdist').value, start: snap(start), finish: finish ? snap(finish) : null, seed,
         onProgress: (v) => status(`Układam trasę… ${Math.round(v * 100)}% (KM16 i KM21 w sprincie bywają układane dwa razy)`) });
-      status(`Gotowe: trasa ${wg.forest ? 'leśna' : 'sprinterska'}, kategoria ${B.LEVEL_NAMES[level]}. Miejsc na punkty na mapie: ${work.sites.list.length}.`);
+      status(`Gotowe: trasa ${wg.forest ? ($('bdist').value === 'long' ? 'leśna – klasyk' : 'leśna – middle') : 'sprinterska'}, kategoria ${B.LEVEL_NAMES[level]}. Miejsc na punkty na mapie: ${work.sites.list.length}.`);
       showResult(level);
     } catch (err) {
       result = null; $('bresult').hidden = true;

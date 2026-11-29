@@ -565,7 +565,13 @@
       <select id="btype">
         <option value="auto">według mapy</option>
         <option value="sprint">sprint (miasto, park)</option>
-        <option value="forest">las – middle</option>
+        <option value="forest">las</option>
+      </select>
+    </label>
+    <label class="mode" id="bdistbox" hidden>Dystans (las):
+      <select id="bdist">
+        <option value="middle">middle – technicznie, gęsto punktów</option>
+        <option value="long">klasyk – długie przebiegi z wyborem wariantu</option>
       </select>
     </label>
     <label class="mode">Kategoria:
@@ -581,6 +587,7 @@
     <label class="mode">Liczba punktów (puste = apka dobierze sama; wyjdzie Twoja liczba ± 2):
       <input id="bcount" type="text" inputmode="numeric" placeholder="np. 18">
     </label>
+    <p id="bcounthint" class="note"></p>
     <label class="mode" id="bscalebox" hidden>Skala mapy 1: (apka nie zna skali tego obrazu)
       <input id="bscale" type="text" inputmode="numeric" value="4000">
     </label>
@@ -641,6 +648,12 @@
           <b>KM16</b>: punkty w lesie do ok. 120 m od linii, za punktem ma być linia zatrzymująca (ścieżka, płot, strumień w zasięgu 150 m),
           przebiegi różnej długości. <b>KM21 (middle)</b>: punkty daleko od linii, gęsto, zmiany kierunku i zmiany tempa
           (inny teren na kolejnych przebiegach), bez bardzo długich przebiegów.</li>
+      <li><b>Middle a klasyk.</b> Według opisu konkurencji IOF <b>middle</b> jest techniczny: liczy się dokładna nawigacja i samo znalezienie punktu,
+          punktów jest gęsto, kierunek i tempo często się zmieniają, bardzo długich przebiegów się unika. <b>Klasyk</b> to wytrzymałość i wybór wariantu:
+          punkt jest końcem długiego przebiegu z wymagającym wyborem drogi i sam nie musi być trudny do znalezienia, na trasie mają być
+          co najmniej dwa przebiegi wyraźnie dłuższe od średniego, a miejscami krótki techniczny odcinek jak na middle.
+          Dlatego klasyk ma mało punktów na kilometr. Pod polem „Liczba punktów” apka podaje sugerowany zakres dla wpisanej długości
+          i ostrzega, gdy własna liczba nie pasuje do rodzaju trasy.</li>
       <li><b>Zasady wspólne.</b> Bez zawracania pod ostrym kątem. Punkty nie bliżej niż 30 m od siebie w lesie (60 m, gdy stoją na takich
           samych obiektach), w sprincie 25 m (30 m przy takich samych obiektach).</li>
       <li><b>Kolumna „Ocena”.</b> W sprincie to ocena wyboru drogi 0–3. W lesie mówi, jak dobrze przebieg pasuje do kategorii.
@@ -819,6 +832,7 @@ window.onunhandledrejection = (e) => { document.title = 'FAIL ' + (e.reason && e
   if (!pick) $('buse').click();
   else { $('bscale').value = '10000'; $('bscale').dispatchEvent(new Event('change')); }
   if (type) { $('btype').value = type; $('btype').dispatchEvent(new Event('change')); }
+  if (location.hash.includes('long')) { $('bdist').value = 'long'; $('bdist').dispatchEvent(new Event('change')); }
   $('blevel').value = level; $('blevel').dispatchEvent(new Event('change'));
   const r = $('bcanvas').getBoundingClientRect();
   $('bcanvas').dispatchEvent(new MouseEvent('click', { clientX: r.left + r.width * 0.45, clientY: r.top + r.height * 0.5, bubbles: true }));

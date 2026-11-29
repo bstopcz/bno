@@ -29,12 +29,31 @@
     forest: {
       easy: { legs: [[100, 220, 0.6], [220, 400, 0.4]], sep: 60, tries: 4, def: 2500 },
       medium: { legs: [[100, 220, 0.45], [220, 450, 0.55]], sep: 60, tries: 5, def: 3500 },
-      hard: { legs: [[60, 150, 0.4], [150, 320, 0.45], [320, 550, 0.15]], sep: 40, tries: 6, def: 5000 },
+      hard: { legs: [[60, 150, 0.4], [150, 320, 0.45], [320, 550, 0.15]], sep: 40, tries: 6, def: 5500 },
+    },
+    // Klasyk (dystans długi). IOF: profil to wytrzymałość i wybór wariantu; punkt jest końcem długiego przebiegu z wymagającym
+    // wyborem drogi i sam nie musi być trudny do znalezienia; na trasie mają być co najmniej dwa przebiegi wyraźnie dłuższe
+    // od średniego; miejscami trasa przełamuje rytm odcinkiem krótkich, technicznych przebiegów jak na middle.
+    // Ostatni przedział każdej kategorii to właśnie te długie przebiegi.
+    long: {
+      easy: { legs: [[120, 250, 0.45], [250, 450, 0.55]], sep: 60, tries: 4, def: 3500 },
+      medium: { legs: [[150, 300, 0.4], [300, 600, 0.4], [600, 1000, 0.2]], sep: 60, tries: 5, def: 6000 },
+      hard: { legs: [[150, 350, 0.35], [350, 800, 0.4], [800, 1600, 0.25]], sep: 60, tries: 6, def: 10000 },
     },
   };
   // Najmniejsza liczba punktów na trasie sprinterskiej. W KM16 i KM21 ważniejsze od liczby punktów jest to, żeby przebiegi
   // miały warianty, więc minimum jest niskie i liczba punktów wynika z ułożonych przebiegów.
   const MIN_CONTROLS = { easy: 11, medium: 8, hard: 10 };
+  const MIN_LONG = { easy: 8, medium: 9, hard: 10 };       // klasyk: mało punktów, długie przebiegi
+  // Średnia długość przebiegu po drodze [m], przy której trasa danego rodzaju i kategorii wychodzi dobrze. Z niej liczona jest
+  // sugerowana liczba punktów: długość trasy / średni przebieg. Sprint: źródło podaje ok. 110-130 m dla elity, ale przebiegi
+  // z wyborem przez całe bloki są dłuższe. Middle: gęsto punktów. Klasyk: długie przebiegi, więc punktów jest mało.
+  const AVG_LEG = { sprint: { easy: 125, medium: 200, hard: 250 }, forest: { easy: 220, medium: 250, hard: 250 }, long: { easy: 330, medium: 450, hard: 550 } };
+  // Sugerowana liczba punktów dla trasy o długości lengthM: { min, best, max }.
+  function suggest(kind, level, lengthM) {
+    const best = Math.max(5, Math.round(lengthM / AVG_LEG[kind][level]) - 1);
+    return { min: Math.max(5, Math.round(best * 0.8)), best, max: Math.round(best * 1.25) + 1 };
+  }
   const MIN_FOREST = { easy: 10, medium: 12, hard: 18 };   // i na leśnej (TD3: 10-15 punktów, TD4: co najmniej 10-12, middle: gęsto) // najmniejsza liczba punktów na trasie danego poziomu
   const CHOICE_GAP = 0.15; // przebieg "ma warianty", gdy druga droga jest wolniejsza najwyżej o tyle (nieoczywisty wybór)
   const CHOICE_SHARE = { medium: 0.7, hard: 0.8 }; // do takiego udziału przebiegów z wariantami dąży trasa sprinterska (wymagana połowa)
@@ -436,7 +455,7 @@
   }
 
   // Ocena przebiegu pod poziom (0 = zły, 1 = wzorcowy). s: { d, len, ratio, easy, nv, gap }.
-  function rate(s, forest, level) {
+  function rate(s, forest, level, long) {
     const choice = s.nv > 1 ? clamp01(1 - s.gap / 0.15) * (s.nv > 2 ? 1 : 0.9) : 0; // 1 = warianty prawie równe
     const detour = clamp01((s.ratio - 1) / 0.5);                                   // 1 = droga o połowę dłuższa niż prosta
     if (!forest) {
@@ -445,6 +464,13 @@
       if (level === 'medium') return [0.1, 0.75, 1, 0.9][q];               // KM16: wybór na większości przebiegów
       // KM21: jak najwyższa ocena; długi przebieg bez wyboru jest najgorszy ("długie przebiegi tylko wysokiej jakości")
       return [s.d > 150 ? 0 : 0.2, 0.6, 0.9, 1][q];
+    }
+    if (long && level !== 'easy') {
+      // klasyk: długi przebieg ma mieć wybór drogi (albo przynajmniej drogę wyraźnie inną niż kreska); krótkie przebiegi
+      // oceniamy jak na middle, bo to one przełamują rytm odcinkiem technicznym
+      const longLeg = s.d >= 350;
+      if (longLeg) return hasChoice(s) ? 0.8 + 0.2 * (1 - s.gap / CHOICE_GAP) : 0.25 + 0.35 * detour;
+      return level === 'medium' ? clamp01(1 - Math.abs(s.easy - 0.5) * 1.5) : clamp01(0.85 * (1 - s.easy) + 0.15 * choice);
     }
     if (level === 'easy') return s.easy;
     if (level === 'medium') return clamp01(1 - Math.abs(s.easy - 0.5) * 1.5);
@@ -468,7 +494,8 @@
   // Zwraca { controls: [{ x, y, type, code, name }], legs: [...], lengthM, routeM, notes: [] }.
   async function generateOnce(o) {
     const g = o.g, { w, h, mpp, cost } = g, forest = !!g.forest, level = o.level;
-    const P = PROFILE[forest ? 'forest' : 'sprint'][level];
+    const long = forest && o.dist === 'long', kindKey = !forest ? 'sprint' : long ? 'long' : 'forest';
+    const P = PROFILE[kindKey][level];
     const rand = rng(o.seed || 1);
     const all = o.sites.list;
     const notes = [];
@@ -477,7 +504,7 @@
     const maxOff = !forest ? Infinity : level === 'easy' ? 30 : level === 'medium' ? 120 : Infinity; // najdalej od obiektu liniowego [m]
     let pool = all;
     if (wantTech) {
-      pool = all.filter((s) => s.dPath <= maxOff && (level !== 'hard' || s.tech >= 2));
+      pool = all.filter((s) => s.dPath <= maxOff && (level !== 'hard' || long || s.tech >= 2));
       const need = Math.max(12, Math.round(o.lengthM / 200) * 3);
       if (pool.length < need) {
         pool = all;
@@ -492,11 +519,11 @@
     // Długość trasy liczymy po najszybszych wariantach, nie po kresce. Trasa ma mieć co najmniej MIN_CONTROLS punktów:
     // gdy przy zadanej długości przebiegi z profilu dałyby ich mniej, skracamy przebiegi (i odstęp między punktami).
     const ratio0 = forest ? 1.1 : 1.3; // o ile droga jest zwykle dłuższa od kreski, zanim poznamy to z ułożonych przebiegów
-    const profAvg = PROFILE[forest ? 'forest' : 'sprint'][level].legs.reduce((acc, l) => acc + (l[0] + l[1]) / 2 * l[2], 0);
+    const profAvg = P.legs.reduce((acc, l) => acc + (l[0] + l[1]) / 2 * l[2], 0);
     // Liczba punktów: domyślnie tylko minimum dla kategorii. Gdy użytkownik poda własną (o.controls), celujemy w nią
     // z luzem 2 w obie strony, żeby algorytm miał z czego wybierać; przebiegi są wtedy odpowiednio krótsze albo dłuższe.
     const want = o.controls > 0 ? Math.round(o.controls) : 0;
-    const minN = want ? Math.max(3, want - 2) : (forest ? MIN_FOREST : MIN_CONTROLS)[level], maxN = want ? want + 2 : Infinity;
+    const minN = want ? Math.max(3, want - 2) : (long ? MIN_LONG : forest ? MIN_FOREST : MIN_CONTROLS)[level], maxN = want ? want + 2 : Infinity;
     const twist = !forest && level !== 'easy'; // sprint średni i trudny: trasa ma być pokręcona i pełna wyborów
     const FLOOR = forest ? 60 : 35; // najkrótszy dopuszczalny przebieg w metrach
     const sameSep = forest ? 60 : 30; // najmniejszy odstęp punktów stojących na takich samych obiektach [m]
@@ -509,7 +536,7 @@
     fin.run(finish.x, finish.y, o.lengthM / mpp * 0.8 * kTyp);
     const backTo = (q, re) => { const v = fin.dist[q.y * w + q.x]; return v === Infinity ? Infinity : Math.max(m(q, finish), v * mpp / kTyp / re); };
     const used = new Set();
-    let cur = start, prev = null, left = o.lengthM, lastBand = -1, sumD = 0, sumLen = 0;
+    let cur = start, prev = null, left = o.lengthM, lastBand = -1, sumD = 0, sumLen = 0, longLegs = 0, fails = 0;
     const evalLeg = (a, b) => {
       const leg = routeLeg(cost, w, h, a, b, g.climb);
       if (!leg.best) return null;
@@ -520,7 +547,7 @@
       const L0 = A.line, cx = (i) => i % w, cy = (i) => (i / w) | 0;
       if (L0.length > 1) { s.out = Math.atan2(cy(L0[1]) - cy(L0[0]), cx(L0[1]) - cx(L0[0])); s.inn = Math.atan2(cy(L0[L0.length - 1]) - cy(L0[L0.length - 2]), cx(L0[L0.length - 1]) - cx(L0[L0.length - 2])); }
       s.q = forest ? null : quality(s);
-      s.score = rate(s, forest, level);
+      s.score = rate(s, forest, level, long);
       return s;
     };
     const turnOf = (c) => { // zmiana kierunku w punkcie cur, gdyby następnym był c (0 = prosto, 180 = zawracanie)
@@ -547,6 +574,10 @@
       let band = 0, x = rand();
       for (let i = 0; i < L.length; i++) { if (x < L[i][2]) { band = i; break; } x -= L[i][2]; band = i; }
       if (L.length > 2 && band === lastBand && rand() < 0.6) band = (band + 1 + ((rand() * (L.length - 1)) | 0)) % L.length;
+      if (long && level !== 'easy') { // co najmniej dwa przebiegi wyraźnie dłuższe od średniego: pierwszy do 40% trasy, drugi do 75%
+        const done = 1 - left / total, top = L.length - 1;
+        if ((longLegs < 1 && done > 0.25) || (longLegs < 2 && done > 0.55)) band = top;
+      }
       let cands = [];
       // kolejne poluzowania, gdy kandydatów jest za mało: szerszy przedział, potem dowolna długość z profilu,
       // na końcu cokolwiek w zasięgu, byle starczyło długości na metę (lepszy nietypowy przebieg niż urwana trasa)
@@ -610,7 +641,7 @@
         const d = m(cur, c.s), len = q.len * mpp * 0.96; // droga z rozlania jest lekko "schodkowa"
         const st = { d, len, ratio: len / Math.max(d, 1), easy: q.easy, nv: q.nv, gap: q.gap };
         if (st.ratio > 3.2) continue; // punkt po drugiej stronie długiej przeszkody: taki przebieg to tylko bieganie dookoła
-        st.score = rate(st, forest, level);
+        st.score = rate(st, forest, level, long);
         if (twist && !hasChoice(st)) st.score = d <= 120 ? 0.25 - d / 600 : -0.5; // łącznik: im krótszy, tym lepiej; długi przebieg bez wyboru odpada
         ranked.push({ c, val: st.score + c.pre * 0.5 + (twist && hasChoice(st) && len <= cap ? (behind ? 1 : 0.3) : 0) - (len > cap ? 2 + len / cap : 0) });
       }
@@ -633,13 +664,16 @@
         if (!twist) break;
       }
       if (o.onProgress) { o.onProgress(clamp01(1 - (left - m(cur, finish)) / total)); await new Promise((res) => setTimeout(res, 0)); }
-      if (!best) { for (const c of top.slice(0, 8)) used.add(c.s); continue; }
+      // kilka nieudanych kroków z rzędu = z tego miejsca nie ma już dokąd iść; kończymy, zamiast mielić dalej
+      if (!best) { for (const c of top.slice(0, 8)) used.add(c.s); if (++fails > 4) break; continue; }
+      fails = 0;
       const s = best.c.s;
       used.add(s);
       best.st.turn = best.c.t;
       legs.push(best.st);
       controls.push({ x: s.x, y: s.y, type: 'punkt', code: String(FIRST_CODE + controls.length - 1), name: s.name, dPath: s.dPath, tech: s.tech });
       left -= best.st.len; sumD += best.st.d; sumLen += best.st.len; prev = cur; cur = s; lastBand = band;
+      if (long && best.st.d >= P.legs[P.legs.length - 1][0] * 0.85) longLegs++;
     }
     if (controls.length < 3) throw new Error('Nie udało się ułożyć trasy z tego miejsca: w zasięgu startu nie ma pasujących miejsc na punkty albo start jest odcięty przeszkodami. Spróbuj postawić start gdzie indziej.');
     const last = evalLeg(cur, finish);
@@ -718,7 +752,8 @@
     if (controls.length - 2 < minN) notes.push(want ? `Wyszło ${controls.length - 2} punktów, a chciałeś ${want} (dopuszczalne ${minN}–${maxN}): przy tej długości i tym starcie nie ma w zasięgu dość miejsc na punkty. Wydłuż trasę, przestaw start albo podaj mniejszą liczbę.`
       : `Wyszło ${controls.length - 2} punktów, a ta kategoria powinna mieć co najmniej ${minN}: przy tej długości i tym starcie nie ma w zasięgu dość miejsc na punkty. Wydłuż trasę albo przestaw start.`);
     const sum = (f) => legs.reduce((acc, l) => acc + f(l), 0);
-    return { controls, legs, lengthM: Math.round(sum((l) => l.len)), straightM: Math.round(sum((l) => l.d)), notes, forest, level };
+    if (long && level !== 'easy' && longLegs < 2) notes.push(`Na klasyku powinny być co najmniej dwa przebiegi wyraźnie dłuższe od średniego (tu: od ${Math.round(P.legs[P.legs.length - 1][0])} m), a udało się ułożyć ${longLegs}. Mapa albo zadana długość jest na to za mała, albo punktów jest za dużo.`);
+    return { controls, legs, lengthM: Math.round(sum((l) => l.len)), straightM: Math.round(sum((l) => l.d)), notes, forest, level, long };
   }
 
   // Układanie z powtórkami. Trasa zależy od losowania, a sprint średni i trudny ma mieć co najmniej połowę przebiegów
@@ -759,7 +794,7 @@
     return out;
   }
 
-  const api = { PROFILE, MIN_CONTROLS, LEVEL_NAMES, SPRINT_TARGET, quality, sites, coarsen, trim, generate, summary, rate };
+  const api = { PROFILE, MIN_CONTROLS, LEVEL_NAMES, AVG_LEG, suggest, SPRINT_TARGET, quality, sites, coarsen, trim, generate, summary, rate };
   if (node) module.exports = api;
   else root.BnoBudowa = api;
 })(typeof self !== 'undefined' ? self : this);
