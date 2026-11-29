@@ -57,6 +57,113 @@
     return { w, h, step, e0, n0, z };
   }
 
+
+  // ---------- dokładna rzeźba z plików NMT (arkusze ARC/INFO ASCII GRID pobrane z geoportalu) ----------
+  // Arkusz: nagłówek (ncols, nrows, xllcorner albo xllcenter, yllcorner albo yllcenter, cellsize, nodata_value), potem
+  // wiersze wysokości od północy na południe. Arkusze bywają w układzie PUWG 1992 albo PUWG 2000 (poznajemy po liczbach).
+  function parseAsc(bytes, name) {
+    let p = 0;
+    const n = bytes.length, head = {};
+    const isNum = (c) => (c >= 48 && c <= 57) || c === 45 || c === 46 || c === 43 || c === 101 || c === 69;
+    for (let line = 0; line < 6; line++) { // sześć wierszy nagłówka: "nazwa wartość"
+      let s = '';
+      while (p < n && bytes[p] !== 10) s += String.fromCharCode(bytes[p++]);
+      p++;
+      const m = s.trim().split(/\s+/);
+      if (m.length < 2 || isNaN(parseFloat(m[1].replace(',', '.')))) { p -= s.length + 1; break; }
+      head[m[0].toLowerCase()] = parseFloat(m[1].replace(',', '.'));
+    }
+    const ncols = head.ncols, nrows = head.nrows, cell = head.cellsize;
+    if (!(ncols > 0 && nrows > 0 && cell > 0)) throw new Error(`Plik ${name} nie wygląda na arkusz NMT w formacie ARC/INFO ASCII GRID (brak nagłówka ncols / nrows / cellsize). Na geoportalu wybierz arkusz w tym formacie.`);
+    const x0 = head.xllcorner != null ? head.xllcorner : head.xllcenter - cell / 2, y0 = head.yllcorner != null ? head.yllcorner : head.yllcenter - cell / 2;
+    const nodata = head.nodata_value != null ? head.nodata_value : -9999, data = new Float32Array(ncols * nrows);
+    let i = 0;
+    while (p < n && i < data.length) { // szybkie czytanie liczb bez dzielenia tekstu na kawałki
+      while (p < n && !isNum(bytes[p])) p++;
+      if (p >= n) break;
+      let neg = false, v = 0, frac = 0, scale = 1, any = false;
+      if (bytes[p] === 45) { neg = true; p++; } else if (bytes[p] === 43) p++;
+      while (p < n) {
+        const c = bytes[p];
+        if (c >= 48 && c <= 57) { any = true; if (frac) { scale *= 10; v += (c - 48) / scale; } else v = v * 10 + (c - 48); p++; } else if ((c === 46 || c === 44) && !frac) { frac = 1; p++; } else break;
+      }
+      if (p < n && (bytes[p] === 101 || bytes[p] === 69)) { // zapis wykładniczy
+        p++; let es = 1, ev = 0;
+        if (bytes[p] === 45) { es = -1; p++; } else if (bytes[p] === 43) p++;
+        while (p < n && bytes[p] >= 48 && bytes[p] <= 57) ev = ev * 10 + (bytes[p++] - 48);
+        v *= Math.pow(10, es * ev);
+      }
+      if (!any) continue;
+      v = neg ? -v : v;
+      data[i++] = v === nodata || v < -500 ? NaN : v;
+    }
+    if (i < data.length) throw new Error(`Plik ${name} jest niepełny (${i} z ${data.length} wysokości).`);
+    const crs = Align.detectCrs({ x: x0 + ncols * cell / 2, y: y0 + nrows * cell / 2, realWorld: true, grid: 0 });
+    if (!crs) throw new Error(`Nie rozpoznaję układu współrzędnych arkusza ${name}.`);
+    return { name, ncols, nrows, cell, x0, y0, data, crs, is92: crs.name === 'PUWG 1992' };
+  }
+  // Siatka wysokości dla prostokąta (PUWG 1992) z wczytanych arkuszy; każde pole to wysokość z arkusza (interpolowana).
+  // Zwraca siatkę jak fetchHeights plus cover = jaka część pól ma dane.
+  function demFromSheets(sheets, e0, n0, e1, n1, step) {
+    const w = Math.floor((e1 - e0) / step) + 1, h = Math.floor((n1 - n0) / step) + 1, z = new Float32Array(w * h).fill(NaN);
+    const order = sheets.slice().sort((a, b) => a.cell - b.cell); // najpierw najgęstsze arkusze
+    let filled = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const E = e0 + x * step, N = n0 + y * step;
+      let ll = null;
+      for (const s of order) {
+        let sx = E, sy = N;
+        if (!s.is92) { if (!ll) ll = Align.tmInverse(E, N, PUWG92); const q = Align.tmForward(ll.lat, ll.lon, s.crs); sx = q.e; sy = q.n; }
+        const cx = (sx - s.x0) / s.cell - 0.5, cy = (s.y0 + s.nrows * s.cell - sy) / s.cell - 0.5; // wiersz 0 = północ
+        const ix = Math.floor(cx), iy = Math.floor(cy);
+        if (ix < 0 || iy < 0 || ix >= s.ncols - 1 || iy >= s.nrows - 1) continue;
+        const fx = cx - ix, fy = cy - iy, o = iy * s.ncols + ix;
+        const a = s.data[o], b = s.data[o + 1], c = s.data[o + s.ncols], d = s.data[o + s.ncols + 1];
+        if (isNaN(a) || isNaN(b) || isNaN(c) || isNaN(d)) continue;
+        z[y * w + x] = (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+        filled++;
+        break;
+      }
+    }
+    return { w, h, step, e0, n0, z, cover: filled / (w * h) };
+  }
+  function fillHoles(g) { // braki danych wypełniamy sąsiadami, żeby warstwice się nie rwały
+    const { w, h, z } = g;
+    for (let pass = 0; pass < 40; pass++) {
+      let holes = 0;
+      for (let i = 0; i < w * h; i++) {
+        if (!isNaN(z[i])) continue;
+        let s = 0, c = 0;
+        for (const j of [i - 1, i + 1, i - w, i + w]) if (j >= 0 && j < w * h && !isNaN(z[j])) { s += z[j]; c++; }
+        if (c) z[i] = s / c; else holes++;
+      }
+      if (!holes) break;
+    }
+    return g;
+  }
+  // Godła arkuszy 1:5000 w układzie 1992 pokrywających prostokąt (podział Międzynarodowej Mapy Świata):
+  // tak nazywają się arkusze NMT na geoportalu, np. N-34-126-D-c-4-2.
+  function sheetName(lat, lon) {
+    const band = Math.floor(lat / 4), zone = Math.floor(lon / 6);
+    let s = String.fromCharCode(65 + band) + '-' + (zone + 31), top = band * 4 + 4, left = zone * 6, dh = 4 / 12, dw = 6 / 12;
+    const row = Math.min(11, Math.floor((top - lat) / dh)), col = Math.min(11, Math.floor((lon - left) / dw));
+    s += '-' + (row * 12 + col + 1); top -= row * dh; left += col * dw;
+    for (const labels of ['ABCD', 'abcd', '1234', '1234']) {
+      dh /= 2; dw /= 2;
+      const r = lat < top - dh ? 1 : 0, c = lon >= left + dw ? 1 : 0;
+      s += '-' + labels[r * 2 + c]; top -= r * dh; left += c * dw;
+    }
+    return s;
+  }
+  function sheetNames(south, west, north, east) {
+    const out = new Set(), dh = 4 / 12 / 16, dw = 6 / 12 / 16;
+    for (let la = south; ; la = Math.min(north, la + dh * 0.9)) {
+      for (let lo = west; ; lo = Math.min(east, lo + dw * 0.9)) { out.add(sheetName(la, lo)); if (lo >= east) break; }
+      if (la >= north) break;
+    }
+    return [...out];
+  }
+
   // ---------- warstwice ----------
   // Wygładzenie siatki (średnia 3x3, kilka razy): model co kilka metrów ma drobne schodki, które dawałyby poszarpane linie.
   function smoothGrid(g, passes) {
@@ -86,7 +193,7 @@
     for (let level = Math.ceil(lo / interval) * interval; level <= hi; level += interval) {
       const L = level + 1e-4; // poziom dokładnie na węźle siatki dawałby zdegenerowane odcinki
       const segs = new Map(); // klucz końca odcinka -> lista odcinków
-      const key = (x, y) => Math.round(x * 1000) + ':' + Math.round(y * 1000);
+      const key = (x, y) => Math.round(y * 64) * 4194304 + Math.round(x * 64);
       const add = (ax, ay, bx, by) => { const s = { a: [ax, ay], b: [bx, by], used: false }; for (const k of [key(ax, ay), key(bx, by)]) { if (!segs.has(k)) segs.set(k, []); segs.get(k).push(s); } };
       for (let y = 0; y < h - 1; y++) for (let x = 0; x < w - 1; x++) {
         const v0 = z[y * w + x], v1 = z[y * w + x + 1], v2 = z[(y + 1) * w + x + 1], v3 = z[(y + 1) * w + x];
@@ -117,7 +224,7 @@
         const closed = key(line[0][0], line[0][1]) === key(line[line.length - 1][0], line[line.length - 1][1]);
         let pts = line.map((p) => [e0 + p[0] * step, n0 + p[1] * step]);
         for (let pass = 0; pass < 2; pass++) pts = chaikin(pts, closed);
-        pts = simplify(pts, step * 0.08);
+        pts = simplify(pts, Math.max(0.25, step * 0.08));
         let len = 0;
         for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
         if (len < (closed ? step * 8 : step * 5)) continue; // okruchy
@@ -465,10 +572,26 @@
     const e0 = Math.floor(sw.e), n0 = Math.floor(sw.n), e1 = Math.ceil(ne.e), n1 = Math.ceil(ne.n);
     const sprint = o.scale <= 5000, features = [], notes = [];
     say('Pobieram wysokości terenu z GUGiK…');
-    const pad = o.step * 2;
+    let relief = '';
     try {
-      const raw = await fetchHeights(e0 - pad, n0 - pad, e1 + pad, n1 + pad, o.step, (v) => say(`Pobieram wysokości terenu z GUGiK… ${Math.round(v * 100)}%`));
-      const lines = contours(smoothGrid(raw, 2), o.interval);
+      let raw = null, step = o.step;
+      if (o.sheets && o.sheets.length) { // dokładna rzeźba z wczytanych arkuszy NMT
+        const km2 = (e1 - e0) * (n1 - n0) / 1e6, fine = Math.min(...o.sheets.map((s) => s.cell));
+        step = Math.max(fine, km2 <= 0.6 ? 1 : km2 <= 4 ? 2 : 3);
+        say('Układam rzeźbę z wczytanych arkuszy NMT…');
+        await new Promise((res) => setTimeout(res, 30));
+        const g = demFromSheets(o.sheets, e0 - step * 2, n0 - step * 2, e1 + step * 2, n1 + step * 2, step);
+        if (g.cover >= 0.7) { raw = fillHoles(g); relief = `rzeźba z plików NMT, siatka co ${step} m` + (g.cover < 0.98 ? `; arkusze pokrywają ${Math.round(g.cover * 100)}% obszaru, reszta jest uzupełniona z sąsiednich wysokości` : ''); }
+        else { notes.push(`Wczytane arkusze NMT pokrywają tylko ${Math.round(g.cover * 100)}% zaznaczonego obszaru, więc rzeźba pochodzi z usługi GUGiK. Sprawdź, czy to arkusze dla tego miejsca.`); step = o.step; }
+      }
+      if (!raw) {
+        const pad = step * 2;
+        raw = await fetchHeights(e0 - pad, n0 - pad, e1 + pad, n1 + pad, step, (v) => say(`Pobieram wysokości terenu z GUGiK… ${Math.round(v * 100)}%`));
+        relief = `rzeźba z usługi wysokości GUGiK, siatka co ${step} m`;
+      }
+      // Wygładzenie na szerokość kilku metrów w terenie: surowy model z lasera ma drobne zafalowania (koleiny, rowki),
+      // które na mapie do biegu tylko zaśmiecają warstwice. Gęsta siatka potrzebuje więcej przejść niż rzadka.
+      const lines = contours(smoothGrid(raw, Math.max(2, Math.min(10, Math.round(8 / step)))), o.interval);
       for (const c of lines) features.push({ kind: c.index ? 'indexcontour' : 'contour', type: 'line', rings: [c.pts] });
     } catch (err) { notes.push('Bez warstwic: ' + err.message); }
     say('Pobieram obiekty z OpenStreetMap…');
@@ -477,11 +600,12 @@
     const clipped = clipFeatures(features, e0, n0, e1, n1);
     const res = writeOcd(o.template, clipped, { scale: o.scale, e0: (e0 + e1) / 2, n0: (n0 + n1) / 2 });
     res.report.notes = notes;
+    res.report.relief = relief;
     res.report.sizeM = [e1 - e0, n1 - n0];
     return res;
   }
 
-  const api = { PUWG92, toEN, fetchHeights, smoothGrid, contours, fetchOsm, osmFeatures, clipFeatures, writeOcd, generate, WANT, KIND_PL };
+  const api = { PUWG92, toEN, parseAsc, demFromSheets, sheetNames, fetchHeights, smoothGrid, contours, fetchOsm, osmFeatures, clipFeatures, writeOcd, generate, WANT, KIND_PL };
   if (node) module.exports = api;
   else root.BnoMapGen = api;
 })(typeof self !== 'undefined' ? self : this);

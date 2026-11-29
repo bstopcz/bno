@@ -8,6 +8,7 @@
 
   let map = null, rect = null, corner = null, area = null; // area: { south, west, north, east }
   let template = null, templateName = '', busy = false, fileUrl = null;
+  let sheets = []; // wczytane arkusze NMT (dokładna rzeźba)
 
   const status = (t) => { $('mstatus').textContent = t; };
   const kind = () => ($('mtype').value === '4000' ? 'sprint' : 'forest');
@@ -49,7 +50,7 @@
     showArea();
   }
   // Odstęp siatki wysokości: gęściej na małym obszarze, rzadziej na dużym (liczba zapytań rośnie z powierzchnią).
-  function stepFor(km2) { return km2 <= 1.5 ? 4 : km2 <= 4 ? 5 : km2 <= 8 ? 8 : 10; }
+  function stepFor(km2) { return $('mrelief').value === 'fine' && km2 <= 1.5 ? 2 : km2 <= 1.5 ? 4 : km2 <= 4 ? 5 : km2 <= 8 ? 8 : 10; }
   function showArea() {
     const box = $('marea');
     if (!area) { box.textContent = 'Obszar nie jest zaznaczony: kliknij na mapie jeden róg, a potem przeciwległy.'; return; }
@@ -58,11 +59,30 @@
     box.textContent = `Obszar: ${Math.round(s.w)} × ${Math.round(s.h)} m (${km2.toFixed(2).replace('.', ',')} km²), na papierze ${Math.round(s.w / scale * 1000)} × ${Math.round(s.h / scale * 1000)} mm. `
       + `Wysokości co ${step} m: ok. ${requests} zapytań, czyli mniej więcej ${Math.max(1, Math.round(requests / 150))}–${Math.max(2, Math.round(requests / 40))} min.`
       + (km2 > max ? ` ZA DUŻY: dla tego rodzaju mapy najwyżej ${max} km².` : '');
+    $('mdemneed').textContent = 'Arkusze NMT dla tego obszaru (godła w układzie 1992): ' + G.sheetNames(area.south, area.west, area.north, area.east).join(', ') + '.';
+    if (sheets.length) box.textContent = box.textContent.replace(/ Wysokości co.*?min\./, ' Rzeźba z wczytanych arkuszy NMT.');
   }
 
   $('mtype').addEventListener('change', () => {
     const sprint = kind() === 'sprint';
     $('mint').value = sprint ? '2.5' : '5';
+    showArea();
+  });
+  $('mrelief').addEventListener('change', showArea);
+  $('mdem').addEventListener('change', async (e) => {
+    const files = [...e.target.files];
+    sheets = [];
+    const info = $('mdeminfo'), msgs = [];
+    info.textContent = 'Czytam arkusze…';
+    for (const f of files) {
+      try {
+        if (/\.zip$/i.test(f.name)) throw new Error(`${f.name} to archiwum ZIP: rozpakuj je i wskaż plik .asc.`);
+        const s = G.parseAsc(new Uint8Array(await f.arrayBuffer()), f.name);
+        sheets.push(s);
+        msgs.push(`${f.name}: ${s.ncols} × ${s.nrows} pól co ${s.cell} m, ${s.crs.name}`);
+      } catch (err) { msgs.push(err.message); }
+    }
+    info.textContent = msgs.join(' · ') + (sheets.some((s) => s.cell > 1.5) ? ' UWAGA: arkusz o polu większym niż 1 m nie da dokładniejszej rzeźby niż usługa – na geoportalu wybierz arkusze 1 m.' : '');
     showArea();
   });
   $('mclear').addEventListener('click', () => { if (rect) rect.remove(); rect = null; area = null; corner = null; showArea(); status('Kliknij na mapie pierwszy róg obszaru.'); });
@@ -119,7 +139,7 @@
     busy = true; $('mgo').disabled = true; $('mresult').hidden = true;
     const t0 = Date.now();
     try {
-      const res = await G.generate(Object.assign({}, area, { scale: +$('mtype').value, interval: parseFloat($('mint').value), step: stepFor(km2), template, onStatus: status }));
+      const res = await G.generate(Object.assign({}, area, { scale: +$('mtype').value, interval: parseFloat($('mint').value), step: stepFor(km2), template, sheets, onStatus: status }));
       const rep = res.report, name = ($('mname').value.trim() || 'mapa').replace(/[^\w\-ąćęłńóśźżĄĆĘŁŃÓŚŹŻ ]+/g, '_');
       if (fileUrl) URL.revokeObjectURL(fileUrl);
       fileUrl = URL.createObjectURL(new Blob([res.buffer], { type: 'application/octet-stream' }));
@@ -130,6 +150,7 @@
       add(`Zestaw symboli wzorca: ${BnoSymbols.SETS[rep.set] ? BnoSymbols.SETS[rep.set].name : rep.set}; obiektów na mapie: ${rep.objects}.`);
       add('Co jest na mapie: ' + (Object.keys(rep.counts).map((k) => `${G.KIND_PL[k] || k} ${rep.counts[k]}`).join(', ') || 'nic') + '.');
       if (rep.missing.length) add('Pominięte, bo wzorzec nie ma odpowiedniego symbolu: ' + rep.missing.map((k) => G.KIND_PL[k] || k).join(', ') + '.');
+      if (rep.relief) add('Rzeźba: ' + rep.relief + '.');
       for (const n of rep.notes) add('UWAGA: ' + n);
       add('Georeferencja: PUWG 1992 (EPSG 2180), mapa zorientowana na północ siatki. Źródła do podania na mapie: wysokości – GUGiK; obiekty – © autorzy OpenStreetMap (licencja ODbL).');
       try { preview(res.buffer); } catch (err) { $('mpreview').hidden = true; add('Podglądu nie udało się narysować: ' + err.message); }
@@ -143,5 +164,5 @@
   $('tabbtn-mapgen').addEventListener('click', () => setTimeout(initMap, 50));
   if (!$('tab-mapgen').hidden) setTimeout(initMap, 200);
   showArea();
-  window.BnoMapGenUi = { setArea, run, setTemplate: (buf, name) => { template = buf; templateName = name; $('mtplinfo').textContent = 'Wzorzec symboli: ' + name; }, state: () => ({ busy, area, done: !$('mresult').hidden }) };
+  window.BnoMapGenUi = { setArea, run, setSheets: (list) => { sheets = list; showArea(); }, setTemplate: (buf, name) => { template = buf; templateName = name; $('mtplinfo').textContent = 'Wzorzec symboli: ' + name; }, state: () => ({ busy, area, done: !$('mresult').hidden }) };
 })();
