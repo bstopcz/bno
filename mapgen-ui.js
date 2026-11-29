@@ -86,10 +86,22 @@
     showArea();
   });
   $('mclear').addEventListener('click', () => { if (rect) rect.remove(); rect = null; area = null; corner = null; showArea(); status('Kliknij na mapie pierwszy róg obszaru.'); });
+  // Wbudowany wzorzec symboli dla rodzaju mapy (pliki w folderze wzorce/): same definicje symboli, bez żadnej mapy.
+  const builtin = {};
+  function loadBuiltin(k) {
+    if (builtin[k]) return Promise.resolve(builtin[k]);
+    return new Promise((resolve, reject) => {
+      const x = new XMLHttpRequest();
+      x.open('GET', BnoWzorce[k].url); x.responseType = 'arraybuffer';
+      x.onload = () => { if (x.response && x.response.byteLength > 1000) { builtin[k] = x.response; resolve(x.response); } else reject(new Error('Nie udało się wczytać wbudowanego wzorca symboli.')); };
+      x.onerror = () => reject(new Error('Nie udało się wczytać wbudowanego wzorca symboli (brak internetu?). Wskaż własny plik OCAD.'));
+      x.send();
+    });
+  }
   $('mtpl').addEventListener('change', async (e) => {
     const f = e.target.files[0];
     template = null; templateName = '';
-    if (!f) return;
+    if (!f) { $('mtplinfo').textContent = 'Używam wbudowanych symboli.'; return; }
     try {
       const buf = await f.arrayBuffer(), d = new DataView(buf);
       if (buf.byteLength < 200 || d.getUint16(0, true) !== 0x0cad) throw new Error('To nie jest plik OCAD.');
@@ -132,14 +144,14 @@
   async function run() {
     if (busy) return;
     if (!area) { status('Najpierw zaznacz obszar: kliknij na mapie dwa przeciwległe rogi.'); return; }
-    if (!template) { status('Wybierz wzorzec symboli: dowolną swoją mapę w formacie OCAD 10 albo 11 z właściwym zestawem symboli.'); return; }
     const s = sizeOf(area), km2 = s.w * s.h / 1e6;
     if (km2 > MAX_KM2[kind()]) { status(`Obszar jest za duży (${km2.toFixed(1).replace('.', ',')} km²). Dla tego rodzaju mapy najwyżej ${MAX_KM2[kind()]} km².`); return; }
     if (s.w < 100 || s.h < 100) { status('Obszar jest za mały: co najmniej 100 × 100 m.'); return; }
     busy = true; $('mgo').disabled = true; $('mresult').hidden = true;
     const t0 = Date.now();
     try {
-      const res = await G.generate(Object.assign({}, area, { scale: +$('mtype').value, interval: parseFloat($('mint').value), step: stepFor(km2), template, sheets, onStatus: status }));
+      const tpl = template || await loadBuiltin(kind());
+      const res = await G.generate(Object.assign({}, area, { scale: +$('mtype').value, interval: parseFloat($('mint').value), step: stepFor(km2), template: tpl, sheets, onStatus: status }));
       const rep = res.report, name = ($('mname').value.trim() || 'mapa').replace(/[^\w\-ąćęłńóśźżĄĆĘŁŃÓŚŹŻ ]+/g, '_');
       if (fileUrl) URL.revokeObjectURL(fileUrl);
       fileUrl = URL.createObjectURL(new Blob([res.buffer], { type: 'application/octet-stream' }));
@@ -147,7 +159,7 @@
       a.textContent = `Pobierz: ${name}.ocd (${(res.buffer.byteLength / 1024).toFixed(0)} kB)`;
       const list = $('mreport'); list.replaceChildren();
       const add = (t) => { const li = document.createElement('li'); li.textContent = t; list.append(li); };
-      add(`Zestaw symboli wzorca: ${BnoSymbols.SETS[rep.set] ? BnoSymbols.SETS[rep.set].name : rep.set}; obiektów na mapie: ${rep.objects}.`);
+      add(`Symbole: ${template ? 'z Twojego pliku ' + templateName : 'wbudowane'}, zestaw ${BnoSymbols.SETS[rep.set] ? BnoSymbols.SETS[rep.set].name : rep.set}; obiektów na mapie: ${rep.objects}.`);
       add('Co jest na mapie: ' + (Object.keys(rep.counts).map((k) => `${G.KIND_PL[k] || k} ${rep.counts[k]}`).join(', ') || 'nic') + '.');
       if (rep.missing.length) add('Pominięte, bo wzorzec nie ma odpowiedniego symbolu: ' + rep.missing.map((k) => G.KIND_PL[k] || k).join(', ') + '.');
       if (rep.relief) add('Rzeźba: ' + rep.relief + '.');

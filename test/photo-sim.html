@@ -721,11 +721,15 @@
   <label class="mode">Nazwa pliku:
     <input id="mname" type="text" placeholder="np. Izabelin-las">
   </label>
-  <label class="pick" style="margin-top:12px">Wybierz wzorzec symboli: plik mapy OCAD 10 albo 11
-    <input id="mtpl" type="file" accept=".ocd">
-  </label>
-  <p id="mtplinfo" class="note">Wzorcem może być dowolna Twoja mapa z właściwym zestawem symboli: leśna do mapy leśnej, sprinterska do sprintu.
-     Apka kopiuje z niej tylko symbole i kolory. Plik nie opuszcza Twojego komputera.</p>
+  <details style="margin-top:12px">
+    <summary>Własne symbole (opcjonalnie)</summary>
+    <label class="pick">Wybierz własny wzorzec symboli: plik mapy OCAD 10 albo 11
+      <input id="mtpl" type="file" accept=".ocd">
+    </label>
+    <p id="mtplinfo" class="note">Apka ma wbudowane symbole: ISOM 2017 dla lasu i ISSprOM 2019 dla sprintu, więc nic nie trzeba wybierać.
+       Jeśli wolisz własne (np. z własnymi kolorami albo dawną numeracją), wskaż dowolną swoją mapę – apka skopiuje z niej tylko symbole i kolory.
+       Plik nie opuszcza Twojego komputera.</p>
+  </details>
   <div class="tools" style="margin-top:12px"><button id="mgo" class="on">Generuj mapę</button></div>
   <div id="mstatus" class="status" role="status"></div>
   <div id="mresult" hidden>
@@ -750,8 +754,8 @@
           Na mapie sprinterskiej oliwkowe są tylko tereny wyraźnie zamknięte; resztę trzeba dorysować.</li>
       <li><b>Sprint</b> – ulice i chodniki są rysowane jako powierzchnie utwardzone o szerokości zależnej od rodzaju drogi (to przybliżenie, nie pomiar).</li>
       <li><b>Czego nie ma</b> – roślinności (zielenie, granice lasu), kamieni, wykrotów, małych form terenu. Tego nie da się odczytać z tych danych.</li>
-      <li><b>Wzorzec symboli</b> – plik OCAD ma własne definicje symboli, więc apka potrzebuje wzorca. Jeśli wzorzec nie ma symbolu dla jakiegoś rodzaju obiektów,
-          te obiekty są pomijane i raport o tym mówi.</li>
+      <li><b>Symbole</b> – apka ma wbudowane zestawy ISOM 2017 (las, rozmiary jak dla mapy 1:10 000) i ISSprOM 2019 (sprint). Można też wskazać własny plik OCAD jako wzorzec.
+          Jeśli zestaw nie ma symbolu dla jakiegoś rodzaju obiektów, te obiekty są pomijane i raport o tym mówi.</li>
       <li><b>Georeferencja</b> – układ PUWG 1992. W OCAD-zie można od razu podłożyć ortofotomapę albo własny podkład. Mapa jest zorientowana na północ siatki,
           bez obrotu do północy magnetycznej.</li>
       <li><b>Czas</b> – od niecałej minuty do kilku minut. Publiczne usługi bywają przeciążone, a usługa wysokości czasem zwraca błędne odpowiedzi i trzeba ją pytać ponownie.</li>
@@ -894,6 +898,7 @@
 <script src="../gen.js"></script>
 <script src="../budowa-ui.js"></script>
 <script src="../mapgen.js"></script>
+<script src="../mapgen-wzorce.js"></script>
 <script src="../mapgen-ui.js"></script>
 <script src="../app.js"></script>
 <script>

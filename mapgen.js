@@ -310,7 +310,8 @@
         const unpaved = /^(unpaved|ground|dirt|earth|grass|sand|gravel|fine_gravel|compacted|mud|woodchips)$/.test(t.surface || '') || (h === 'path' && !t.surface) || h === 'track' || h === 'bridleway';
         if (sprint && !unpaved) { const w = ROAD_W[h] || 4; area('paved', [buffer(rings[0], w / 2)]); continue; }
         const major = /^(motorway|trunk|primary|secondary|tertiary)/.test(h), street = /^(residential|unclassified|living_street|service|pedestrian|road)/.test(h);
-        if (major) line('roadwide', rings[0]);
+        if (sprint && (major || street)) line('track', rings[0]); // w zestawie sprinterskim nie ma linii drogi: nieutwardzona ulica to droga gruntowa
+        else if (major) line('roadwide', rings[0]);
         else if (street) line('road', rings[0]);
         else if (h === 'track') line(/grade[45]/.test(t.tracktype || '') ? 'footpath' : 'track', rings[0]);
         else if (/^(path|footway|cycleway|bridleway|steps)$/.test(h)) line(t.trail_visibility && /bad|horrible|no/.test(t.trail_visibility) ? 'faintpath' : unpaved && h === 'path' ? 'smallpath' : 'footpath', rings[0]);
@@ -457,14 +458,20 @@
         if (!inside(pos, 60)) continue;
         const len = i32(pos);
         if (len < 60 || !inside(pos, len)) continue;
-        syms.push({ num: i32(pos + 4), type: src.getUint8(pos + 8), bytes: bytes.subarray(pos, pos + len) });
+        const num = i32(pos + 4);
+        // przy robieniu wzorca do wbudowania zostają tylko symbole z zakresu specyfikacji map (101-799), bez logo i ramek
+        if (opts.standardOnly && (num < 100000 || num >= 800000)) continue;
+        // Kolor zapisywany przy obiekcie: symbol jednokolorowy ma tu swój kolor, wielokolorowy -1 (sprawdzone na trzech
+        // prawdziwych mapach: w definicji symbolu liczba kolorów jest pod adresem 26, a pierwszy kolor pod 28).
+        const col = src.getInt16(pos + 26, true) === 1 ? src.getInt16(pos + 28, true) : -1;
+        syms.push({ num, type: src.getUint8(pos + 8), col, bytes: bytes.subarray(pos, pos + len) });
       }
     }
     if (!syms.length) throw new Error('We wzorcu nie ma symboli.');
-    // kolor główny symbolu: z istniejących obiektów wzorca (OCAD zapisuje go przy każdym obiekcie)
-    const colOf = new Map();
+    const colOf = new Map(syms.map((s) => [s.num, s.col]));
+    const fromObjects = new Map();
     for (let blk = u32(12), guard = 0; blk && inside(blk, 4 + 256 * 40) && guard < 100000; blk = u32(blk), guard++) {
-      for (let k = 0; k < 256; k++) { const e = blk + 4 + 40 * k, sym = i32(e + 24); if (i32(e + 16) > 0 && src.getUint8(e + 30) === 1 && !colOf.has(sym)) colOf.set(sym, src.getInt16(e + 32, true)); }
+      for (let k = 0; k < 256; k++) { const e = blk + 4 + 40 * k, sym = i32(e + 24); if (i32(e + 16) > 0 && src.getUint8(e + 30) === 1 && !fromObjects.has(sym)) fromObjects.set(sym, src.getInt16(e + 32, true)); }
     }
     // zestaw symboli i wybór numerów
     const map = { symbols: new Map(syms.map((s) => [s.num, { num: s.num, type: s.type }])), geo: { scale: opts.scale } };
@@ -526,6 +533,7 @@
     for (const s of strings) total += s.bytes.length;
     const out = new Uint8Array(total), d = new DataView(out.buffer);
     out.set(bytes.subarray(0, HEAD));
+    out.fill(0, 48, HEAD); // w nagłówku wzorca jest ścieżka do pliku na dysku autora – nie przenosimy jej
     for (let o = 16; o < 32; o += 4) d.setUint32(o, 0, true);
     let pos = HEAD;
     // symbole
@@ -542,7 +550,7 @@
     d.setUint32(12, objIdx, true);
     for (let b = 0; b < objBlocks; b++) d.setUint32(objIdx + b * OB, b + 1 < objBlocks ? objIdx + (b + 1) * OB : 0, true);
     objs.forEach((o, i) => {
-      const e = objIdx + ((i / 256) | 0) * OB + 4 + 40 * (i % 256), n = o.coords.length / 2, col = colOf.get(o.sym) || 0;
+      const e = objIdx + ((i / 256) | 0) * OB + 4 + 40 * (i % 256), n = o.coords.length / 2, col = colOf.has(o.sym) ? colOf.get(o.sym) : -1;
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (let q = 0; q < o.coords.length; q += 2) { const x = o.coords[q] >> 8, y = o.coords[q + 1] >> 8; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
       d.setInt32(e, x0 << 8, true); d.setInt32(e + 4, y0 << 8, true); d.setInt32(e + 8, x1 << 8, true); d.setInt32(e + 12, y1 << 8, true);
