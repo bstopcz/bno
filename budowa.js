@@ -370,6 +370,7 @@
     const ratio0 = forest ? 1.1 : 1.3; // o ile droga jest zwykle dłuższa od kreski, zanim poznamy to z ułożonych przebiegów
     const profAvg = PROFILE[forest ? 'forest' : 'sprint'][level].legs.reduce((acc, l) => acc + (l[0] + l[1]) / 2 * l[2], 0);
     const minN = MIN_CONTROLS[level];
+    const FLOOR = forest ? 60 : 35; // najkrótszy dopuszczalny przebieg w metrach
     const controls = [{ x: start.x, y: start.y, type: 'start', code: 'S1', name: 'start' }], legs = [];
     const used = new Set();
     let cur = start, prev = null, left = o.lengthM, lastBand = -1, sumD = 0, sumLen = 0;
@@ -414,7 +415,7 @@
         for (const s of pool) {
           if (used.has(s)) continue;
           const d = m(cur, s);
-          if (d < lo || d > hi) continue;
+          if (d < lo || d > hi || d < FLOOR) continue; // przebieg krótszy niż FLOOR to dwa punkty obok siebie, nie przebieg
           // musi starczyć długości na powrót do mety, i to z zapasem: inaczej trasa kończy się jednym długim przebiegiem do mety
           const back = m(s, finish);
           if (d + back > leftS * 1.05 + (widen ? minLeg : 0) || (widen < 3 && back > Math.max((leftS - d) * 0.8, avgLeg))) continue;
@@ -436,8 +437,10 @@
           let cross = 0;
           for (let q = 0; q + 2 < controls.length; q++) if (crosses(controls[q], controls[q + 1], cur, s)) cross++;
           pre -= Math.min(1.2, cross * 0.6);
-          // w pierwszej połowie trasy wolimy oddalać się od mety, żeby trasa obeszła mapę, a nie kręciła się przy starcie
-          if (left > o.lengthM * 0.45) pre += 0.6 * Math.min(1, back / Math.max(1, (leftS - d) * 0.8));
+          // Trasa ma być pętlą: odległość od mety rośnie do połowy trasy i potem maleje (jak na okręgu), dzięki czemu
+          // trasa obchodzi mapę i nie kończy się gromadą punktów przy mecie. S = cała trasa "po kresce".
+          const S = o.lengthM / re, tAfter = clamp01(1 - (leftS - d) / S), far = 0.25 * S;
+          pre -= Math.min(1, Math.abs(back - far * Math.sin(Math.PI * tAfter)) / far) * 0.9;
           cands.push({ s, pre, t });
         }
       }
@@ -475,7 +478,7 @@
       for (const q of pool) {
         if (used.has(q)) continue;
         const da = m(a, q), db = m(q, b);
-        if (da < 20 || db < 20 || da + db > d0 * 1.35 + 20) continue;
+        if (da < FLOOR || db < FLOOR || da + db > d0 * 1.35 + 20) continue;
         let near = false;
         for (const c of controls) if (m(c, q) < 12) { near = true; break; }
         if (near) continue;
