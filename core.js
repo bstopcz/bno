@@ -731,6 +731,7 @@
   const EASY_COST = 1.3;      // teren o mnożniku do tej wartości (ścieżki, drogi, otwarte) liczymy jako "łatwy bieg"
   const VARIANT_MAX = 3;      // tyle wariantów najwyżej pokazujemy
   const VARIANT_SLOWER = 1.3; // wariant wolniejszy od najszybszego o więcej niż 30% nie jest sensownym wyborem
+  const SAME_SHARE = 0.65;    // wariant, którego środek w ponad 65% biegnie pasem innego, to ta sama droga
   const SMOOTH_TOL = 1.01;    // prostujemy odcinek, gdy prosta nie jest wolniejsza o więcej niż 1%
 
   // Odcinek prosty między dwoma polami siatki: czas, długość (zwykła, nie "po kratkach"), przecięte warstwice
@@ -817,7 +818,7 @@
   //   3) "bardziej na wprost" – różnice między terenami liczone słabiej,
   //   4) obejście – okolice środka najszybszego wariantu utrudnione, więc trasa idzie inną stroną.
   // Każdego kandydata prostujemy i oceniamy PRAWDZIWYM czasem. Zostają najwyżej trzy: różne od siebie
-  // (ponad połowa środka poza pasem pozostałych) i nie wolniejsze od najszybszego o więcej niż 30%.
+  // (ponad 35% środka poza pasem pozostałych) i nie wolniejsze od najszybszego o więcej niż 30%.
   function findVariants(cost, w, h, sx, sy, tx, ty, climb) {
     const first = findPath(cost, w, h, sx, sy, tx, ty, climb);
     if (!first) return null;
@@ -833,13 +834,20 @@
       const band = bandAround(first, w, h, R);
       for (let i = 0; i < n; i++) tmp[i] = band[i] ? cost[i] * 3 : cost[i];
       const p = findPath(tmp, w, h, sx, sy, tx, ty, climb);
-      if (p) cands.push(smoothPath(p, cost, w, climb));
+      if (p) {
+        cands.push(smoothPath(p, cost, w, climb));
+        // drugie obejście: utrudniamy też okolice pierwszego obejścia, żeby znaleźć trzecią drogę (np. inną przecznicą)
+        const band2 = bandAround(p, w, h, R);
+        for (let i = 0; i < n; i++) if (band2[i] && !band[i]) tmp[i] = cost[i] * 3;
+        const p2 = findPath(tmp, w, h, sx, sy, tx, ty, climb);
+        if (p2) cands.push(smoothPath(p2, cost, w, climb));
+      }
       cands.sort((a, b) => a.cost - b.cost);
       const kept = [cands[0]], bands = [bandAround(cands[0].path, w, h, R)];
       for (let k = 1; k < cands.length && kept.length < VARIANT_MAX; k++) {
         const c = cands[k];
         if (c.cost > cands[0].cost * VARIANT_SLOWER) break;
-        if (bands.some((m) => shareInside(c.path, m) > 0.5)) continue; // praktycznie ta sama droga
+        if (bands.some((m) => shareInside(c.path, m) > SAME_SHARE)) continue; // praktycznie ta sama droga
         kept.push(c); bands.push(bandAround(c.path, w, h, R));
       }
       return kept;

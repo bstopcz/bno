@@ -36,6 +36,17 @@
   }
   let zipUrl = null;
 
+  // Mapa mogła zostać wczytana w innej zakładce ("Na żywo", "Budowa tras"): pokazujemy, co trafi do paczki.
+  function showLoaded() {
+    const st = BnoLive.state();
+    if (!st.loaded) return;
+    $('gform').hidden = false;
+    $('gcourses').textContent = `Wczytana mapa: ${st.name}. ` + (st.courseInfo.length ? 'Trasy, które trafią do paczki: ' + st.courseInfo.join(', ') + '.' : 'Paczka będzie bez tras – dołącz plik tras albo ułóż trasę w zakładce „Budowa tras” i kliknij tam „Dodaj trasę do mapy”.')
+      + (st.calibrated ? '' : ' Mapa nie ma jeszcze kalibracji.');
+  }
+  window.addEventListener('bno-courses', showLoaded);
+  $('tabbtn-gen').addEventListener('click', showLoaded);
+
   $('gfile').addEventListener('change', (e) => {
     const files = [...e.target.files];
     if (!files.length) return;
@@ -45,6 +56,7 @@
       status(text);
       const st = BnoLive.state();
       $('gform').hidden = !st.loaded;
+      showLoaded();
     });
   });
 

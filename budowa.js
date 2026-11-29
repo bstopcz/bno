@@ -21,8 +21,8 @@
   const PROFILE = {
     sprint: {
       easy: { legs: [[60, 170, 1]], sep: 35, tries: 4, def: 1500 },
-      medium: { legs: [[50, 110, 0.3], [110, 260, 0.7]], sep: 30, tries: 5, def: 2400 },
-      hard: { legs: [[35, 90, 0.35], [90, 220, 0.4], [220, 420, 0.25]], sep: 25, tries: 6, def: 3200 },
+      medium: { legs: [[50, 110, 0.3], [110, 260, 0.7]], sep: 30, tries: 7, def: 2400 },
+      hard: { legs: [[35, 90, 0.35], [90, 220, 0.4], [220, 420, 0.25]], sep: 25, tries: 9, def: 3200 },
     },
     forest: {
       easy: { legs: [[120, 300, 1]], sep: 70, tries: 4, def: 2000 },
@@ -78,17 +78,19 @@
   // przy rogu zewnętrznym (albo końcu płotu) wyraźnie więcej, w rogu wewnętrznym (wnęce) wyraźnie mniej.
   // Wolne i zasłonięte promienie muszą tworzyć po jednym łuku – inaczej to przesmyk między dwoma obiektami, nie róg.
   function corners(mask, ok, w, h, r) {
+    const rs = [r, Math.max(3, Math.round(r / 2))]; // w ciasnej uliczce długi promień trafia w płot naprzeciwko – wtedy próbujemy krótszym
     const dirs = [];
     for (let k = 0; k < RAYS; k++) dirs.push([Math.cos(k * 2 * Math.PI / RAYS), Math.sin(k * 2 * Math.PI / RAYS)]);
     const out = [], free = new Uint8Array(RAYS);
     for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
       const i = y * w + x;
       if (mask[i] || !ok[i] || !(mask[i - 1] || mask[i + 1] || mask[i - w] || mask[i + w])) continue;
+      for (const rr of rs) {
       let f = 0;
       for (let k = 0; k < RAYS; k++) {
         const dx = dirs[k][0], dy = dirs[k][1];
         let hit = 0;
-        for (let s = 1; s <= r; s++) {
+        for (let s = 1; s <= rr; s++) {
           const px = Math.round(x + dx * s), py = Math.round(y + dy * s);
           if (px < 0 || py < 0 || px >= w || py >= h) break;
           if (mask[py * w + px]) { hit = 1; break; }
@@ -98,8 +100,9 @@
       let changes = 0;
       for (let k = 0; k < RAYS; k++) if (free[k] !== free[(k + 1) % RAYS]) changes++;
       if (changes !== 2) continue;
-      if (f >= RAYS * 0.67) out.push({ x, y, inner: false, s: f });
-      else if (f <= RAYS * 0.34 && f >= 3) out.push({ x, y, inner: true, s: RAYS - f });
+      if (f >= RAYS * 0.67) { out.push({ x, y, inner: false, s: f + (rr === r ? 1 : 0) }); break; }
+      if (f <= RAYS * 0.34 && f >= 3) { out.push({ x, y, inner: true, s: RAYS - f + (rr === r ? 1 : 0) }); break; }
+      }
     }
     out.sort((a, b) => b.s - a.s);
     return out;
@@ -172,7 +175,8 @@
     const { cls, cost, w, h, mpp } = g, n = w * h;
     const inSet = (set) => { const m = new Uint8Array(n), s = new Uint8Array(64); for (const c of set) s[c] = 1; for (let i = 0; i < n; i++) m[i] = s[cls[i]]; return m; };
     const ok = new Uint8Array(n), block = new Uint8Array(n);
-    for (let i = 0; i < n; i++) { ok[i] = cost[i] !== Infinity ? 1 : 0; block[i] = BLOCK_NAMES.has(cls[i]) ? 1 : 0; }
+    // przeszkodą dla promieni jest wszystko, czego nie da się przebiec (także teren prywatny za płotem), poza terenem odciętym jako "poza mapą"
+    for (let i = 0; i < n; i++) { ok[i] = cost[i] !== Infinity ? 1 : 0; block[i] = !ok[i] && !(g.cut && g.cut[i]) ? 1 : 0; }
     const pathSet = g.forest ? PATHS.concat([T.PAVED]) : PATHS.concat([T.PAVED, T.OPEN]);
     const pathMask = inSet(pathSet), dPath = distanceTo(pathMask, w, h);
     const r = Math.max(4, Math.round(RAY_M / mpp)), edge = Math.round(6 / mpp);
@@ -191,8 +195,10 @@
       list.push({ x, y, name, tech, group, dPath: Math.round(dp) });
     };
     // 1. rogi przeszkód (budynki, płoty, zieleń nie do przejścia, woda)
-    const nearestBlock = (x, y) => { for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const c = cls[(y + dy) * w + x + dx]; if (BLOCK_NAMES.has(c)) return c; } return T.BUILDING; };
-    for (const c of thin(corners(block, ok, w, h, r), 12 / mpp, w, h)) add(c.x, c.y, BLOCK_NAMES.get(nearestBlock(c.x, c.y))[c.inner ? 1 : 0], g.forest ? null : 1, 'corner');
+    // róg musi mieć w terenie coś, co widać: budynek, płot, zieleń, wodę. Sam skraj terenu zakazanego bez płotu punktem nie jest.
+    const nearestBlock = (x, y) => { for (let d = 1; d <= 2; d++) for (const [dx, dy] of [[d, 0], [-d, 0], [0, d], [0, -d], [d, d], [d, -d], [-d, d], [-d, -d]]) { const c = cls[(y + dy) * w + x + dx]; if (BLOCK_NAMES.has(c)) return c; } return -1; };
+    const named = corners(block, ok, w, h, r).map((c) => Object.assign(c, { cls: nearestBlock(c.x, c.y) })).filter((c) => c.cls >= 0);
+    for (const c of thin(named, 8 / mpp, w, h)) add(c.x, c.y, BLOCK_NAMES.get(c.cls)[c.inner ? 1 : 0], g.forest ? null : 1, 'corner');
     if (g.forest) {
       // 2. skrzyżowania, zakręty i końce ścieżek
       const lines = inSet(PATHS.concat([T.PAVED]));
@@ -224,7 +230,7 @@
     // obiekty i rogi tuż obok siebie: zostaje pierwszy z listy w kolejności ważności (obiekt > ścieżka > rzeźba > róg > skraj)
     const rank = { object: 0, path: 1, contour: 2, corner: 3, edge: 4 };
     list.sort((p, q) => rank[p.group] - rank[q.group]);
-    return { list: thin(list, 8 / mpp, w, h), dPath };
+    return { list: thin(list, 6 / mpp, w, h), dPath };
   }
 
   // Rzadsza siatka do układania trasy (f pól w jedno). Na bardzo gęstej siatce (mapa małego terenu) liczenie
@@ -284,10 +290,16 @@
       cost[i] = Infinity; cut++;
       if (x > 0) push(i - 1); if (x < w - 1) push(i + 1); if (i >= w) push(i - w); if (i < n - w) push(i + w);
     }
-    return Object.assign({}, g, { cost, outside: cut / n });
+    for (let i = 0; i < n; i++) empty[i] = empty[i] === 2 ? 1 : 0;
+    return Object.assign({}, g, { cost, cut: empty, outside: cut / n });
   }
 
   const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  // Czy odcinki a-b i c-d się przecinają (wspólny koniec się nie liczy).
+  function crosses(a, b, c, d) {
+    const o = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+    return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+  }
 
   // Ocena przebiegu pod poziom (0 = zły, 1 = wzorcowy). s: { d, len, ratio, easy, nv, gap }.
   function rate(s, forest, level) {
@@ -295,7 +307,7 @@
     const detour = clamp01((s.ratio - 1) / 0.5);                                   // 1 = droga o połowę dłuższa niż prosta
     if (!forest) {
       if (level === 'easy') return 1 - 0.7 * detour - 0.3 * choice;
-      if (level === 'medium') return 0.45 * choice + 0.55 * (1 - Math.abs(detour - 0.5) * 2);
+      if (level === 'medium') return 0.6 * choice + 0.4 * (1 - Math.abs(detour - 0.5) * 2);
       return s.d < 90 ? 0.4 + 0.6 * Math.max(choice, detour) : 0.6 * choice + 0.4 * detour;
     }
     if (level === 'easy') return s.easy;
@@ -377,7 +389,13 @@
           // lekko premiujemy miejsca, w których trasy jeszcze nie było
           let spread = 1e9;
           for (const c of controls) spread = Math.min(spread, m(c, s));
-          pre += Math.min(0.3, spread / (maxLeg * 2) * 0.3);
+          pre += Math.min(0.5, spread / maxLeg * 0.5);
+          // przebieg przecinający wcześniejsze przebiegi oznacza kręcenie się w tym samym miejscu
+          let cross = 0;
+          for (let q = 0; q + 2 < controls.length; q++) if (crosses(controls[q], controls[q + 1], cur, s)) cross++;
+          pre -= Math.min(1.2, cross * 0.6);
+          // w pierwszej połowie trasy wolimy oddalać się od mety, żeby trasa obeszła mapę, a nie kręciła się przy starcie
+          if (left > o.lengthM * 0.45) pre += 0.6 * Math.min(1, back / Math.max(1, (left - d) * 0.8));
           cands.push({ s, pre, t });
         }
       }
@@ -388,7 +406,7 @@
         const st = evalLeg(cur, c.s);
         if (!st) continue;
         if (st.ratio > 3.2) continue; // punkt po drugiej stronie długiej przeszkody: taki przebieg to tylko bieganie dookoła
-        const val = st.score + c.pre * 0.35;
+        const val = st.score + c.pre * 0.5;
         if (!best || val > best.val) best = { val, st, c };
       }
       if (o.onProgress) { o.onProgress(clamp01(1 - (left - m(cur, finish)) / total)); await new Promise((res) => setTimeout(res, 0)); }

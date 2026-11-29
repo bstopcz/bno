@@ -512,8 +512,10 @@
       setCourses(list);
       $('lcourse').value = String(list.length - 1);
       setCourse(points, name); target = null; route = null; routes = []; refresh();
+      window.dispatchEvent(new Event('bno-courses'));
     },
-    state: () => ({ loaded: !!W, calibrated: !!cal, ocad: !!ocadCtx, name: mapName, courses: courses.map((c) => c.name) }),
+    state: () => ({ loaded: !!W, calibrated: !!cal, ocad: !!ocadCtx, name: mapName, courses: courses.map((c) => c.name),
+      courseInfo: courses.map((c) => `${c.name} (${c.points.filter((p) => p.type === 'punkt').length} pkt)`) }),
     openTraining(t) {
       say('Pobieram mapę treningu…');
       loadMap(t.plik, { key: 'trening:' + t.id, name: t.plik, title: t.nazwa, preset: t.kalibracja, mode: t.rodzaj, contour: t.ciecie, grid: t.siatka, scale: t.skala, objects: t.obiekty, ocad: t.zrodlo === 'OCAD',

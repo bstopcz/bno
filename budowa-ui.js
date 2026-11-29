@@ -219,8 +219,10 @@
     if (!result) return;
     const name = $('bname').value.trim() || 'Trasa';
     BnoLive.addCourse(name, imgPoints());
-    $('bdone').textContent = `Trasa „${name}” jest dodana do mapy: zobaczysz ją w „Na żywo” (lista tras), a „Generacja danych” włoży ją do paczki treningu. Wczytanie innej mapy usuwa dodane trasy.`;
+    const all = BnoLive.state().courseInfo;
+    $('bdone').textContent = `Dodano. Trasy na tej mapie: ${all.join(', ')}. Widać je w „Na żywo” (narysowane na mapie, wybór z listy) i w „Generacji danych” na górze kroku 3 – trafią do paczki treningu. Wczytanie innej mapy usuwa dodane trasy.`;
   });
+  $('btogen').addEventListener('click', () => { $('tabbtn-gen').click(); $('gcourses').scrollIntoView({ block: 'center' }); });
   $('bxml').addEventListener('click', () => {
     if (!result) return;
     const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
