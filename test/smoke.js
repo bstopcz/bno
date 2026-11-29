@@ -432,6 +432,10 @@ print('1600x1200 routeLeg ms:', Date.now() - t1);
     }
     const ratio = (r) => r.lengthM / r.straightM;
     assert.ok(ratio(out.hard) > ratio(out.easy), 'trasa trudna ma bardziej okrężne przebiegi');
+    for (const n of [8, 20]) { // własna liczba punktów: ma wyjść zadana plus minus 2
+      const r = await Bud.generate({ g, sites: st, level: 'hard', lengthM: 3000, controls: n, start: { x: 20, y: 20 }, seed: 5 });
+      assert.ok(Math.abs(r.controls.length - 2 - n) <= 2, 'chciałem ' + n + ' punktów, wyszło ' + (r.controls.length - 2));
+    }
     const again = await Bud.generate({ g, sites: st, level: 'hard', lengthM: LEN.hard, start: { x: 20, y: 20 }, seed: 3 });
     assert.strictEqual(JSON.stringify(again.controls), JSON.stringify(out.hard.controls), 'to samo ziarno = ta sama trasa');
     print(`OK budowa tras: łatwa ${out.easy.controls.length - 2} pkt (droga ${ratio(out.easy).toFixed(2)}× prostej), trudna ${out.hard.controls.length - 2} pkt (${ratio(out.hard).toFixed(2)}×)`);

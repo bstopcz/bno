@@ -493,7 +493,10 @@
     // gdy przy zadanej długości przebiegi z profilu dałyby ich mniej, skracamy przebiegi (i odstęp między punktami).
     const ratio0 = forest ? 1.1 : 1.3; // o ile droga jest zwykle dłuższa od kreski, zanim poznamy to z ułożonych przebiegów
     const profAvg = PROFILE[forest ? 'forest' : 'sprint'][level].legs.reduce((acc, l) => acc + (l[0] + l[1]) / 2 * l[2], 0);
-    const minN = (forest ? MIN_FOREST : MIN_CONTROLS)[level];
+    // Liczba punktów: domyślnie tylko minimum dla kategorii. Gdy użytkownik poda własną (o.controls), celujemy w nią
+    // z luzem 2 w obie strony, żeby algorytm miał z czego wybierać; przebiegi są wtedy odpowiednio krótsze albo dłuższe.
+    const want = o.controls > 0 ? Math.round(o.controls) : 0;
+    const minN = want ? Math.max(3, want - 2) : (forest ? MIN_FOREST : MIN_CONTROLS)[level], maxN = want ? want + 2 : Infinity;
     const twist = !forest && level !== 'easy'; // sprint średni i trudny: trasa ma być pokręcona i pełna wyborów
     const FLOOR = forest ? 60 : 35; // najkrótszy dopuszczalny przebieg w metrach
     const sameSep = forest ? 60 : 30; // najmniejszy odstęp punktów stojących na takich samych obiektach [m]
@@ -526,12 +529,13 @@
       const leftS = left / re;                                                           // ile jeszcze metrów "po kresce" mamy do wydania
       // Skala przebiegów na ten krok: tyle, żeby z pozostałej długości wyszło jeszcze brakujące minimum punktów.
       // Liczona co krok, bo dopiero ułożone przebiegi pokazują, ile na tej mapie droga nadkłada względem kreski.
-      const need = Math.max(1, minN - (controls.length - 1));
-      const sc = Math.max(0.15, Math.min(1, leftS / (need + 2.5) / profAvg));
+      const need = Math.max(1, (want || minN) - (controls.length - 1));
+      const sc = Math.max(0.15, Math.min(want ? 3 : 1, leftS / (need + (want ? 1.5 : 2.5)) / profAvg));
       const L = P.legs.map((l) => [l[0] * sc, l[1] * sc, l[2]]), sep = Math.max(forest ? 40 : 25, P.sep * sc);
       const minLeg = L[0][0], maxLeg = L[L.length - 1][1], avgLeg = profAvg * sc;
       const cap = left / (need + 1) * 2.2; // najdłuższa droga, na jaką stać jeden przebieg, żeby starczyło na resztę punktów
       const placed = controls.length - 1;
+      if (placed >= maxN) break;
       if (placed >= minN ? leftS - home < minLeg * 1.2 : leftS - home < 15 && placed >= 2) break;
       // długość tego przebiegu: losujemy przedział z profilu, ale nie dwa razy z rzędu ten sam, gdy jest wybór
       let band = 0, x = rand();
@@ -705,7 +709,8 @@
         else { const a1 = Math.atan2(q.y - pp.y, q.x - pp.x), a2 = Math.atan2(c.y - q.y, c.x - q.x); legs[i - 1].turn = Math.abs(Math.atan2(Math.sin(a2 - a1), Math.cos(a2 - a1))) * 180 / Math.PI; }
       }
     });
-    if (controls.length - 2 < minN) notes.push(`Wyszło ${controls.length - 2} punktów, a ten poziom powinien mieć co najmniej ${minN}: przy tej długości i tym starcie nie ma w zasięgu dość miejsc na punkty. Wydłuż trasę albo przestaw start.`);
+    if (controls.length - 2 < minN) notes.push(want ? `Wyszło ${controls.length - 2} punktów, a chciałeś ${want} (dopuszczalne ${minN}–${maxN}): przy tej długości i tym starcie nie ma w zasięgu dość miejsc na punkty. Wydłuż trasę, przestaw start albo podaj mniejszą liczbę.`
+      : `Wyszło ${controls.length - 2} punktów, a ta kategoria powinna mieć co najmniej ${minN}: przy tej długości i tym starcie nie ma w zasięgu dość miejsc na punkty. Wydłuż trasę albo przestaw start.`);
     const sum = (f) => legs.reduce((acc, l) => acc + f(l), 0);
     return { controls, legs, lengthM: Math.round(sum((l) => l.len)), straightM: Math.round(sum((l) => l.d)), notes, forest, level };
   }

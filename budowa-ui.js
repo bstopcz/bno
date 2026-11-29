@@ -165,6 +165,8 @@
     if (busy || !ter) return;
     if (!start) { hint('Najpierw ustaw start: kliknij „Ustaw start” i stuknij miejsce na mapie.'); setTap('start'); return; }
     const lengthM = parseFloat(String($('blen').value).replace(',', '.')) * 1000;
+    const countText = $('bcount').value.trim(), controls = countText ? parseInt(countText, 10) : 0;
+    if (countText && !(controls >= 5 && controls <= 60)) { hint('Liczba punktów ma być od 5 do 60 albo pole ma zostać puste.'); return; }
     if (!(lengthM >= 300)) { hint('Podaj długość trasy w kilometrach, np. 2.5.'); return; }
     busy = true; seed = newSeed;
     $('bgo').disabled = true; $('bagain').disabled = true;
@@ -182,7 +184,7 @@
         throw new Error('Start albo meta stoi w miejscu nie do przejścia (albo poza narysowaną mapą) – przestaw je.');
       };
       const level = $('blevel').value;
-      result = await B.generate({ g: wg, sites: work.sites, level, lengthM, start: snap(start), finish: finish ? snap(finish) : null, seed,
+      result = await B.generate({ g: wg, sites: work.sites, level, lengthM, controls, start: snap(start), finish: finish ? snap(finish) : null, seed,
         onProgress: (v) => status(`Układam trasę… ${Math.round(v * 100)}% (KM16 i KM21 w sprincie bywają układane dwa razy)`) });
       status(`Gotowe: trasa ${wg.forest ? 'leśna' : 'sprinterska'}, kategoria ${B.LEVEL_NAMES[level]}. Miejsc na punkty na mapie: ${work.sites.list.length}.`);
       showResult(level);

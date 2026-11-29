@@ -578,6 +578,9 @@
     <label class="mode">Długość trasy po najszybszych wariantach [km]:
       <input id="blen" type="text" inputmode="decimal">
     </label>
+    <label class="mode">Liczba punktów (puste = apka dobierze sama; wyjdzie Twoja liczba ± 2):
+      <input id="bcount" type="text" inputmode="numeric" placeholder="np. 18">
+    </label>
     <label class="mode" id="bscalebox" hidden>Skala mapy 1: (apka nie zna skali tego obrazu)
       <input id="bscale" type="text" inputmode="numeric" value="4000">
     </label>
@@ -620,7 +623,9 @@
           Z plikiem OCAD rogi i końce płotów są brane prosto z wierzchołków linii na mapie.</li>
       <li><b>Długość i liczba punktów.</b> Długość liczona jest po najszybszych wariantach, nie po kresce. W sprincie KM16 i KM21
           najważniejsze są przebiegi z wariantami: apka szuka przebiegów przez całe bloki (lewo albo prawo dookoła), a krótkich używa tylko
-          jako łączników. Liczba punktów wynika z tego, co się ułoży (zwykle kilkanaście). KM12 w sprincie ma co najmniej 11 punktów.</li>
+          jako łączników. Liczba punktów wynika z tego, co się ułoży (zwykle kilkanaście). KM12 w sprincie ma co najmniej 11 punktów.
+          Możesz też sam podać liczbę punktów: trasa będzie miała tyle, plus minus 2. Dużo punktów przy tej samej długości oznacza
+          krótsze przebiegi, a na krótkich przebiegach jest mniej wariantów; mało punktów oznacza przebiegi dłuższe.</li>
       <li><b>Sprint – zasady.</b> Punkty są technicznie łatwe (wyraźne rogi), trudny ma być wybór drogi. Każdy przebieg dostaje ocenę
           w skali używanej przez IOF do oceny tras sprinterskich: <b>0</b> – brak wyboru, <b>1</b> – dwie podobne drogi, łatwe do zauważenia,
           <b>2</b> – kilka dróg albo jedna dłuższa i złożona w wykonaniu, <b>3</b> – złożony wybór z wieloma punktami decyzji.
