@@ -21,13 +21,13 @@
   const PROFILE = {
     sprint: {
       easy: { legs: [[60, 170, 1]], sep: 35, tries: 4, def: 1500 },
-      medium: { legs: [[50, 110, 0.3], [110, 260, 0.7]], sep: 30, tries: 7, def: 2400 },
-      hard: { legs: [[35, 90, 0.35], [90, 220, 0.4], [220, 420, 0.25]], sep: 25, tries: 9, def: 3200 },
+      medium: { legs: [[50, 110, 0.3], [110, 260, 0.7]], sep: 30, tries: 7, def: 3200 },
+      hard: { legs: [[35, 90, 0.35], [90, 220, 0.4], [220, 420, 0.25]], sep: 25, tries: 9, def: 5000 },
     },
     forest: {
       easy: { legs: [[120, 300, 1]], sep: 70, tries: 4, def: 2000 },
       medium: { legs: [[120, 250, 0.5], [250, 450, 0.5]], sep: 60, tries: 5, def: 3200 },
-      hard: { legs: [[70, 140, 0.3], [140, 300, 0.5], [300, 500, 0.2]], sep: 50, tries: 6, def: 4200 },
+      hard: { legs: [[70, 140, 0.3], [140, 300, 0.5], [300, 500, 0.2]], sep: 50, tries: 6, def: 5000 },
     },
   };
   const MIN_CONTROLS = { easy: 11, medium: 15, hard: 22 }; // najmniejsza liczba punktów na trasie danego poziomu
