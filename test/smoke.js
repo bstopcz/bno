@@ -405,3 +405,34 @@ print('1600x1200 routeLeg ms:', Date.now() - t1);
   assert.ok(!sprint.steps.some((q) => /Punkt ataku|mijasz/.test(q.text)), 'w sprincie bez obiektów i punktu ataku');
   print('OK opis wariantu: ' + txt.length + ' kroków');
 }
+
+// ---- budowa tras: sztuczne osiedle (kratownica budynków), poziom łatwy i trudny ----
+{
+  const Bud = typeof require !== 'undefined' ? require('../budowa.js') : BnoBudowa;
+  const BW = 500, BH = 500, bc = new Uint8Array(BW * BH).fill(T.PAVED);
+  for (let by = 40; by < 440; by += 80) for (let bx = 40; bx < 440; bx += 100) for (let y = by; y < by + 50; y++) for (let x = bx; x < bx + 70; x++) bc[y * BW + x] = T.BUILDING;
+  const g0 = { cls: bc, cost: costGrid(bc), w: BW, h: BH, mpp: 1, objects: [{ kind: 'tree', x: 20, y: 250 }], forest: false, climb: null };
+  const half = Bud.coarsen(g0, 2);
+  assert.strictEqual(half.w, 250); assert.strictEqual(half.mpp, 2);
+  const g = Bud.trim(g0);
+  assert.ok(g.outside < 0.01, 'osiedle w całości na mapie');
+  const st = Bud.sites(g);
+  assert.ok(st.list.filter((q) => q.name === 'róg budynku').length >= 60, 'rogi budynków: ' + st.list.length);
+  assert.ok(st.list.some((q) => q.name === 'wyraźne drzewo'), 'obiekt punktowy jest miejscem na punkt');
+  (async () => {
+    const out = {};
+    for (const level of ['easy', 'hard']) {
+      const r = await Bud.generate({ g, sites: st, level, lengthM: 1200, start: { x: 20, y: 20 }, seed: 3 });
+      assert.strictEqual(r.controls[0].type, 'start'); assert.strictEqual(r.controls[r.controls.length - 1].type, 'meta');
+      assert.ok(r.controls.length >= 6, 'za mało punktów: ' + r.controls.length);
+      assert.ok(Math.abs(r.lengthM - 1200) < 400, 'długość ' + r.lengthM);
+      for (const c of r.controls) assert.ok(g.cost[c.y * BW + c.x] !== Infinity, 'punkt na przeszkodzie');
+      out[level] = r;
+    }
+    const ratio = (r) => r.routeM / r.lengthM;
+    assert.ok(ratio(out.hard) > ratio(out.easy), 'trasa trudna ma bardziej okrężne przebiegi');
+    const again = await Bud.generate({ g, sites: st, level: 'hard', lengthM: 1200, start: { x: 20, y: 20 }, seed: 3 });
+    assert.strictEqual(JSON.stringify(again.controls), JSON.stringify(out.hard.controls), 'to samo ziarno = ta sama trasa');
+    print(`OK budowa tras: łatwa ${out.easy.controls.length - 2} pkt (droga ${ratio(out.easy).toFixed(2)}× prostej), trudna ${out.hard.controls.length - 2} pkt (${ratio(out.hard).toFixed(2)}×)`);
+  })().catch((err) => print('FAIL budowa tras: ' + err.message));
+}

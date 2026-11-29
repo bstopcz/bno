@@ -29,6 +29,7 @@
 
   let W = 0, H = 0, mapKey = null, mapName = '';
   let mapScale = 0;                     // mianownik skali mapy (0 = nieznany)
+  let mapDpi = 0;                       // rozdzielczość obrazu z PDF-a (0 = nieznana)
   let mapImage = null;                  // adres obrazu wyrenderowanego z PDF-a (do pobrania przez admina)
   let locked = false;                   // mapa treningu: kalibracja jest gotowa i uczestnik jej nie zmienia
   let s = 1, ox = 0, oy = 0;           // ekran = mapa * s + (ox, oy)
@@ -362,7 +363,7 @@
       }
       say(/\.pdf$/i.test(imgFile.name) ? 'Zamieniam PDF na obraz…' : 'Wczytuję mapę…');
       const f = await BnoFile.open(imgFile);
-      loadMap(f.url, { key: 'bno-pair:' + imgFile.name + ':' + imgFile.size, name: f.name, image: f.pdf ? f.url : null,
+      loadMap(f.url, { key: 'bno-pair:' + imgFile.name + ':' + imgFile.size, name: f.name, image: f.pdf ? f.url : null, dpi: f.dpi,
         ocad: map ? { map, dpi: f.dpi, world } : null, world: map ? null : world });
     } catch (err) { say(err.message); }
   }
@@ -413,7 +414,7 @@
     if (!exact && a2 && a2.score >= a1.score - 0.05) { left = fine.bounds.x0 + a2.x; top = fine.bounds.y1 - a2.y; }
     const score = exact ? (a2 ? a2.score : 0) : a2 ? Math.max(a1.score, a2.score) : a1.score;
     mapScale = map.geo.scale;
-    ocadCtx = { map, setId, region: { x0: left, x1: left + W * mmImg, y0: top - H * mmImg, y1: top } };
+    ocadCtx = { map, setId, mmImg, region: { x0: left, x1: left + W * mmImg, y0: top - H * mmImg, y1: top } };
     objects = BnoSymbols.points(map, setId).map((q) => ({ kind: q.kind, x: (q.x - left) / mmImg, y: (top - q.y) / mmImg }))
       .filter((q) => q.x >= 0 && q.y >= 0 && q.x < W && q.y < H);
     proc = null;
@@ -447,7 +448,7 @@
       svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
       svg.setAttribute('width', W); svg.setAttribute('height', H);
       mapKey = opts.key; mapName = opts.name; locked = !!opts.preset;
-      mapImage = opts.image || null; mapScale = +opts.scale || 0;
+      mapImage = opts.image || null; mapScale = +opts.scale || 0; mapDpi = opts.dpi || 0;
       reveal = false; shownRun = null; $('lresult').hidden = true;
       ocadCtx = null; ocadNote = ''; gridCtx = null; $('lmode').hidden = false;
       gridOcad = !!opts.ocad; descFor = null;
@@ -492,6 +493,25 @@
       })().catch((err) => say(err.message));
     },
     exportPackage,
+    // dla zakładki "Budowa tras": teren wczytanej mapy. pxPerM = 0, gdy nie znamy skali obrazu (brak kalibracji i pliku OCAD).
+    terrain() {
+      if (!W) return null;
+      ensureProc();
+      const sc = ocadCtx ? ocadCtx.map.geo.scale : mapScale;
+      return { img, W, H, proc, name: mapName, scale: sc, dpi: mapDpi, objects, ocad: !!ocadCtx || gridOcad,
+        pxPerM: cal ? cal.pxPerM : ocadCtx ? 1000 / (ocadCtx.mmImg * sc) : 0,
+        forest: ocadCtx ? sc > 5000 : $('lmode').value === 'forest',
+        interval: parseFloat($('lcontour').value) || 0, climbFactor: BnoStore.climbFactor(),
+        toLatLon: cal ? (x, y) => BnoGeo.toLatLon(cal, x, y) : null,
+        toMm: ocadCtx ? (x, y) => ({ x: ocadCtx.region.x0 + x * ocadCtx.mmImg, y: ocadCtx.region.y1 - y * ocadCtx.mmImg }) : null };
+    },
+    // dopisuje trasę do tras mapy (zastępuje trasę o tej samej nazwie) i od razu ją wybiera
+    addCourse(name, points) {
+      const list = courses.filter((c) => c.name !== name).concat([{ name, points }]);
+      setCourses(list);
+      $('lcourse').value = String(list.length - 1);
+      setCourse(points, name); target = null; route = null; routes = []; refresh();
+    },
     state: () => ({ loaded: !!W, calibrated: !!cal, ocad: !!ocadCtx, name: mapName, courses: courses.map((c) => c.name) }),
     openTraining(t) {
       say('Pobieram mapę treningu…');

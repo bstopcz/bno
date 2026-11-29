@@ -1,0 +1,378 @@
+// Budowa tras: apka sama układa trasę o zadanym poziomie trudności na siatce terenu mapy.
+//   1. sites(g)      – miejsca, w których może stać punkt (rogi budynków i płotów, obiekty punktowe, skrzyżowania ścieżek…)
+//   2. generate(...) – układanie trasy punkt po punkcie; każdy kandydat na przebieg jest liczony tym samym szukaniem
+//                      wariantów co w zakładce "Na żywo" i oceniany pod wybrany poziom.
+// Działa w przeglądarce (globalny BnoBudowa) i w Node (module.exports).
+(function (root) {
+  'use strict';
+  const node = typeof module !== 'undefined' && module.exports;
+  const { T, routeLeg } = node ? require('./core.js') : root.BnoCore;
+  const Opis = node ? require('./opis.js') : root.BnoOpis;
+
+  const RAYS = 24;          // tyle promieni wypuszczamy z pola przy przeszkodzie, żeby rozpoznać róg
+  const RAY_M = 5;          // długość promienia w metrach
+  const RING_M = 7;         // promień okręgu, na którym liczymy odnogi ścieżek
+  const FIRST_CODE = 31;    // kody punktów zaczynają się od 31, jak na zawodach
+
+  // Poziomy. legs: [od, do (metry w linii prostej), udział]; sep: najmniejsza odległość między punktami;
+  // tries: ilu kandydatów na każdy przebieg liczymy dokładnie; def: domyślna długość trasy w metrach.
+  const PROFILE = {
+    sprint: {
+      easy: { legs: [[60, 170, 1]], sep: 35, tries: 4, def: 1500 },
+      medium: { legs: [[50, 110, 0.3], [110, 260, 0.7]], sep: 30, tries: 5, def: 2400 },
+      hard: { legs: [[35, 90, 0.35], [90, 220, 0.4], [220, 420, 0.25]], sep: 25, tries: 6, def: 3200 },
+    },
+    forest: {
+      easy: { legs: [[120, 300, 1]], sep: 70, tries: 4, def: 2000 },
+      medium: { legs: [[120, 250, 0.5], [250, 450, 0.5]], sep: 60, tries: 5, def: 3200 },
+      hard: { legs: [[70, 140, 0.3], [140, 300, 0.5], [300, 500, 0.2]], sep: 50, tries: 6, def: 4200 },
+    },
+  };
+  const LEVEL_NAMES = { easy: 'łatwy (KM10)', medium: 'średni (KM14–16)', hard: 'trudny (KM21)' };
+
+  function rng(seed) { // mulberry32: ta sama liczba = ta sama trasa
+    let a = seed >>> 0;
+    return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+
+  // Odległość każdego pola od najbliższego pola maski, w polach (przybliżenie dwoma przebiegami).
+  function distanceTo(mask, w, h) {
+    const n = w * h, d = new Float32Array(n), A = 1, B = 1.414;
+    for (let i = 0; i < n; i++) d[i] = mask[i] ? 0 : 1e9;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x; let v = d[i];
+      if (x > 0 && d[i - 1] + A < v) v = d[i - 1] + A;
+      if (y > 0) { if (d[i - w] + A < v) v = d[i - w] + A; if (x > 0 && d[i - w - 1] + B < v) v = d[i - w - 1] + B; if (x < w - 1 && d[i - w + 1] + B < v) v = d[i - w + 1] + B; }
+      d[i] = v;
+    }
+    for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) {
+      const i = y * w + x; let v = d[i];
+      if (x < w - 1 && d[i + 1] + A < v) v = d[i + 1] + A;
+      if (y < h - 1) { if (d[i + w] + A < v) v = d[i + w] + A; if (x < w - 1 && d[i + w + 1] + B < v) v = d[i + w + 1] + B; if (x > 0 && d[i + w - 1] + B < v) v = d[i + w - 1] + B; }
+      d[i] = v;
+    }
+    return d;
+  }
+
+  // Z listy kandydatów (posortowanej od najlepszego) zostawia te, które są od siebie dalej niż gap pól.
+  function thin(list, gap, w, h) {
+    const cs = Math.max(1, Math.ceil(gap)), gw = Math.ceil(w / cs) + 1, cells = new Map(), out = [];
+    for (const p of list) {
+      const cx = (p.x / cs) | 0, cy = (p.y / cs) | 0;
+      let ok = true;
+      for (let dy = -1; dy <= 1 && ok; dy++) for (let dx = -1; dx <= 1 && ok; dx++) {
+        const arr = cells.get((cy + dy) * gw + cx + dx);
+        if (arr) for (const q of arr) if (Math.hypot(q.x - p.x, q.y - p.y) < gap) { ok = false; break; }
+      }
+      if (!ok) continue;
+      const key = cy * gw + cx;
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(p); out.push(p);
+    }
+    return out;
+  }
+
+  // Rogi maski widziane z pól tuż przy niej. Z pola wypuszczamy promienie: przy prostej ścianie wolna jest połowa,
+  // przy rogu zewnętrznym (albo końcu płotu) wyraźnie więcej, w rogu wewnętrznym (wnęce) wyraźnie mniej.
+  // Wolne i zasłonięte promienie muszą tworzyć po jednym łuku – inaczej to przesmyk między dwoma obiektami, nie róg.
+  function corners(mask, ok, w, h, r) {
+    const dirs = [];
+    for (let k = 0; k < RAYS; k++) dirs.push([Math.cos(k * 2 * Math.PI / RAYS), Math.sin(k * 2 * Math.PI / RAYS)]);
+    const out = [], free = new Uint8Array(RAYS);
+    for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
+      const i = y * w + x;
+      if (mask[i] || !ok[i] || !(mask[i - 1] || mask[i + 1] || mask[i - w] || mask[i + w])) continue;
+      let f = 0;
+      for (let k = 0; k < RAYS; k++) {
+        const dx = dirs[k][0], dy = dirs[k][1];
+        let hit = 0;
+        for (let s = 1; s <= r; s++) {
+          const px = Math.round(x + dx * s), py = Math.round(y + dy * s);
+          if (px < 0 || py < 0 || px >= w || py >= h) break;
+          if (mask[py * w + px]) { hit = 1; break; }
+        }
+        free[k] = hit ? 0 : 1; f += free[k];
+      }
+      let changes = 0;
+      for (let k = 0; k < RAYS; k++) if (free[k] !== free[(k + 1) % RAYS]) changes++;
+      if (changes !== 2) continue;
+      if (f >= RAYS * 0.67) out.push({ x, y, inner: false, s: f });
+      else if (f <= RAYS * 0.34 && f >= 3) out.push({ x, y, inner: true, s: RAYS - f });
+    }
+    out.sort((a, b) => b.s - a.s);
+    return out;
+  }
+
+  // Skrzyżowania, zakręty i końce ścieżek: liczymy, ile odnóg ścieżki przecina okrąg wokół pola.
+  function junctions(path, w, h, r) {
+    const N = 48, ring = [];
+    for (let k = 0; k < N; k++) ring.push([Math.round(Math.cos(k * 2 * Math.PI / N) * r), Math.round(Math.sin(k * 2 * Math.PI / N) * r)]);
+    const out = [], on = new Uint8Array(N);
+    for (let y = r + 1; y < h - r - 1; y += 2) for (let x = r + 1; x < w - r - 1; x += 2) {
+      if (!path[y * w + x]) continue;
+      let cnt = 0;
+      for (let k = 0; k < N; k++) { on[k] = path[(y + ring[k][1]) * w + x + ring[k][0]]; cnt += on[k]; }
+      if (cnt > N * 0.5) continue; // szeroki plac, nie ścieżka
+      const arms = [];
+      for (let k = 0; k < N; k++) if (on[k] && !on[(k + N - 1) % N]) { let e = k; while (on[(e + 1) % N] && e - k < N) e++; arms.push((k + e) / 2); }
+      if (arms.length >= 3) out.push({ x, y, kind: 'junction', s: 3 + arms.length });
+      else if (arms.length === 2) {
+        let a = Math.abs(arms[0] - arms[1]) * 360 / N; if (a > 180) a = 360 - a;
+        if (a < 125 && a > 40) out.push({ x, y, kind: 'bend', s: 2 + (125 - a) / 125 });
+      } else if (arms.length === 1 && cnt <= N * 0.2) out.push({ x, y, kind: 'end', s: 1 });
+    }
+    out.sort((a, b) => b.s - a.s);
+    return out;
+  }
+
+  const BLOCK_NAMES = new Map([[T.BUILDING, ['róg budynku', 'wnęka budynku']], [T.WALL, ['róg albo koniec płotu / muru', 'narożnik płotu / muru od środka']],
+    [T.IMPVEG, ['róg zieleni nie do przejścia', 'wnęka w zieleni nie do przejścia']], [T.LAKE, ['cypel brzegu wody', 'zatoka brzegu wody']],
+    [T.CLIFF, ['koniec skały', 'załom skały']]]);
+  const PATHS = [T.PATH, T.PATH2, T.PATH3, T.PATH4];
+  const OPEN = [T.OPEN, T.ROUGH, T.CULT], THICK = [T.GREEN2, T.GREEN3, T.UNDER2, T.IMPVEG];
+
+  // g: { cls, cost, w, h, mpp (metry na pole), objects: [{ kind, x, y }] w polach siatki, forest }
+  // Zwraca { list: [{ x, y, name, tech (1 łatwy … 3 trudny), dPath (m do najbliższej ścieżki) }], dPath }.
+  function sites(g) {
+    const { cls, cost, w, h, mpp } = g, n = w * h;
+    const inSet = (set) => { const m = new Uint8Array(n), s = new Uint8Array(64); for (const c of set) s[c] = 1; for (let i = 0; i < n; i++) m[i] = s[cls[i]]; return m; };
+    const ok = new Uint8Array(n), block = new Uint8Array(n);
+    for (let i = 0; i < n; i++) { ok[i] = cost[i] !== Infinity ? 1 : 0; block[i] = BLOCK_NAMES.has(cls[i]) ? 1 : 0; }
+    const pathSet = g.forest ? PATHS.concat([T.PAVED]) : PATHS.concat([T.PAVED, T.OPEN]);
+    const pathMask = inSet(pathSet), dPath = distanceTo(pathMask, w, h);
+    const r = Math.max(4, Math.round(RAY_M / mpp)), edge = Math.round(6 / mpp);
+    const list = [];
+    const add = (x, y, name, tech, group) => {
+      x = Math.round(x); y = Math.round(y);
+      if (x < edge || y < edge || x >= w - edge || y >= h - edge) return;
+      if (!ok[y * w + x]) { // obiekt narysowany na przeszkodzie: szukamy przebieżnego pola tuż obok
+        let best = null, bd = 1e9;
+        for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const q = (y + dy) * w + x + dx; if (ok[q] && dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; best = [x + dx, y + dy]; } }
+        if (!best) return;
+        x = best[0]; y = best[1];
+      }
+      const dp = dPath[y * w + x] * mpp;
+      if (tech == null) tech = dp < 20 ? 1 : dp < 60 ? 2 : 3;
+      list.push({ x, y, name, tech, group, dPath: Math.round(dp) });
+    };
+    // 1. rogi przeszkód (budynki, płoty, zieleń nie do przejścia, woda)
+    const nearestBlock = (x, y) => { for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const c = cls[(y + dy) * w + x + dx]; if (BLOCK_NAMES.has(c)) return c; } return T.BUILDING; };
+    for (const c of thin(corners(block, ok, w, h, r), 12 / mpp, w, h)) add(c.x, c.y, BLOCK_NAMES.get(nearestBlock(c.x, c.y))[c.inner ? 1 : 0], g.forest ? null : 1, 'corner');
+    if (g.forest) {
+      // 2. skrzyżowania, zakręty i końce ścieżek
+      const lines = inSet(PATHS.concat([T.PAVED]));
+      const names = { junction: 'skrzyżowanie / rozwidlenie ścieżek', bend: 'zakręt ścieżki', end: 'koniec ścieżki' };
+      for (const j of thin(junctions(lines, w, h, Math.max(4, Math.round(RING_M / mpp))), 25 / mpp, w, h)) add(j.x, j.y, names[j.kind], 1, 'path');
+      // 3. rogi polan i gęstwin
+      for (const [set, a, b] of [[OPEN, 'róg polany / terenu otwartego', 'wcięcie lasu w polanę'], [THICK, 'róg gęstwiny', 'wnęka w gęstwinie']]) {
+        const m = inSet(set);
+        for (const c of thin(corners(m, ok, w, h, r), 30 / mpp, w, h)) add(c.x, c.y, c.inner ? b : a, null, 'edge');
+      }
+    }
+    // 4. obiekty punktowe z mapy
+    for (const o of g.objects || []) {
+      const def = Opis && Opis.OBJECTS[o.kind];
+      if (def) add(o.x, o.y, def.nom || def[0] || o.kind, g.forest ? null : 1, 'object');
+    }
+    // obiekty i rogi tuż obok siebie: zostaje pierwszy z listy w kolejności ważności (obiekt > ścieżka > róg > skraj)
+    const rank = { object: 0, path: 1, corner: 2, edge: 3 };
+    list.sort((p, q) => rank[p.group] - rank[q.group]);
+    return { list: thin(list, 8 / mpp, w, h), dPath };
+  }
+
+  // Rzadsza siatka do układania trasy (f pól w jedno). Na bardzo gęstej siatce (mapa małego terenu) liczenie
+  // kilkudziesięciu przebiegów trwałoby minuty. W polu zbiorczym wygrywa kolejno: przeszkoda nie do przejścia,
+  // przeszkoda liniowa, ścieżka, a dopiero potem zwykły teren ze środka – tak żeby płoty zostały szczelne, a ścieżki ciągłe.
+  const LINE_OBST = [T.FENCE, T.OBST, T.STREAM, T.DITCH], TRAILS = [T.PATH, T.PATH2, T.PATH3, T.PATH4, T.PAVED];
+  function coarsen(g, f) {
+    if (f <= 1) return g;
+    const w = Math.floor(g.w / f), h = Math.floor(g.h / f), cls = new Uint8Array(w * h), cost = new Float32Array(w * h), contour = g.contour ? new Uint8Array(w * h) : null;
+    const kind = new Uint8Array(64); for (const c of LINE_OBST) kind[c] = 2; for (const c of TRAILS) kind[c] = 1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const mid = (y * f + (f >> 1)) * g.w + x * f + (f >> 1);
+      let best = g.cls[mid], rank = 0, bc = 0, line = 0;
+      for (let dy = 0; dy < f; dy++) for (let dx = 0; dx < f; dx++) {
+        const i = (y * f + dy) * g.w + x * f + dx, c = g.cls[i], v = g.cost[i];
+        if (contour && g.contour[i]) line = 1;
+        const r = v === Infinity ? 3 : kind[c];
+        if (r > rank || (r === rank && r && (r === 1 ? v < bc : v > bc))) { rank = r; best = c; bc = v; }
+      }
+      const o = y * w + x;
+      cls[o] = best; cost[o] = rank ? bc : g.cost[mid];
+      if (contour) contour[o] = line;
+    }
+    return { cls, cost, contour, w, h, mpp: g.mpp * f, forest: g.forest, factor: f,
+      objects: (g.objects || []).map((q) => ({ kind: q.kind, x: q.x / f, y: q.y / f })),
+      climb: g.climb && contour ? { contour, perCrossing: g.climb.perCrossing / f } : null };
+  }
+
+  // Odcina teren poza mapą: biały margines obrazu albo okolicę, w której narysowane są najwyżej pojedyncze obrysy.
+  // Pole jest "na mapie", gdy w jego otoczeniu dość dużo jest narysowane (coś innego niż biały las albo warstwica).
+  // Odcinamy tylko to, co łączy się z brzegiem siatki, więc biała polana w środku mapy zostaje. Odcięty teren
+  // staje się nieprzebieżny: nie stanie tam punkt i nie pobiegnie tamtędy żaden wariant.
+  function trim(g) {
+    const { w, h, cls, mpp } = g, n = w * h, W1 = w + 1;
+    const R = Math.max(2, Math.round((g.forest ? 100 : 80) / mpp)), need = g.forest ? 0.015 : 0.12;
+    const I = new Int32Array(W1 * (h + 1));
+    for (let y = 0; y < h; y++) {
+      let row = 0;
+      for (let x = 0; x < w; x++) { const i = y * w + x; if (cls[i] !== T.FOREST || (g.contour && g.contour[i])) row++; I[(y + 1) * W1 + x + 1] = I[y * W1 + x + 1] + row; }
+    }
+    const empty = new Uint8Array(n);
+    for (let y = 0; y < h; y++) {
+      const y0 = Math.max(0, y - R), y1 = Math.min(h, y + R + 1);
+      for (let x = 0; x < w; x++) {
+        const x0 = Math.max(0, x - R), x1 = Math.min(w, x + R + 1);
+        const sum = I[y1 * W1 + x1] - I[y0 * W1 + x1] - I[y1 * W1 + x0] + I[y0 * W1 + x0];
+        if (sum < need * (x1 - x0) * (y1 - y0)) empty[y * w + x] = 1;
+      }
+    }
+    const cost = new Float32Array(g.cost), stack = [];
+    const push = (i) => { if (empty[i] === 1) { empty[i] = 2; stack.push(i); } };
+    for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+    for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+    let cut = 0;
+    while (stack.length) {
+      const i = stack.pop(), x = i % w;
+      cost[i] = Infinity; cut++;
+      if (x > 0) push(i - 1); if (x < w - 1) push(i + 1); if (i >= w) push(i - w); if (i < n - w) push(i + w);
+    }
+    return Object.assign({}, g, { cost, outside: cut / n });
+  }
+
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+  // Ocena przebiegu pod poziom (0 = zły, 1 = wzorcowy). s: { d, len, ratio, easy, nv, gap }.
+  function rate(s, forest, level) {
+    const choice = s.nv > 1 ? clamp01(1 - s.gap / 0.15) * (s.nv > 2 ? 1 : 0.9) : 0; // 1 = warianty prawie równe
+    const detour = clamp01((s.ratio - 1) / 0.5);                                   // 1 = droga o połowę dłuższa niż prosta
+    if (!forest) {
+      if (level === 'easy') return 1 - 0.7 * detour - 0.3 * choice;
+      if (level === 'medium') return 0.45 * choice + 0.55 * (1 - Math.abs(detour - 0.5) * 2);
+      return s.d < 90 ? 0.4 + 0.6 * Math.max(choice, detour) : 0.6 * choice + 0.4 * detour;
+    }
+    if (level === 'easy') return s.easy;
+    if (level === 'medium') return clamp01(1 - Math.abs(s.easy - 0.5) * 1.5);
+    return clamp01(0.85 * (1 - s.easy) + 0.15 * choice);
+  }
+
+  // Układa trasę. o: { g (jak w sites, plus climb), sites (wynik sites), level, lengthM, start: {x, y} w polach,
+  //   finish? (domyślnie = start), seed, onProgress(udział 0..1) }.
+  // Zwraca { controls: [{ x, y, type, code, name }], legs: [...], lengthM, routeM, notes: [] }.
+  async function generate(o) {
+    const g = o.g, { w, h, mpp, cost } = g, forest = !!g.forest, level = o.level;
+    const P = PROFILE[forest ? 'forest' : 'sprint'][level];
+    const rand = rng(o.seed || 1);
+    const all = o.sites.list;
+    const notes = [];
+    // w lesie poziom decyduje o tym, jak daleko od ścieżek stoją punkty
+    const wantTech = !forest ? null : level === 'easy' ? [1] : level === 'medium' ? [1, 2] : [3, 2];
+    let pool = all;
+    if (wantTech) {
+      pool = all.filter((s) => wantTech.includes(s.tech));
+      const need = Math.max(12, Math.round(o.lengthM / 200) * 3);
+      if (pool.length < need) {
+        pool = all;
+        notes.push(level === 'hard' ? 'Na tej mapie jest za mało obiektów z dala od ścieżek, więc część punktów stoi bliżej nich, niż powinna na trasie trudnej.'
+          : 'Na tej mapie jest za mało miejsc pasujących do tego poziomu, więc część punktów jest trudniejsza albo łatwiejsza, niż powinna.');
+      }
+    }
+    if (pool.length < 6) throw new Error('Na tej mapie znalazłem za mało miejsc na punkty kontrolne (' + pool.length + '). Dołącz plik OCAD mapy albo wybierz inny rodzaj mapy.');
+    const m = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) * mpp;
+    const start = { x: Math.round(o.start.x), y: Math.round(o.start.y) };
+    const finish = o.finish ? { x: Math.round(o.finish.x), y: Math.round(o.finish.y) } : start;
+    const minLeg = P.legs[0][0], maxLeg = P.legs[P.legs.length - 1][1];
+    const controls = [{ x: start.x, y: start.y, type: 'start', code: 'S1', name: 'start' }], legs = [];
+    const used = new Set();
+    let cur = start, prev = null, left = o.lengthM, lastBand = -1;
+    const evalLeg = (a, b) => {
+      const leg = routeLeg(cost, w, h, a, b, g.climb);
+      if (!leg.best) return null;
+      const A = leg.best, d = m(a, b), len = A.length * mpp;
+      const s = { d, len, ratio: len / Math.max(d, 1), easy: A.easy, nv: leg.variants.length, gap: leg.variants[1] ? leg.variants[1].cost / A.cost - 1 : 1,
+        crossings: A.crossings, lines: leg.variants.map((v) => v.line) };
+      s.score = rate(s, forest, level);
+      return s;
+    };
+    const turnOf = (c) => { // zmiana kierunku w punkcie cur, gdyby następnym był c (0 = prosto, 180 = zawracanie)
+      if (!prev) return null;
+      const a1 = Math.atan2(cur.y - prev.y, cur.x - prev.x), a2 = Math.atan2(c.y - cur.y, c.x - cur.x);
+      return Math.abs(Math.atan2(Math.sin(a2 - a1), Math.cos(a2 - a1))) * 180 / Math.PI;
+    };
+    const total = Math.max(1, o.lengthM);
+    for (let guard = 0; guard < 60; guard++) {
+      const home = m(cur, finish);
+      if (left - home < minLeg * 1.2 && controls.length > 3) break;
+      // długość tego przebiegu: losujemy przedział z profilu, ale nie dwa razy z rzędu ten sam, gdy jest wybór
+      let band = 0, x = rand();
+      for (let i = 0; i < P.legs.length; i++) { if (x < P.legs[i][2]) { band = i; break; } x -= P.legs[i][2]; band = i; }
+      if (P.legs.length > 2 && band === lastBand && rand() < 0.6) band = (band + 1 + ((rand() * (P.legs.length - 1)) | 0)) % P.legs.length;
+      let cands = [];
+      for (let widen = 0; widen < 3 && cands.length < P.tries; widen++) {
+        const lo = widen === 2 ? minLeg * 0.7 : P.legs[band][0] * (widen ? 0.7 : 1), hi = widen === 2 ? maxLeg * 1.2 : P.legs[band][1] * (widen ? 1.3 : 1);
+        cands = [];
+        for (const s of pool) {
+          if (used.has(s)) continue;
+          const d = m(cur, s);
+          if (d < lo || d > hi) continue;
+          if (d + m(s, finish) > left * 1.05 + (widen ? minLeg : 0)) continue; // musi jeszcze starczyć długości na powrót do mety
+          let near = false;
+          for (const c of controls) if (m(c, s) < P.sep) { near = true; break; }
+          if (near || m(s, finish) < P.sep) continue;
+          const t = turnOf(s);
+          if (t != null && t > 150 && widen < 2) continue; // zawracanie tą samą drogą
+          let pre = rand() * 0.5;
+          if (t != null) pre += level === 'hard' ? (t >= 45 && t <= 135 ? 0.5 : t < 25 ? -0.3 : 0.15) : level === 'medium' ? (t >= 30 ? 0.25 : 0) : 0;
+          if (wantTech) pre += s.tech === wantTech[0] ? 0.5 : wantTech.includes(s.tech) ? 0.2 : -0.3;
+          // lekko premiujemy miejsca, w których trasy jeszcze nie było
+          let spread = 1e9;
+          for (const c of controls) spread = Math.min(spread, m(c, s));
+          pre += Math.min(0.3, spread / (maxLeg * 2) * 0.3);
+          cands.push({ s, pre, t });
+        }
+      }
+      if (!cands.length) break;
+      cands.sort((p, q) => q.pre - p.pre);
+      let best = null;
+      for (const c of cands.slice(0, P.tries)) {
+        const st = evalLeg(cur, c.s);
+        if (!st) continue;
+        if (st.ratio > 3.2) continue; // punkt po drugiej stronie długiej przeszkody: taki przebieg to tylko bieganie dookoła
+        const val = st.score + c.pre * 0.35;
+        if (!best || val > best.val) best = { val, st, c };
+      }
+      if (o.onProgress) { o.onProgress(clamp01(1 - (left - m(cur, finish)) / total)); await new Promise((res) => setTimeout(res, 0)); }
+      if (!best) { for (const c of cands.slice(0, P.tries)) used.add(c.s); continue; }
+      const s = best.c.s;
+      used.add(s);
+      best.st.turn = best.c.t;
+      legs.push(best.st);
+      controls.push({ x: s.x, y: s.y, type: 'punkt', code: String(FIRST_CODE + controls.length - 1), name: s.name, dPath: s.dPath, tech: s.tech });
+      left -= best.st.d; prev = cur; cur = s; lastBand = band;
+    }
+    if (controls.length < 3) throw new Error('Nie udało się ułożyć trasy z tego miejsca: w zasięgu startu nie ma pasujących miejsc na punkty albo start jest odcięty przeszkodami. Spróbuj postawić start gdzie indziej.');
+    const last = evalLeg(cur, finish);
+    if (last) { last.turn = turnOf(finish); legs.push(last); } else { legs.push({ d: m(cur, finish), len: m(cur, finish), ratio: 1, easy: 0, nv: 0, gap: 1, score: 0, lines: [], blocked: true }); notes.push('Do mety nie znalazłem przejścia – przestaw metę albo start.'); }
+    controls.push({ x: finish.x, y: finish.y, type: 'meta', code: 'M1', name: 'meta' });
+    const sum = (f) => legs.reduce((acc, l) => acc + f(l), 0);
+    return { controls, legs, lengthM: Math.round(sum((l) => l.d)), routeM: Math.round(sum((l) => l.len)), notes, forest, level };
+  }
+
+  // Podsumowanie trasy słowami: to, po czym poznaje się poziom.
+  function summary(res) {
+    const L = res.legs, n = L.length, turns = L.filter((l) => l.turn != null);
+    const avg = (arr, f) => (arr.length ? arr.reduce((a, l) => a + f(l), 0) / arr.length : 0);
+    const out = [`${res.controls.length - 2} punktów, ${(res.lengthM / 1000).toFixed(2).replace('.', ',')} km w linii prostej, ${(res.routeM / 1000).toFixed(2).replace('.', ',')} km najszybszymi wariantami`];
+    const choice = L.filter((l) => l.nv > 1 && l.gap <= 0.1).length;
+    out.push(`przebiegi z realnym wyborem wariantu (drugi najwyżej 10% wolniejszy): ${choice} z ${n}`);
+    out.push(`droga średnio o ${Math.round(avg(L, (l) => l.ratio - 1) * 100)}% dłuższa niż linia prosta`);
+    if (turns.length) out.push(`zmiana kierunku na punkcie średnio ${Math.round(avg(turns, (l) => l.turn))}°`);
+    out.push(`łatwy teren (drogi, ścieżki, otwarte) to średnio ${Math.round(avg(L, (l) => l.easy) * 100)}% drogi`);
+    if (res.forest) { const c = res.controls.filter((p) => p.type === 'punkt'); out.push(`punkty średnio ${Math.round(avg(c, (p) => p.dPath || 0))} m od najbliższej ścieżki`); }
+    return out;
+  }
+
+  const api = { PROFILE, LEVEL_NAMES, sites, coarsen, trim, generate, summary, rate };
+  if (node) module.exports = api;
+  else root.BnoBudowa = api;
+})(typeof self !== 'undefined' ? self : this);

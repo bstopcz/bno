@@ -1,0 +1,805 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0d0b">
+<title>BKS Wataha BnO</title>
+<link rel="icon" href="logo.jpg">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap">
+<style>
+  /* Układ: ciemny, jednokolumnowy ekran terenowy. Zieleń tylko dla akcji i stanu "włączone";
+     kolory na samej mapie (fiolet celu, czerwień trasy, błękit pozycji) zostają funkcjonalne. */
+  :root {
+    color-scheme: dark;
+    --bg: #0a0d0b;
+    --surface: #111713;
+    --raised: #19211c;
+    --line: #2a362e;
+    --fg: #e9f0ea;
+    --muted: #93a398;
+    --accent: #8cc63f;      /* zieleń z logo klubu */
+    --accent-ink: #0b1403;
+    --accent-deep: #26380f;
+    --paper: #e9f0ea;      /* jasne tło pod legendę z czarnymi symbolami */
+    --paper-ink: #10160f;
+    --display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+    --body: "Barlow", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 16px/1.45 var(--body); background: var(--bg); color: var(--fg);
+         -webkit-text-size-adjust: 100%; }
+
+  header { background: linear-gradient(180deg, var(--accent-deep), var(--surface) 85%); border-bottom: 1px solid var(--line);
+           padding-top: env(safe-area-inset-top, 0px); }
+  .bar { max-width: 1000px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); }
+  .brand { display: flex; align-items: center; gap: 16px; padding: 16px 0 12px; }
+  /* logo jest okrągłe na białym tle: przycinamy je do koła, żeby biały margines zniknął */
+  .logo { width: 92px; height: 92px; flex: none; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 2px var(--accent); }
+  .logo img { display: block; width: 100%; height: 100%; object-fit: cover; transform: scale(1.13); }
+  .brand h1 { margin: 0; font: 700 34px/1 var(--display); letter-spacing: 0.06em; text-transform: uppercase; }
+  .brand h1 span { color: var(--accent); }
+  .brand p { margin: 3px 0 0; font-size: 13px; color: var(--muted); letter-spacing: 0.04em; }
+  nav { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+  nav button { flex: none; }
+  nav button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--muted);
+               padding: 10px 12px; min-height: 44px; font: 600 17px/1 var(--display); letter-spacing: 0.06em; text-transform: uppercase; }
+  nav button.on { background: none; color: var(--fg); border-bottom-color: var(--accent); }
+
+  main { max-width: 1000px; margin: 0 auto; padding-block: 14px 28px;
+         padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+  button, select, input[type="text"] { font: 500 16px/1.2 var(--body); color: var(--fg); background: var(--raised);
+          border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; min-height: 44px; }
+  button { cursor: pointer; }
+  button:active { background: var(--line); }
+  button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  button:disabled { opacity: 0.45; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  input[type="text"]::placeholder { color: var(--muted); }
+
+  .pick { display: block; padding: 15px; text-align: center; cursor: pointer; border-radius: 12px;
+          background: var(--accent); color: var(--accent-ink);
+          font: 700 20px/1 var(--display); letter-spacing: 0.06em; text-transform: uppercase; }
+  .pick input { display: none; }
+  .mode { display: block; margin-top: 12px; color: var(--muted); font-size: 14px; }
+  .mode select, .mode input { display: block; width: 100%; margin-top: 4px; }
+  .status { margin: 12px 0; min-height: 1.4em; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  #lguide { margin: -2px 0 12px; min-height: 1.2em; color: var(--accent);
+            font: 700 24px/1.15 var(--display); letter-spacing: 0.03em; font-variant-numeric: tabular-nums; }
+  #lguide:empty { display: none; }
+  #lrun { align-items: center; }
+  #lruntext { font: 700 24px/1 var(--display); letter-spacing: 0.03em; font-variant-numeric: tabular-nums; margin-right: 6px; }
+  #ldesc { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+  #ldesc summary { cursor: pointer; font-weight: 600; }
+  #ldesc ol { margin: 8px 0; padding-left: 22px; }
+  #ldesc li { margin: 4px 0; }
+  #ldesc li.attack { font-weight: 600; }
+  #lresult { margin: 0 0 12px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+  #lresult h3 { margin: 0 0 10px; font: 700 22px/1.15 var(--display); letter-spacing: 0.03em; }
+  #lresult .tablewrap { margin-bottom: 10px; }
+  #lresult .tools { margin-bottom: 0; }
+  #lrunlist .tools { align-items: center; }
+  #lrunlist .tools span { flex: 1 1 220px; font-variant-numeric: tabular-nums; }
+
+  /* Warianty ze zdjęcia */
+  #wrap { overflow: auto; max-height: 75vh; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); }
+  #map { display: block; width: 100%; touch-action: pan-x pan-y; }
+  #info p { margin: 10px 0; padding: 10px 12px; background: var(--surface); border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; }
+  #legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; margin: 0 0 12px; padding: 10px 12px;
+            border-radius: 10px; background: var(--paper); color: var(--paper-ink); }
+  #legend i { display: inline-block; width: 14px; height: 14px; margin-right: 5px; border: 1px solid #6b756e; vertical-align: -2px; }
+
+  /* Na żywo */
+  #lstage { position: relative; overflow: hidden; height: 68vh; min-height: 320px; border-radius: 14px; border: 1px solid var(--line);
+            background: var(--surface); touch-action: none; user-select: none; -webkit-user-select: none; }
+  #lstage:has(#limg:not([src]))::after { content: "Wczytaj mapę, żeby zacząć"; position: absolute; inset: 0; display: grid; place-items: center;
+            color: var(--muted); font: 600 20px/1 var(--display); letter-spacing: 0.06em; text-transform: uppercase; }
+  #lworld { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  #limg { display: block; max-width: none; -webkit-user-drag: none; pointer-events: none; }
+  #lsvg { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+  .l-dot { fill: #1565c0; stroke: #fff; }
+  .l-acc { fill: rgba(21,101,192,0.18); stroke: none; }
+  .l-head { fill: #1565c0; stroke: none; }
+  .l-track { fill: none; stroke: #1565c0; stroke-linejoin: round; stroke-linecap: round; opacity: 0.45; }
+  .l-route { fill: none; stroke: #e53935; stroke-linejoin: round; stroke-linecap: round; opacity: 0.9; }
+  .l-alt { fill: none; stroke: #1565c0; stroke-linejoin: round; opacity: 0.9; }
+  .l-target { fill: none; stroke: #a000c8; }
+  .l-course { fill: none; stroke: #a000c8; opacity: 0.85; }
+  .l-course text { fill: #a000c8; stroke: none; font-family: Arial, sans-serif; font-weight: bold; text-anchor: middle; dominant-baseline: central; }
+  .l-draw { fill: none; stroke: #e53935; stroke-linejoin: round; stroke-linecap: round; opacity: 0.8; }
+  .l-cals circle { fill: rgba(255,255,255,0.6); stroke: #a000c8; }
+  .l-pend { fill: none; stroke: #e53935; }
+  #lmini { position: absolute; right: 10px; top: 74px; width: 44%; max-width: 220px; aspect-ratio: 1; overflow: hidden;
+           border: 3px solid var(--fg); border-radius: 14px; background: var(--surface); box-shadow: 0 2px 12px rgba(0,0,0,0.6); pointer-events: none; }
+  #lvideo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+  #lar { position: absolute; inset: 0; pointer-events: none; }
+  #lartext { position: absolute; left: 10px; right: 10px; top: 10px; padding: 10px 12px; border-radius: 10px; text-align: center;
+             background: rgba(4,19,10,0.78); border: 1px solid var(--accent); color: var(--fg);
+             font: 700 22px/1.15 var(--display); letter-spacing: 0.03em; font-variant-numeric: tabular-nums; }
+  #lararrow { position: absolute; left: 50%; bottom: 6%; width: 52%; max-width: 260px; transform-origin: 50% 60%; }
+  #lararrow svg { display: block; width: 100%; filter: drop-shadow(0 4px 6px rgba(0,0,0,0.5)); }
+  #lararrow polygon { fill: #e53935; stroke: #fff; stroke-width: 4; stroke-linejoin: round; }
+  #larpin { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%;
+            border: 5px solid #a000c8; background: rgba(255,255,255,0.35); box-shadow: 0 0 0 2px #fff; }
+  #larnext { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+             pointer-events: auto; font-size: 18px; padding: 14px 20px; box-shadow: 0 2px 12px rgba(0,0,0,0.5); }
+  #larcanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #larmode { position: absolute; right: max(10px, env(safe-area-inset-right, 0px)); bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+             pointer-events: auto; background: rgba(4,19,10,0.78); border-color: var(--accent); }
+  #lfull { position: absolute; left: max(10px, env(safe-area-inset-left, 0px)); bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+           pointer-events: auto; background: rgba(4,19,10,0.78); border-color: var(--accent); }
+  #lstage.full { position: fixed; inset: 0; z-index: 100; height: auto; min-height: 0; border: 0; border-radius: 0; }
+  #lstage.full #lartext { top: calc(10px + env(safe-area-inset-top, 0px)); }
+  #lstage.full #lmini { top: calc(74px + env(safe-area-inset-top, 0px)); }
+  #gfiles { display: grid; gap: 6px; margin: 4px 0 12px; }
+  #tab-gen ol, #tab-gen ul { margin: 0 0 10px; padding-left: 20px; max-width: 72ch; }
+  #tab-gen li { margin: 7px 0; }
+  #tab-gen ul.note { color: var(--muted); font-size: 14px; }
+  #tab-gen p { max-width: 72ch; }
+  #gform .mode { margin-top: 12px; }
+  #lpanel { padding: 14px; margin-bottom: 12px; border: 1px solid var(--accent); border-radius: 12px; background: var(--surface); }
+  #lpanel p { margin: 0 0 10px; }
+  #lpanel .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  #lcalpick { display: flex; flex-direction: column; gap: 8px; }
+  #lcalinput { flex: 1; min-width: 180px; }
+
+  details { margin-top: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  summary { padding: 13px 14px; cursor: pointer; font: 600 18px/1.1 var(--display); letter-spacing: 0.05em; text-transform: uppercase; }
+  details > :not(summary) { margin-inline: 14px; }
+  details ol { padding-left: 20px; }
+  details li { margin: 6px 0; }
+  details p { color: var(--muted); }
+  details p:last-child, details ol:last-child { margin-bottom: 14px; }
+  details b { color: var(--fg); }
+  code { padding: 1px 5px; border-radius: 5px; background: var(--raised); font-size: 0.92em; overflow-wrap: anywhere; }
+  h2 { margin: 26px 0 8px; font: 700 22px/1.1 var(--display); letter-spacing: 0.05em; text-transform: uppercase; color: var(--accent); }
+  main > h2:first-child { margin-top: 6px; }
+  .lead { margin: 0 0 12px; max-width: 65ch; }
+  .note { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
+  #tab-info ul { margin: 0; padding-left: 20px; max-width: 70ch; }
+  #tab-info li { margin: 7px 0; }
+  .tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 10px 12px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; white-space: normal; }
+  th { color: var(--muted); font: 600 14px/1.2 var(--display); letter-spacing: 0.06em; text-transform: uppercase; }
+  tbody tr:last-child td { border-bottom: 0; }
+  td i { display: inline-block; width: 14px; height: 14px; margin-right: 8px; border: 1px solid var(--muted); border-radius: 3px; vertical-align: -2px; }
+  tr.blocked td { color: var(--muted); }
+  #ocadsyms td:first-child { white-space: nowrap; }
+  #ocadsyms td select { min-height: 36px; padding: 6px 8px; max-width: 220px; }
+  #ocadsyms .tablewrap { margin-bottom: 14px; }
+  @media (max-width: 560px) { /* na telefonie zostają trzy kolumny, żeby nazwy terenu się mieściły */
+    #tab-info th:nth-child(4), #tab-info td:nth-child(4), #tab-info .note { display: none; }
+  }
+  #trainings { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); margin-bottom: 4px; }
+  .card { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+  .card h3 { margin: 0; font: 700 26px/1.05 var(--display); letter-spacing: 0.03em; text-wrap: balance; }
+  .card p { margin: 0; }
+  .card .facts { color: var(--accent); font-size: 14px; font-variant-numeric: tabular-nums; }
+  .card .where { padding: 12px; border-radius: 10px; background: var(--raised); display: grid; gap: 6px; }
+  .card .where b { font: 600 14px/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  #bwrap { overflow: auto; max-height: 75vh; border: 1px solid var(--line); border-radius: 12px; background: #fff; touch-action: pan-x pan-y; }
+  #bcanvas { display: block; cursor: crosshair; }
+  #bsummary { margin: 10px 0; padding-left: 20px; }
+  #tab-build td.good { color: #2e7d32; font-weight: 600; } #tab-build td.weak { color: #c62828; }
+  .maplink { color: var(--accent); font-weight: 600; text-underline-offset: 3px; }
+  .card button { align-self: flex-start; margin-top: 2px; }
+  #ltitle { margin-top: 12px; font: 700 24px/1.1 var(--display); letter-spacing: 0.03em; }
+  #ltitle:empty { display: none; }
+  textarea { display: block; width: 100%; margin-bottom: 14px; padding: 10px; border: 1px solid var(--line); border-radius: 10px;
+             background: var(--bg); color: var(--fg); font: 13px/1.4 ui-monospace, Consolas, monospace; }
+  footer { max-width: 1000px; margin: 0 auto; padding: 0 16px 28px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand">
+      <span class="logo"><img src="../logo.jpg" alt="Logo BKS Wataha"></span>
+      <div>
+        <h1>BKS <span>Wataha</span></h1>
+        <p>Nawigacja do biegu na orientację</p>
+      </div>
+    </div>
+    <nav>
+      <button id="tabbtn-open" data-tab="open">Treningi</button>
+      <button id="tabbtn-live" data-tab="live">Na żywo</button>
+      <button id="tabbtn-routes" data-tab="routes">Warianty</button>
+      <button id="tabbtn-info" data-tab="info">Założenia</button>
+      <button id="tabbtn-build" data-tab="build">Budowa tras</button>
+      <button id="tabbtn-gen" data-tab="gen">Generacja danych</button>
+    </nav>
+  </div>
+</header>
+
+<main id="tab-open" hidden>
+  <h2>Otwarte treningi</h2>
+  <p class="lead">Gotowe mapy klubu, już ustawione pod GPS. Dojedź na miejsce, otwórz mapę i włącz GPS –
+     zobaczysz na niej swoją pozycję bez żadnej kalibracji.</p>
+  <p id="trainings-note" class="status">Pobieram listę treningów…</p>
+  <div id="trainings"></div>
+  <details>
+    <summary>Kto dodaje treningi</summary>
+    <p>Listę treningów i mapy trzyma repozytorium strony. Zmienić je może tylko administrator, czyli osoba
+       z prawem zapisu do tego repozytorium – nikt inny nie doda ani nie podmieni mapy.</p>
+    <p>Paczkę treningu (jeden plik ZIP) przygotowuje się w zakładce „Generacja danych” i przekazuje administratorowi.</p>
+  </details>
+</main>
+
+<main id="tab-live">
+  <label class="pick">Wczytaj własną mapę (PDF / JPG / PNG)
+    <input id="lfile" type="file" accept="image/*,application/pdf,.pdf">
+  </label>
+  <div id="ltitle"></div>
+  <div id="lstatus" class="status"></div>
+  <div id="ltools" class="tools" hidden>
+    <button id="lgps">Włącz GPS</button>
+    <button id="lfollow"></button>
+    <button id="ltarget">Ustaw cel</button>
+    <select id="lcourse" aria-label="Trasa" hidden></select>
+    <button id="lnext" hidden>Następny punkt</button>
+    <button id="ldraw">Narysuj trasę</button>
+    <button id="lcam">Kamera</button>
+    <button id="lrot"></button>
+    <button id="ldescon"></button>
+    <select id="lhelp" aria-label="Sposób prowadzenia">
+      <option value="full">prowadzenie: wariant</option>
+      <option value="dir">prowadzenie: sam kierunek</option>
+      <option value="map">sama mapa, bez pozycji</option>
+    </select>
+    <select id="lmode" aria-label="Rodzaj mapy">
+      <option value="forest">mapa leśna</option>
+      <option value="sprint">sprint / miasto</option>
+    </select>
+    <select id="lcontour" aria-label="Cięcie warstwicowe">
+      <option value="0">bez przewyższeń</option>
+      <option value="2">warstwice co 2 m</option>
+      <option value="2.5" selected>warstwice co 2,5 m</option>
+      <option value="5">warstwice co 5 m</option>
+    </select>
+    <button id="lcaladd">Dodaj punkt kalibracji</button>
+    <button id="lcalclear">Usuń kalibrację</button>
+  </div>
+  <div id="lguide"></div>
+  <div id="lrun" class="tools" hidden><span id="lruntext"></span><button id="lrunstop">Zakończ bieg</button></div>
+  <div id="lresult" hidden></div>
+  <div id="lvariants" class="tools" hidden></div>
+  <details id="ldesc" hidden><summary>Opis wariantu krok po kroku</summary><ol id="ldesclist"></ol>
+    <p class="note">Kierunki są przybliżone (względem północy mapy). Obiekty z opisu są zakreślone na mapie pomarańczowo, punkt ataku czerwono.</p></details>
+  <div id="lpanel" hidden>
+    <p id="lhint"></p>
+    <div id="lcalpick" hidden>
+      <button id="lcalgps"></button>
+      <div class="row">
+        <input id="lcalinput" type="text" inputmode="text" placeholder="albo wklej: 52.2297, 21.0122">
+        <button id="lcalsave">Zapisz współrzędne</button>
+      </div>
+    </div>
+    <div id="ldrawbtns" class="row" hidden>
+      <button id="ldrawdone" class="on">Gotowe</button>
+      <button id="ldrawundo">Cofnij kreskę</button>
+    </div>
+    <div class="row" style="margin-top:10px"><button id="lcancel">Anuluj</button></div>
+  </div>
+  <div id="lstage"><div id="lworld"><img id="limg" alt=""><svg id="lsvg" xmlns="http://www.w3.org/2000/svg"></svg></div>
+    <video id="lvideo" playsinline muted hidden></video>
+    <div id="lar" hidden>
+      <canvas id="larcanvas"></canvas>
+      <div id="lartext"></div>
+      <div id="larpin" hidden></div>
+      <div id="lmini" hidden></div>
+      <button id="lfull">Pełny ekran</button>
+      <button id="larmode"></button>
+      <button id="larnext" class="on" hidden>Następny punkt</button>
+      <div id="lararrow" hidden><svg viewBox="0 0 100 100"><polygon points="50,4 88,58 64,58 64,96 36,96 36,58 12,58"/></svg></div>
+    </div>
+  </div>
+  <details id="lruns" hidden>
+    <summary>Moje przebiegi na tej mapie</summary>
+    <div id="lrunlist"></div>
+  </details>
+  <details>
+    <summary>Jak to ustawić</summary>
+    <ol>
+      <li>Wczytaj mapę: obraz JPG/PNG albo PDF (z PDF-a brana jest pierwsza strona i zamieniana na ostry obraz).
+          Im lepsza jakość (eksport z OCAD), tym lepiej.</li>
+      <li>Ta zakładka służy do prywatnego użytku: wczytujesz własną mapę, kalibrujesz ją i idziesz w teren.
+          Mapa i kalibracja zostają tylko w Twoim telefonie.</li>
+      <li>Dodaj 2 punkty kalibracji, najlepiej w przeciwnych rogach mapy. Dla każdego stuknij miejsce na mapie
+          i albo stań tam z włączonym GPS, albo wklej współrzędne skopiowane z Map Google
+          (przytrzymaj palec na tym miejscu i skopiuj liczby).</li>
+      <li>Włącz GPS. Niebieska kropka to Ty, strzałka pokazuje, dokąd skierowany jest telefon, czerwona linia to ślad.</li>
+      <li>Trzeci i czwarty punkt kalibracji poprawiają dokładność i pokazują błąd dopasowania.</li>
+      <li>„Ustaw cel” i stuknij punkt kontrolny: apka policzy najszybszą trasę z miejsca, w którym stoisz (czerwona linia).</li>
+      <li>„Narysuj trasę”: zamiast celu rysujesz palcem własny przebieg. Apka prowadzi wtedy dokładnie po nim
+          i nie przelicza go, gdy z niego zejdziesz.</li>
+      <li>Lista „warstwice co …” ustawia cięcie warstwicowe mapy. Trasa uwzględnia wtedy podejścia:
+          metr w górę liczy się jak 6 m po płaskim w tym samym terenie. Przy wariantach widać liczbę przeciętych warstwic.</li>
+      <li>Jeśli jest więcej niż jedna sensowna droga, pod statusem pojawią się przyciski wariantów A, B i czasem C
+          (A = najszybszy). Każdy pokazuje długość, udział łatwego terenu (drogi, ścieżki, otwarte) i o ile jest wolniejszy.
+          Wybrany jest czerwony, pozostałe przerywane: niebieski i pomarańczowy – tak jak pasek na przycisku.
+          Strzałka prowadzi po wybranym.</li>
+      <li>Pod wariantami jest „Opis wariantu krok po kroku”: po czym biegniesz i ile metrów, gdzie skręcasz, co przecinasz.
+          Na mapie leśnej z pliku OCAD dochodzą mijane obiekty (kamienie, górki, wykroty…), punkt ataku i to, co jest za punktem,
+          gdybyś go przebiegł. Przeczytaj go przed startem na punkt – w biegu prowadzi strzałka.
+          Przycisk „Opis wariantu: wł. / wył.” włącza i wyłącza te podpowiedzi razem z zakreśleniami na mapie; ustawienie jest pamiętane.</li>
+      <li>„Kamera”: trzymaj telefon pionowo przed sobą. W rogu masz minimapę z Twoją pozycją, obróconą zgodnie z kierunkiem patrzenia. Strzałka pokazuje kierunek trasy w miejscu, w którym jesteś
+          (a gdy odejdziesz od niej o ponad 15 m, prowadzi z powrotem na linię, omijając teren nie do przejścia),
+          a fioletowe kółko pojawia się w kadrze tam, gdzie leży punkt docelowy. Przycisk „Pełny ekran” w rogu
+          obrazu rozciąga kamerę na cały ekran telefonu.</li>
+      <li>Przycisk „Tryb” w prawym dolnym rogu kamery przełącza między strzałką a wstęgą: czerwonym pasem narysowanym
+          na ziemi wzdłuż najbliższych 60 m trasy. Wstęga zakłada płaski teren i leży tak dokładnie, jak pozwala GPS i kompas.</li>
+      <li>Gdy zbliżysz się do celu na 15 m, w miejscu celu pojawia się biało-pomarańczowy lampion. Jeśli jest poza kadrem,
+          mały lampion przy krawędzi ekranu pokazuje, w którą stronę się obrócić.</li>
+    </ol>
+    <p><b>Bieg po trasie.</b> Gdy mapa ma trasę, przycisk „Start” włącza zegar. Punkt zalicza się sam, gdy GPS pokaże Cię
+       do 10 m od środka kółka: telefon zawibruje, zapika i ustawi następny punkt. Jeśli GPS punktu nie złapie, zalicz go
+       ręcznie przyciskiem „Następny punkt”. Po mecie zobaczysz międzyczasy, swój ślad i porównanie z wariantem apki;
+       przebieg zapisuje się w telefonie i można go pobrać jako GPX (Strava, Livelox, QuickRoute).</p>
+    <p><b>Sposób prowadzenia.</b> „Wariant” prowadzi po wyliczonej drodze. „Sam kierunek” pokazuje tylko strzałkę prosto
+       na punkt i odległość. „Sama mapa” chowa Twoją pozycję i strzałkę: nawigujesz sam, a apka tylko potwierdza punkty –
+       ślad zobaczysz po biegu.</p>
+    <p><b>Obrót mapy</b> ustawia mapę tak, żeby góra ekranu była tam, gdzie patrzysz (potrzebny działający kompas).</p>
+    <p>Kalibracja zapisuje się w tej przeglądarce dla danego pliku mapy.</p>
+  </details>
+  <details>
+    <summary>Telefon i uprawnienia</summary>
+    <p>Apka bierze pozycję z urządzenia, na którym jest otwarta. Komputer nie ma prawdziwego GPS (zgaduje po Wi‑Fi,
+       z błędem setek metrów), więc do nawigacji otwórz tę stronę w przeglądarce telefonu.</p>
+    <ol>
+      <li>Zgódź się na lokalizację (dokładną), kamerę i czujniki ruchu, gdy przeglądarka o nie zapyta.</li>
+      <li>Włącz w telefonie lokalizację o wysokiej dokładności i wyjdź pod otwarte niebo. Po kilkunastu sekundach
+          dokładność powinna spaść do ±3–10 m.</li>
+      <li>Przed biegiem skalibruj kompas: zrób telefonem kilka ósemek w powietrzu, z dala od metalu.</li>
+      <li>Dodaj stronę do ekranu głównego (menu przeglądarki), żeby otwierała się jak aplikacja.</li>
+    </ol>
+    <p>Mapa i kalibracja zostają w przeglądarce tego urządzenia. Nic nie jest nigdzie wysyłane.</p>
+  </details>
+</main>
+
+<main id="tab-routes" hidden>
+  <label class="pick">Wybierz plik mapy (OCAD / PDF / JPG / PNG)
+    <input id="file" type="file" accept="image/*,application/pdf,.pdf,.ocd">
+  </label>
+  <label class="mode">Rodzaj mapy:
+    <select id="mode">
+      <option value="forest">leśna (czarne linie = ścieżki)</option>
+      <option value="sprint">sprint / miasto (czarne linie = mury i płoty)</option>
+    </select>
+  </label>
+  <label class="mode">Cięcie warstwicowe:
+    <select id="contour">
+      <option value="0">bez przewyższeń</option>
+      <option value="2">2 m</option>
+      <option value="2.5" selected>2,5 m</option>
+      <option value="5">5 m</option>
+    </select>
+  </label>
+  <label class="mode">Skala mapy:
+    <select id="scale">
+      <option value="4000">1:4 000</option>
+      <option value="5000">1:5 000</option>
+      <option value="7500">1:7 500</option>
+      <option value="10000" selected>1:10 000</option>
+      <option value="15000">1:15 000</option>
+    </select>
+  </label>
+  <label class="mode">Rozdzielczość pliku w DPI (taka, jaką ustawiono przy eksporcie z OCAD; odczytuję ją z pliku, jeśli jest zapisana):
+    <input id="dpi" type="text" inputmode="decimal" value="300">
+  </label>
+  <div id="scaleinfo" class="status"></div>
+  <div id="status" class="status">Zacznij od zdjęcia mapy – równo z góry, bez cieni i odblasków.</div>
+  <div id="tools" class="tools" hidden>
+    <button id="undo">Cofnij punkt</button>
+    <button id="clear">Wyczyść</button>
+    <button id="toggle">Pokaż co widzę</button>
+    <button id="ocadregion" hidden>Wybierz obszar</button>
+    <button id="ocadwhole" hidden>Cała mapa</button>
+    <button id="zoomOut">−</button>
+    <button id="zoomIn">+</button>
+  </div>
+  <div id="legend" hidden></div>
+  <div id="wrap"><canvas id="map"></canvas></div>
+  <div id="info"></div>
+  <details id="ocadsyms" hidden>
+    <summary>Symbole z pliku OCAD</summary>
+    <p id="ocadsymnote"></p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Nr</th><th>Nazwa w pliku</th><th>Typ</th><th>Obiektów</th><th>Traktowany jako</th></tr></thead>
+        <tbody id="ocadsymrows"></tbody>
+      </table>
+    </div>
+  </details>
+</main>
+
+<main id="tab-info" hidden>
+  <h2>Jak szybko biegnie się po czym</h2>
+  <p class="lead">Silnik liczy czas, nie dystans. Ścieżka to prędkość 100%, a każdy inny teren jest od niej wolniejszy
+     o stały mnożnik. Wariant wygrywa, gdy suma „odcinek × mnożnik” plus podejścia jest najmniejsza.</p>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Teren na mapie</th><th>Mnożnik czasu</th><th>Prędkość</th><th>100 m kosztuje jak</th></tr></thead>
+      <tbody id="speeds"></tbody>
+    </table>
+  </div>
+  <p class="note">Ostatnia kolumna: ile metrów ścieżki zajmuje tyle samo czasu, co 100 m tego terenu.</p>
+
+  <h2>Twoje tempo</h2>
+  <p class="lead">Po każdym biegu z trasą apka sprawdza na Twoim śladzie GPS, jak szybko naprawdę biegłeś w każdym terenie,
+     i gdy zbierze dość danych, podmienia mnożniki z tabeli na Twoje. Warianty są wtedy liczone pod Ciebie.</p>
+  <label class="mode"><input id="pon" type="checkbox"> Licz warianty według mojego tempa</label>
+  <p id="pstate" class="status"></p>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Teren</th><th>Standard</th><th>Twoje</th><th>Zebrane dane</th></tr></thead>
+      <tbody id="pace"></tbody>
+    </table>
+  </div>
+  <ul>
+    <li>Liczą się tylko kawałki śladu, na których byłeś w ruchu, GPS miał dokładność do 15 m i cały kawałek leżał w jednym
+        rodzaju terenu. Postoje i odcinki na granicy dwóch terenów odpadają.</li>
+    <li>Gdy w zasięgu błędu GPS (6 m) jest ścieżka, apka przyjmuje, że biegłeś ścieżką.</li>
+    <li>Mnożnik terenu to Twoje tempo w nim podzielone przez Twoje tempo po ścieżce. Przelicznik przewyższeń wychodzi
+        z odcinków, na których przeciąłeś warstwice (wymaga ustawionego cięcia warstwicowego).</li>
+    <li>To pomiar z GPS, więc przybliżony: w wąskich pasach terenu bywa zawyżony albo zaniżony. Jeśli wyniki wyglądają
+        dziwnie, wyłącz własne tempo albo je wyzeruj.</li>
+  </ul>
+  <div class="tools"><button id="preset">Wyzeruj moje tempo</button></div>
+
+  <h2>Gdzie są Twoje dane</h2>
+  <p>Przebiegi, własne tempo, kalibracje i ustawienia zapisują się w pamięci przeglądarki <b>tego telefonu</b>.
+     Odświeżenie strony, zamknięcie przeglądarki ani wyłączenie telefonu ich nie kasuje. Nic nie jest wysyłane na serwer.</p>
+  <ul>
+    <li>Dane znikną, gdy wyczyścisz dane przeglądarki dla tej strony, odinstalujesz przeglądarkę albo otworzysz stronę
+        w trybie prywatnym, w innej przeglądarce lub na innym telefonie.</li>
+    <li>iPhone potrafi sam skasować dane strony nieużywanej przez kilka tygodni. Chroni przed tym dodanie strony do
+        ekranu głównego (Udostępnij → „Do ekranu początkowego”).</li>
+    <li>Apka pamięta 25 ostatnich przebiegów. Kopia do pliku zabezpiecza je i pozwala przenieść dane na inny telefon.</li>
+  </ul>
+  <div class="tools">
+    <button id="bexport">Zapisz kopię do pliku</button>
+    <label class="pick">Wczytaj kopię z pliku
+      <input id="bimport" type="file" accept=".json,application/json">
+    </label>
+  </div>
+  <p id="bstate" class="note"></p>
+
+  <h2>Bez internetu</h2>
+  <p>Po pierwszym otwarciu strona działa bez zasięgu. Mapa treningu jest dostępna offline, jeśli wcześniej ją otworzyłeś
+     albo kliknąłeś przy niej „Zapisz na telefon”. Najwygodniej dodać stronę do ekranu głównego – otwiera się wtedy jak aplikacja.
+     Nowa wersja strony pojawia się przy pierwszym otwarciu z internetem.</p>
+
+  <h2>Skąd te liczby</h2>
+  <ul>
+    <li>Specyfikacja map ISOM 2017-2 dzieli teren na kategorie prędkości względem zwykłego lasu: las 80–100%,
+        wolny bieg 60–80%, marsz 20–60%, przedzieranie poniżej 20%, a ścieżki, nawierzchnie i teren otwarty ponad 100%.</li>
+    <li>Mnożniki w tabeli to środki tych przedziałów przeliczone względem ścieżki: zielony jasny i podszyt „wolny bieg” ok. 70% lasu,
+        zielony średni i podszyt „marsz” ok. 40%, zielony ciemny ok. 13%.</li>
+    <li>Dla bagna, rumowisk i skarp specyfikacja nie podaje procentów, więc te mnożniki są moim oszacowaniem.</li>
+    <li>Przy pliku OCAD przeszkody „nie do przejścia” to symbole opisane w specyfikacji jako nieprzekraczalne (skała 201, woda 301,
+        bagno 307, mur 515, płot 518, budynek 521) oraz tereny i granice zakazane przepisami (520, 708, 709, w sprincie też 411 i 714).</li>
+    <li>Na mapach leśnych także zwykła ściana skalna (symbol 202, w dawnej numeracji 203) jest nie do przejścia, choć specyfikacja
+        uznaje ją za przekraczalną. W sprincie symbol 202 to niska ścianka i zostaje przeszkodą do przejścia.</li>
+  </ul>
+
+  <h2>Przewyższenia</h2>
+  <ul>
+    <li>1 m w górę liczy się jak <b><span data-climb></span> m po płaskim w tym samym terenie</b>. Podejście w średniej zieleni
+        kosztuje więc tyle, co <span data-climb></span> m średniej zieleni, nie białego lasu.</li>
+    <li>Z obrazu mapy nie widać, po której stronie warstwicy jest góra. Dlatego każda przecięta warstwica liczy się jako
+        <b>pół cięcia warstwicowego w górę</b>. Do porównania wariantów to wystarcza: różnica wysokości między startem
+        a celem jest dla każdej drogi ta sama, więc mniej przecięć oznacza dokładnie o tyle mniej podejść.</li>
+    <li>Zbiegi nie dają premii ani kary.</li>
+    <li>Przykład: cięcie 5 m, biały las. Jedna warstwica to 2,5 m w górę, czyli <span data-climb></span> × 2,5 = 15 m lasu więcej.</li>
+  </ul>
+
+  <h2>Jak czytana jest zieleń</h2>
+  <ul>
+    <li>Odcień ocenia się względem najciemniejszej zieleni na mapie, którą silnik przyjmuje za pełną (100%).
+        Poniżej ok. 8% tej wartości to biały las, do 36% jasna zieleń, do 75% średnia, wyżej ciemna.</li>
+    <li>Kolor jest uśredniany z małego otoczenia, więc pionowe paski podszytu wychodzą jako jaśniejszy odcień,
+        a nie jako ciemne kreski na białym.</li>
+    <li>Małe zielone znaki (× wykrot, ○ drzewo) są wycinane i nie spowalniają.</li>
+    <li>Na mapie bez ani jednego ciemnozielonego elementu odcienie mogą wyjść o stopień za ciemne.</li>
+  </ul>
+
+  <h2>Rodzaj mapy</h2>
+  <ul>
+    <li><b>Leśna:</b> ciemna zieleń jest tylko bardzo wolna, a czarne linie ocenia się jak niżej.</li>
+    <li><b>Sprint:</b> ciemna zieleń jest zakazana, a o czarnych liniach decyduje głównie grubość.</li>
+  </ul>
+
+  <h2>Czarne linie</h2>
+  <p class="lead">Silnik ogląda kształt każdej czarnej linii w powiększeniu i porównuje jej grubość z innymi liniami na tej samej mapie.</p>
+  <ul>
+    <li><b>Krótkie kreski w rzędzie</b> (linia przerywana): ścieżka.</li>
+    <li><b>Ciągła gruba linia</b> bez znaczków: na mapie leśnej droga, w sprincie mur nie do przejścia.</li>
+    <li><b>Linia wyraźnie grubsza niż drogi</b> albo <b>samotna gruba kreska</b> (mapa leśna): skała nie do przejścia.</li>
+    <li><b>Ciągła cienka linia</b> bez znaczków: bez wpływu na bieg (granica, przecinka, krawędź, linia północy).</li>
+    <li><b>Linia z kreseczkami albo kropkami z boku</b>: płot lub mur. Pojedyncze znaczki na cienkiej linii to przeszkoda
+        do przejścia (liczona jak kilkanaście metrów biegu), podwójne znaczki albo gruba linia to przeszkoda nie do przejścia.</li>
+    <li><b>Poprzeczki przecinające linię</b> (słupy linii energetycznej, tory): nie są traktowane jak płot.</li>
+    <li>Jeśli wszystkie linie na mapie mają tę samą grubość, silnik nie ma jak odróżnić cienkich od grubych: na mapie leśnej
+        uznaje je wtedy za ścieżki, a w sprincie za mury.</li>
+  </ul>
+
+  <h2>Drugi wariant</h2>
+  <ul>
+    <li>Silnik szuka go, „zniechęcając” się do środkowej części najlepszej trasy (teren w jej pobliżu liczy trzy razy drożej).</li>
+    <li>Pokazuje go tylko wtedy, gdy przynajmniej w połowie biegnie inaczej i nie jest wolniejszy o więcej niż 50%.</li>
+  </ul>
+
+  <h2>Czego silnik nie wie</h2>
+  <ul>
+    <li>Czy linia o grubości drogi to droga, czy skała narysowana tak samo grubo. Skałę rozpoznaje tylko wtedy,
+        gdy jest wyraźnie grubsza od dróg, stoi osobno albo ma „zęby”.</li>
+    <li>Szczegółów mniejszych niż jedno pole siatki. Mapa jest dzielona na siatkę o dłuższym boku 3200 pól
+        (2400 na urządzeniach z mniejszą pamięcią); na mapie 2 × 1,5 km jedno pole to ok. 0,6–0,8 m.</li>
+    <li>Co oznaczają linie na obrazie o małej rozdzielczości: kreseczki płotu muszą mieć co najmniej 2–3 piksele, żeby je zobaczył.</li>
+    <li>Jaka jest jakość ścieżki: droga, dukt i ledwie widoczna ścieżka mają ten sam mnożnik.</li>
+    <li>Jakie jest podłoże, pora roku i Twoja forma. Mnożniki są stałe i takie same dla każdego.</li>
+    <li>Że pod górę w gęstym biegnie się jeszcze wolniej, niż wynika z samego mnożenia.</li>
+  </ul>
+</main>
+
+<main id="tab-build" hidden>
+  <h2>Budowa tras</h2>
+  <p class="lead">Apka sama układa trasę o wybranym poziomie trudności. Ty wskazujesz start i długość, a potem oglądasz wynik,
+     losujesz inną wersję albo dodajesz trasę do mapy. Wszystko liczy się na tym urządzeniu.</p>
+  <label class="pick">Wybierz pliki: mapa OCAD + obraz/PDF tej samej mapy
+    <input id="bfile" type="file" multiple accept="image/*,application/pdf,.pdf,.ocd,.jgw,.jpgw,.pgw,.pngw,.tfw,.wld">
+  </label>
+  <div class="tools"><button id="buse">Użyj mapy wczytanej wcześniej</button></div>
+  <div id="bstatus" class="status" role="status"></div>
+  <div id="bform" hidden>
+    <label class="mode">Rodzaj trasy:
+      <select id="btype">
+        <option value="auto">według mapy</option>
+        <option value="sprint">sprint (miasto, park)</option>
+        <option value="forest">las – middle</option>
+      </select>
+    </label>
+    <label class="mode">Poziom:
+      <select id="blevel">
+        <option value="easy">łatwy – jak KM10</option>
+        <option value="medium" selected>średni – jak KM14–16</option>
+        <option value="hard">trudny – jak KM21</option>
+      </select>
+    </label>
+    <label class="mode">Długość trasy w linii prostej [km]:
+      <input id="blen" type="text" inputmode="decimal">
+    </label>
+    <label class="mode" id="bscalebox" hidden>Skala mapy 1: (apka nie zna skali tego obrazu)
+      <input id="bscale" type="text" inputmode="numeric" value="4000">
+    </label>
+    <div class="tools" style="margin-top:12px">
+      <button id="bstart">Ustaw start</button>
+      <button id="bfinish">Ustaw metę</button>
+      <button id="bgo" class="on">Ułóż trasę</button>
+      <button id="bagain" hidden>Ułóż inną</button>
+      <button id="bzout">−</button>
+      <button id="bzin">+</button>
+      <button id="bsites"></button>
+    </div>
+    <p id="bhint" class="note"></p>
+    <div id="bwrap"><canvas id="bcanvas"></canvas></div>
+    <div id="bresult" hidden>
+      <ul id="bsummary"></ul>
+      <div class="tablewrap"><table><thead><tr><th>Przebieg</th><th>Prosta</th><th>Droga</th><th>Warianty</th><th>Łatwy teren</th><th>Skręt</th><th>Ocena</th></tr></thead><tbody id="blegs"></tbody></table></div>
+      <label class="mode">Nazwa trasy:
+        <input id="bname" type="text">
+      </label>
+      <div class="tools" style="margin-top:12px">
+        <button id="badd" class="on">Dodaj trasę do mapy</button>
+        <button id="bxml">Pobierz trasę (IOF XML)</button>
+      </div>
+      <p id="bdone" class="note"></p>
+    </div>
+  </div>
+  <details>
+    <summary>Jak to działa</summary>
+    <ol>
+      <li><b>Pliki.</b> Najlepiej plik mapy <code>.ocd</code> razem z obrazem tej samej mapy (PDF albo JPG) – tak jak w „Generacji danych”.
+          Z OCAD-a apka zna dokładnie teren, skalę i obiekty punktowe (kamienie, drzewa, górki…), na których mogą stać punkty.
+          Sam obraz albo PDF też zadziała, ale teren jest wtedy zgadywany z kolorów, nie ma obiektów punktowych i trzeba podać skalę.
+          W lesie bez pliku OCAD trasa będzie wyraźnie słabsza.</li>
+      <li><b>Start i meta.</b> „Ustaw start” i stuknij miejsce na mapie. Meta domyślnie jest w miejscu startu; „Ustaw metę” pozwala postawić ją gdzie indziej.</li>
+      <li><b>Gdzie stoją punkty.</b> Na rogach i końcach budynków, płotów, murów i zieleni nie do przejścia, na obiektach punktowych z mapy,
+          a w lesie także na skrzyżowaniach i zakrętach ścieżek oraz rogach polan i gęstwin. Zielone kropki („Pokaż miejsca”) to wszystkie takie miejsca.</li>
+      <li><b>Sprint.</b> Łatwy: krótkie przebiegi z jedną oczywistą drogą. Średni: droga wyraźnie inna niż linia prosta, czasem dwa warianty.
+          Trudny: przebiegi krótkie, średnie i długie na zmianę, jak najwięcej przebiegów z dwoma–trzema wariantami o prawie równym czasie,
+          zmiana kierunku na punktach.</li>
+      <li><b>Las (middle).</b> Łatwy: punkty na ścieżkach i przy nich, droga prowadzi ścieżkami. Średni: punkty do ok. 60 m od ścieżki, pół drogi terenem.
+          Trudny: punkty daleko od ścieżek, krótkie przebiegi przez teren, na każdym punkcie zmiana kierunku.</li>
+      <li><b>Ocena przebiegu</b> mówi, jak dobrze przebieg pasuje do wybranego poziomu – nie, czy jest „ładny”. Na mapie rysowane są warianty każdego
+          przebiegu: najszybszy czerwony, pozostałe niebieski i pomarańczowy.</li>
+      <li><b>Co dalej.</b> „Dodaj trasę do mapy” wstawia ją do zakładki „Na żywo” (można po niej biec) i do paczki treningu z „Generacji danych”.
+          „Pobierz trasę (IOF XML)” daje plik do wczytania w OCAD Course Setting albo Purple Pen – ta droga nie była jeszcze sprawdzona w OCAD-zie.</li>
+    </ol>
+    <p class="note">To propozycja do obejrzenia przez budowniczego, nie gotowa trasa na zawody: apka nie widzi, czy punkt stoi na terenie prywatnym,
+       przy ruchliwej ulicy albo w miejscu, którego nie widać na mapie. Teren poza narysowaną mapą (szary na podglądzie) jest pomijany.</p>
+  </details>
+</main>
+
+<main id="tab-gen" hidden>
+  <h2>Generacja danych treningu</h2>
+  <p class="lead">Tu administrator zamienia mapę z OCAD-a na komplet plików do zakładki „Treningi”. Wszystko liczy się
+     na tym komputerze: pliki OCAD i PDF nigdzie nie są wysyłane i nie trafiają na stronę.</p>
+
+  <h2>Krok 1. Przygotuj pliki z OCAD-a</h2>
+  <ol>
+    <li><b>Plik mapy <code>.ocd</code></b> – ten, z którego drukujesz mapę. Z niego brany jest teren (co jest ścieżką,
+        płotem, budynkiem, terenem zakazanym), warstwice, skala i położenie mapy na świecie.</li>
+    <li><b>Obraz tej samej mapy</b> – to, co zobaczy uczestnik. W OCAD-zie: <i>Plik → Eksport</i> i wybierz PDF albo JPG.
+        Eksportuj w skali mapy, w co najmniej 300 dpi, bez obracania. Może to być wycinek mapy (np. jeden arkusz A4).
+        Eksportuj <b>czystą mapę, bez nadruku tras</b> – punkty wybranej trasy apka rysuje sama.</li>
+    <li><b>Plik tras</b> – projekt tras <code>.ocd</code> zapisany w OCAD Course Setting. Trasy muszą być ułożone
+        <b>na tej samej mapie</b>: plik mapy z punktu 1 ma być podkładem projektu tras. Każda trasa powinna mieć start i metę
+        (generator ostrzeże, gdy ich brakuje). Wszystkie trasy z pliku trafiają do treningu: uczestnik wybiera swoją z listy,
+        apka rysuje ją na mapie (trójkąt startu, kółka z numerami, meta) i daje przycisk „Następny punkt”.
+        Zamiast projektu tras można dołączyć eksport <i>Trasy (IOF XML 3.0)</i>, czyli plik <code>.xml</code> – ta droga
+        nie była jeszcze sprawdzona na pliku z OCAD-a.</li>
+    <li><b>Opcjonalnie plik georeferencji obrazu</b> (<code>.jgw</code> do JPG, <code>.pgw</code> do PNG). OCAD zapisuje go
+        obok obrazu, gdy przy eksporcie zaznaczysz tworzenie pliku World. Z nim obraz jest osadzany co do piksela;
+        bez niego apka sama dopasowuje obraz do mapy z OCAD-a.</li>
+  </ol>
+  <p class="note">Mapa w OCAD-zie musi mieć ustawioną georeferencję (<i>Mapa → Ustaw skalę i układ współrzędnych</i>) w układzie
+     PUWG 1992, PUWG 2000 albo UTM. Bez niej apka nie wyznaczy położenia i trzeba będzie kalibrować ręcznie.</p>
+
+  <h2>Krok 2. Wczytaj pliki</h2>
+  <p>Kliknij przycisk i zaznacz <b>wszystkie pliki naraz</b> (przytrzymaj Ctrl): mapę <code>.ocd</code>, obraz lub PDF,
+     plik tras (projekt tras <code>.ocd</code> albo <code>.xml</code>) i ewentualnie plik georeferencji.
+     Przeliczenie trwa kilkanaście sekund.</p>
+  <label class="pick">Wybierz pliki: mapa OCAD + obraz/PDF + trasa
+    <input id="gfile" type="file" multiple accept="image/*,application/pdf,.pdf,.ocd,.xml,.jgw,.jpgw,.pgw,.pngw,.tfw,.wld">
+  </label>
+  <p id="gchosen" class="note"></p>
+  <div id="gstatus" class="status" role="status"></div>
+  <ul class="note">
+    <li>W komunikacie zobaczysz też <b>„Trasy z pliku: …”</b> z nazwami tras i liczbą punktów. Jeśli tego nie ma,
+        plik trasy nie został dołączony albo jego punkty nie leżą na tym obrazie.</li>
+    <li><b>„Kalibracja automatyczna…”</b> oznacza, że mapa jest gotowa. Sprawdź „zgodność terenu”: zwykle 60–90%.
+        Poniżej 35% apka ostrzega – najpewniej obraz nie pochodzi z tego pliku OCAD.</li>
+    <li>Bez pliku OCAD (sam obraz) teren zostanie rozpoznany z kolorów, mniej dokładnie, a mapę trzeba skalibrować ręcznie
+        w zakładce „Na żywo”, zanim wygenerujesz pliki.</li>
+  </ul>
+
+  <div id="gform" hidden>
+    <h2>Krok 3. Opisz trening</h2>
+    <label class="mode">Nazwa treningu (widoczna na liście):
+      <input id="gname" type="text" placeholder="np. Bielany – sprint">
+    </label>
+    <label class="mode">Krótki opis (długość, trudność, do kiedy wiszą punkty):
+      <input id="gdesc" type="text" placeholder="np. 3,2 km, 14 punktów, lampiony do 15 grudnia">
+    </label>
+    <label class="mode">Gdzie to jest i jak dojechać (parking, przystanek, miejsce startu):
+      <input id="gplace" type="text" placeholder="np. Parking przy ul. Marymonckiej 34, start przy bramie parku">
+    </label>
+    <label class="mode">Współrzędne miejsca startu do nawigacji w Mapach Google (puste = środek mapy):
+      <input id="gstart" type="text" placeholder="np. 52.2747, 20.9306">
+    </label>
+    <label class="mode">Cięcie warstwicowe mapy:
+      <select id="gcontour">
+        <option value="0">bez przewyższeń</option>
+        <option value="2">2 m</option>
+        <option value="2.5" selected>2,5 m</option>
+        <option value="5">5 m</option>
+      </select>
+    </label>
+
+    <h2>Krok 4. Wygeneruj i sprawdź</h2>
+    <div class="tools">
+      <button id="ggen" class="on">Przygotuj paczkę treningu (ZIP)</button>
+      <button id="gpreview">Zobacz mapę w „Na żywo”</button>
+    </div>
+    <div id="gfiles"></div>
+    <textarea id="gout" rows="12" readonly hidden aria-label="Wpis treningu (jest też w paczce ZIP)"></textarea>
+    <div class="tools"><button id="gcopy" hidden>Kopiuj wpis</button></div>
+
+    <h2>Krok 5. Przekaż do publikacji</h2>
+    <ol>
+      <li>Pobierz plik <b>ZIP</b>. Jest w nim wszystko, czego potrzeba: obraz mapy (<code>.jpg</code>), siatka terenu
+          (<code>.siatka.png</code>) i wpis treningu (<code>.json</code>) z nazwą, opisem, dojazdem, kalibracją i trasami.
+          Wpis zawiera też listę obiektów punktowych z mapy (rodzaj i położenie kamieni, górek, wykrotów itp.) –
+          z niej apka układa opis wariantu. Te pozycje będą publiczne razem z treningiem.</li>
+      <li>Przekaż ten jeden plik osobie, która publikuje stronę (albo zapisz go w folderze <code>treningi/mapytrening</code> projektu).
+          Ona rozpakowuje go do folderu <code>treningi</code> i dopisuje wpis do <code>treningi/treningi.json</code>.</li>
+      <li>Po opublikowaniu trening pojawi się w zakładce „Treningi”. Uczestnik dostaje gotowy obraz, teren i kalibrację –
+          jego telefon niczego nie przelicza.</li>
+    </ol>
+    <p class="note">Samo wygenerowanie niczego nie publikuje: strona nie ma jak zapisać plików na serwerze, więc trening
+       pojawia się dopiero po ręcznym dodaniu. Co jest w paczce: obraz to mapa zmniejszona do 4000 pikseli na dłuższym boku.
+       Siatka terenu to tabela kategorii (droga, las, płot, budynek…) w polach po kilkadziesiąt centymetrów oraz ślad warstwic –
+       nie da się z niej odtworzyć pliku OCAD. Plików <code>.ocd</code> i <code>.pdf</code> nie dołączaj.</p>
+  </div>
+</main>
+
+<footer>To pomoc treningowa. Na zawodach korzystanie z nawigacji jest zabronione.</footer>
+
+<script>
+  (function () {
+    const TABS = ['open', 'live', 'routes', 'info', 'build', 'gen'];
+    const show = (name) => {
+      for (const t of TABS) {
+        document.getElementById('tab-' + t).hidden = t !== name;
+        document.getElementById('tabbtn-' + t).classList.toggle('on', t === name);
+      }
+      try { localStorage.setItem('bno-tab', name); } catch (e) { /* nieistotne */ }
+      window.dispatchEvent(new Event('resize')); // mapa wczytana w tle dopasuje się do okna, gdy zakładka się pojawi
+    };
+    for (const b of document.querySelectorAll('nav button')) b.addEventListener('click', () => show(b.dataset.tab));
+    let start = 'open';
+    try { const saved = localStorage.getItem('bno-tab'); if (TABS.includes(saved)) start = saved; } catch (e) { /* jw. */ }
+    show(start);
+    // działanie bez internetu: kopia apki i otwartych map w pamięci telefonu
+    if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  })();
+</script>
+<script src="../geo.js"></script>
+<script src="../mapfile.js"></script>
+<script src="../align.js"></script>
+<script src="../lines.js"></script>
+<script src="../core.js"></script>
+<script src="../store.js"></script>
+<script src="../ocad.js"></script>
+<script src="../symbols.js"></script>
+<script src="../course.js"></script>
+<script src="../opis.js"></script>
+<script src="../info.js"></script>
+<script src="../live.js"></script>
+<script src="../treningi.js"></script>
+<script src="../budowa.js"></script>
+<script src="../gen.js"></script>
+<script src="../budowa-ui.js"></script>
+<script src="../app.js"></script>
+<script>
+window.onerror = (m) => { document.title = 'FAIL ' + m; };
+window.onunhandledrejection = (e) => { document.title = 'FAIL ' + (e.reason && e.reason.message); };
+(async () => {
+  // Budowa tras na mapie przykładowej. Hash: poziom (easy|medium|hard), opcjonalnie ",sprint" albo ",forest".
+  const $ = (id) => document.getElementById(id);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const [level, type0] = (location.hash.slice(1) || 'medium').split(','), type = type0 === 'pick' ? '' : type0;
+  $('tabbtn-live').click();
+  const mLat = 1 / 111195, mLon = mLat / Math.cos(52.21 * Math.PI / 180);
+  const ll = (x, y) => ({ lat: 52.21 - y * mLat, lon: 21.0 + x * mLon });
+  const blob = await (await fetch('../przyklad-mapa.png')).blob();
+  const dt = new DataTransfer(); dt.items.add(new File([blob], 'przyklad-mapa.png', { type: 'image/png' }));
+  const pick = location.hash.includes('pick'); // #...,pick: mapa wczytana przyciskiem zakładki, bez kalibracji (skala podana ręcznie)
+  if (pick) { $('tabbtn-build').click(); $('bfile').files = dt.files; $('bfile').dispatchEvent(new Event('change')); await wait(4000); }
+  else { $('lfile').files = dt.files; $('lfile').dispatchEvent(new Event('change')); await wait(1500); }
+  const tapMap = (x, y) => {
+    const r = $('lstage').getBoundingClientRect(), m = new DOMMatrix(getComputedStyle($('lworld')).transform);
+    const o = { clientX: r.left + x * m.a + m.e, clientY: r.top + y * m.a + m.f, pointerId: 7, bubbles: true };
+    $('lstage').dispatchEvent(new PointerEvent('pointerdown', o)); $('lstage').dispatchEvent(new PointerEvent('pointerup', o));
+  };
+  for (const [x, y] of pick ? [] : [[300, 300], [2000, 1100]]) {
+    $('lcaladd').click(); tapMap(x, y);
+    const p = ll(x, y); $('lcalinput').value = p.lat + ', ' + p.lon; $('lcalsave').click();
+  }
+  $('tabbtn-build').click();
+  await wait(100);
+  if (!pick) $('buse').click();
+  else { $('bscale').value = '10000'; $('bscale').dispatchEvent(new Event('change')); }
+  if (type) { $('btype').value = type; $('btype').dispatchEvent(new Event('change')); }
+  $('blevel').value = level; $('blevel').dispatchEvent(new Event('change'));
+  const r = $('bcanvas').getBoundingClientRect();
+  $('bcanvas').dispatchEvent(new MouseEvent('click', { clientX: r.left + r.width * 0.45, clientY: r.top + r.height * 0.5, bubbles: true }));
+  $('bgo').click();
+  for (let i = 0; i < 600 && (BnoBudowaUi.state().busy || !i); i++) await wait(500);
+  if (BnoBudowaUi.state().result) { $('badd').click(); }
+  $('bcanvas').scrollIntoView();
+  document.title = (document.title.startsWith('FAIL') ? document.title : 'done') + ' | ' + $('bstatus').textContent + ' | ' + [...$('bsummary').children].map((li) => li.textContent).join(' ; ') + ' | trasy: ' + BnoLive.state().courses.join(',');
+})();
+</script>
+</body>
+</html>

@@ -186,6 +186,10 @@
   .card .facts { color: var(--accent); font-size: 14px; font-variant-numeric: tabular-nums; }
   .card .where { padding: 12px; border-radius: 10px; background: var(--raised); display: grid; gap: 6px; }
   .card .where b { font: 600 14px/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  #bwrap { overflow: auto; max-height: 75vh; border: 1px solid var(--line); border-radius: 12px; background: #fff; touch-action: pan-x pan-y; }
+  #bcanvas { display: block; cursor: crosshair; }
+  #bsummary { margin: 10px 0; padding-left: 20px; }
+  #tab-build td.good { color: #2e7d32; font-weight: 600; } #tab-build td.weak { color: #c62828; }
   .maplink { color: var(--accent); font-weight: 600; text-underline-offset: 3px; }
   .card button { align-self: flex-start; margin-top: 2px; }
   #ltitle { margin-top: 12px; font: 700 24px/1.1 var(--display); letter-spacing: 0.03em; }
@@ -210,6 +214,7 @@
       <button id="tabbtn-live" data-tab="live">Na żywo</button>
       <button id="tabbtn-routes" data-tab="routes">Warianty</button>
       <button id="tabbtn-info" data-tab="info">Założenia</button>
+      <button id="tabbtn-build" data-tab="build">Budowa tras</button>
       <button id="tabbtn-gen" data-tab="gen">Generacja danych</button>
     </nav>
   </div>
@@ -546,6 +551,85 @@
   </ul>
 </main>
 
+<main id="tab-build" hidden>
+  <h2>Budowa tras</h2>
+  <p class="lead">Apka sama układa trasę o wybranym poziomie trudności. Ty wskazujesz start i długość, a potem oglądasz wynik,
+     losujesz inną wersję albo dodajesz trasę do mapy. Wszystko liczy się na tym urządzeniu.</p>
+  <label class="pick">Wybierz pliki: mapa OCAD + obraz/PDF tej samej mapy
+    <input id="bfile" type="file" multiple accept="image/*,application/pdf,.pdf,.ocd,.jgw,.jpgw,.pgw,.pngw,.tfw,.wld">
+  </label>
+  <div class="tools"><button id="buse">Użyj mapy wczytanej wcześniej</button></div>
+  <div id="bstatus" class="status" role="status"></div>
+  <div id="bform" hidden>
+    <label class="mode">Rodzaj trasy:
+      <select id="btype">
+        <option value="auto">według mapy</option>
+        <option value="sprint">sprint (miasto, park)</option>
+        <option value="forest">las – middle</option>
+      </select>
+    </label>
+    <label class="mode">Poziom:
+      <select id="blevel">
+        <option value="easy">łatwy – jak KM10</option>
+        <option value="medium" selected>średni – jak KM14–16</option>
+        <option value="hard">trudny – jak KM21</option>
+      </select>
+    </label>
+    <label class="mode">Długość trasy w linii prostej [km]:
+      <input id="blen" type="text" inputmode="decimal">
+    </label>
+    <label class="mode" id="bscalebox" hidden>Skala mapy 1: (apka nie zna skali tego obrazu)
+      <input id="bscale" type="text" inputmode="numeric" value="4000">
+    </label>
+    <div class="tools" style="margin-top:12px">
+      <button id="bstart">Ustaw start</button>
+      <button id="bfinish">Ustaw metę</button>
+      <button id="bgo" class="on">Ułóż trasę</button>
+      <button id="bagain" hidden>Ułóż inną</button>
+      <button id="bzout">−</button>
+      <button id="bzin">+</button>
+      <button id="bsites"></button>
+    </div>
+    <p id="bhint" class="note"></p>
+    <div id="bwrap"><canvas id="bcanvas"></canvas></div>
+    <div id="bresult" hidden>
+      <ul id="bsummary"></ul>
+      <div class="tablewrap"><table><thead><tr><th>Przebieg</th><th>Prosta</th><th>Droga</th><th>Warianty</th><th>Łatwy teren</th><th>Skręt</th><th>Ocena</th></tr></thead><tbody id="blegs"></tbody></table></div>
+      <label class="mode">Nazwa trasy:
+        <input id="bname" type="text">
+      </label>
+      <div class="tools" style="margin-top:12px">
+        <button id="badd" class="on">Dodaj trasę do mapy</button>
+        <button id="bxml">Pobierz trasę (IOF XML)</button>
+      </div>
+      <p id="bdone" class="note"></p>
+    </div>
+  </div>
+  <details>
+    <summary>Jak to działa</summary>
+    <ol>
+      <li><b>Pliki.</b> Najlepiej plik mapy <code>.ocd</code> razem z obrazem tej samej mapy (PDF albo JPG) – tak jak w „Generacji danych”.
+          Z OCAD-a apka zna dokładnie teren, skalę i obiekty punktowe (kamienie, drzewa, górki…), na których mogą stać punkty.
+          Sam obraz albo PDF też zadziała, ale teren jest wtedy zgadywany z kolorów, nie ma obiektów punktowych i trzeba podać skalę.
+          W lesie bez pliku OCAD trasa będzie wyraźnie słabsza.</li>
+      <li><b>Start i meta.</b> „Ustaw start” i stuknij miejsce na mapie. Meta domyślnie jest w miejscu startu; „Ustaw metę” pozwala postawić ją gdzie indziej.</li>
+      <li><b>Gdzie stoją punkty.</b> Na rogach i końcach budynków, płotów, murów i zieleni nie do przejścia, na obiektach punktowych z mapy,
+          a w lesie także na skrzyżowaniach i zakrętach ścieżek oraz rogach polan i gęstwin. Zielone kropki („Pokaż miejsca”) to wszystkie takie miejsca.</li>
+      <li><b>Sprint.</b> Łatwy: krótkie przebiegi z jedną oczywistą drogą. Średni: droga wyraźnie inna niż linia prosta, czasem dwa warianty.
+          Trudny: przebiegi krótkie, średnie i długie na zmianę, jak najwięcej przebiegów z dwoma–trzema wariantami o prawie równym czasie,
+          zmiana kierunku na punktach.</li>
+      <li><b>Las (middle).</b> Łatwy: punkty na ścieżkach i przy nich, droga prowadzi ścieżkami. Średni: punkty do ok. 60 m od ścieżki, pół drogi terenem.
+          Trudny: punkty daleko od ścieżek, krótkie przebiegi przez teren, na każdym punkcie zmiana kierunku.</li>
+      <li><b>Ocena przebiegu</b> mówi, jak dobrze przebieg pasuje do wybranego poziomu – nie, czy jest „ładny”. Na mapie rysowane są warianty każdego
+          przebiegu: najszybszy czerwony, pozostałe niebieski i pomarańczowy.</li>
+      <li><b>Co dalej.</b> „Dodaj trasę do mapy” wstawia ją do zakładki „Na żywo” (można po niej biec) i do paczki treningu z „Generacji danych”.
+          „Pobierz trasę (IOF XML)” daje plik do wczytania w OCAD Course Setting albo Purple Pen – ta droga nie była jeszcze sprawdzona w OCAD-zie.</li>
+    </ol>
+    <p class="note">To propozycja do obejrzenia przez budowniczego, nie gotowa trasa na zawody: apka nie widzi, czy punkt stoi na terenie prywatnym,
+       przy ruchliwej ulicy albo w miejscu, którego nie widać na mapie. Teren poza narysowaną mapą (szary na podglądzie) jest pomijany.</p>
+  </details>
+</main>
+
 <main id="tab-gen" hidden>
   <h2>Generacja danych treningu</h2>
   <p class="lead">Tu administrator zamienia mapę z OCAD-a na komplet plików do zakładki „Treningi”. Wszystko liczy się
@@ -643,7 +727,7 @@
 
 <script>
   (function () {
-    const TABS = ['open', 'live', 'routes', 'info', 'gen'];
+    const TABS = ['open', 'live', 'routes', 'info', 'build', 'gen'];
     const show = (name) => {
       for (const t of TABS) {
         document.getElementById('tab-' + t).hidden = t !== name;
@@ -673,7 +757,9 @@
 <script src="info.js"></script>
 <script src="live.js"></script>
 <script src="treningi.js"></script>
+<script src="budowa.js"></script>
 <script src="gen.js"></script>
+<script src="budowa-ui.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

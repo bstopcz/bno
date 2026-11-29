@@ -55,6 +55,13 @@
     return { x: cal.ar * z.x - cal.ai * z.y + cal.tx, y: cal.ai * z.x + cal.ar * z.y + cal.ty };
   }
 
+  // Odwrotność toPixel: piksel obrazu -> pozycja na świecie.
+  function toLatLon(cal, px, py) {
+    const dx = px - cal.tx, dy = py - cal.ty, den = cal.ar * cal.ar + cal.ai * cal.ai;
+    const zx = (cal.ar * dx + cal.ai * dy) / den, zy = (cal.ar * dy - cal.ai * dx) / den;
+    return { lat: cal.ref.lat - zy / (RAD * R), lon: cal.ref.lon + zx / (RAD * R * Math.cos(cal.ref.lat * RAD)) };
+  }
+
   // Kierunek kompasu (stopnie zgodnie z zegarem od północy) -> wektor jednostkowy na obrazie.
   function headingVector(cal, deg) {
     const x = Math.sin(deg * RAD), y = -Math.cos(deg * RAD);
@@ -77,7 +84,7 @@
     return { lat, lon };
   }
 
-  const api = { toLocal, distance, fit, toPixel, headingVector, bearingOf, parseLatLon };
+  const api = { toLocal, distance, fit, toPixel, toLatLon, headingVector, bearingOf, parseLatLon };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BnoGeo = api;
 })(typeof self !== 'undefined' ? self : this);
