@@ -103,8 +103,10 @@
     for (const scale of scales) {
       const cell = Math.max(O.mm, Math.max(P.w * P.mm * scale, P.h * P.mm * scale) / 48); // ok. 48 pól na dłuższy bok obrazu
       const p = resample(P.cat, P.w, P.h, P.mm * scale, cell), o = resample(O.cat, O.w, O.h, O.mm, cell);
-      if (p.w > o.w + 8 || p.h > o.h + 8) continue;
-      const r = bestOffset(p, o, -4, o.w - p.w + 4, -4, o.h - p.h + 4);
+      // Obraz może być większy niż narysowana mapa (biały margines, tytuł, legenda): wtedy to mapa "jeździ" wewnątrz obrazu.
+      // Odrzucamy tylko skalę, przy której obraz byłby ponad dwa razy większy od mapy.
+      if (p.w > o.w * 2 + 8 || p.h > o.h * 2 + 8) continue;
+      const r = bestOffset(p, o, Math.min(-4, o.w - p.w - 4), Math.max(4, o.w - p.w + 4), Math.min(-4, o.h - p.h - 4), Math.max(4, o.h - p.h + 4));
       if (!best || r.score > best.score) best = { scale, x: r.dx * cell, y: r.dy * cell, score: r.score, cell };
     }
     if (!best) return null;

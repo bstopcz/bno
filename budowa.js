@@ -563,7 +563,10 @@
       // Skala przebiegów na ten krok: tyle, żeby z pozostałej długości wyszło jeszcze brakujące minimum punktów.
       // Liczona co krok, bo dopiero ułożone przebiegi pokazują, ile na tej mapie droga nadkłada względem kreski.
       const need = Math.max(1, (want || minN) - (controls.length - 1));
-      const sc = Math.max(0.15, Math.min(want ? 3 : 1, leftS / (need + (want ? 1.5 : 2.5)) / profAvg));
+      // Gdy punktów jest już dość, przebiegów nie skracamy: inaczej każdy kolejny brałby ułamek tego, co zostało,
+      // i trasa kończyłaby się ciągiem coraz krótszych przebiegów "dobijających" długość. Wolimy trasę o przebieg krótszą.
+      const enough = (want || minN) - (controls.length - 1) <= 0;
+      const sc = enough ? 1 : Math.max(0.15, Math.min(want ? 3 : 1, leftS / (need + (want ? 1.5 : 2.5)) / profAvg));
       const L = P.legs.map((l) => [l[0] * sc, l[1] * sc, l[2]]), sep = Math.max(forest ? 40 : 25, P.sep * sc);
       const minLeg = L[0][0], maxLeg = L[L.length - 1][1], avgLeg = profAvg * sc;
       const cap = left / (need + 1) * 2.2; // najdłuższa droga, na jaką stać jeden przebieg, żeby starczyło na resztę punktów
