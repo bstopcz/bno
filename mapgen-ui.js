@@ -1,0 +1,147 @@
+// Zakładka "Generator map": wybór obszaru na mapie, ustawienia, generowanie pliku OCAD i podgląd.
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const G = BnoMapGen;
+  const LEAFLET = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/';
+  const MAX_KM2 = { sprint: 4, forest: 12 }; // większy obszar to tysiące zapytań o wysokości i minuty czekania
+
+  let map = null, rect = null, corner = null, area = null; // area: { south, west, north, east }
+  let template = null, templateName = '', busy = false, fileUrl = null;
+
+  const status = (t) => { $('mstatus').textContent = t; };
+  const kind = () => ($('mtype').value === '4000' ? 'sprint' : 'forest');
+
+  // Biblioteka mapy (Leaflet) jest dociągana dopiero przy pierwszym wejściu na zakładkę, żeby reszta apki działała bez internetu.
+  let loading = null;
+  function loadLeaflet() {
+    if (window.L) return Promise.resolve();
+    if (loading) return loading;
+    loading = new Promise((resolve, reject) => {
+      const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = LEAFLET + 'leaflet.min.css'; document.head.append(css);
+      const js = document.createElement('script'); js.src = LEAFLET + 'leaflet.min.js';
+      js.onload = resolve; js.onerror = () => { loading = null; reject(new Error('Nie udało się wczytać mapy do wyboru obszaru (brak internetu?).')); };
+      document.head.append(js);
+    });
+    return loading;
+  }
+  async function initMap() {
+    if (map) { map.invalidateSize(); return; }
+    try { await loadLeaflet(); } catch (err) { status(err.message); return; }
+    map = L.map('mmap', { zoomControl: true }).setView([52.36, 20.86], 13);
+    const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+    const orto = L.tileLayer.wms('https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolution', { layers: 'Raster', format: 'image/jpeg', maxZoom: 19, attribution: 'Ortofotomapa: GUGiK' });
+    L.control.layers({ 'Mapa': osm, 'Zdjęcie lotnicze': orto }).addTo(map);
+    map.on('click', (e) => {
+      if (busy) return;
+      if (!corner) { corner = e.latlng; if (rect) { rect.remove(); rect = null; } area = null; showArea(); status('Teraz kliknij przeciwległy róg obszaru.'); return; }
+      setArea(Math.min(corner.lat, e.latlng.lat), Math.min(corner.lng, e.latlng.lng), Math.max(corner.lat, e.latlng.lat), Math.max(corner.lng, e.latlng.lng));
+      corner = null;
+    });
+    try { const saved = JSON.parse(localStorage.getItem('bno-mapgen')); if (saved && saved.view) map.setView(saved.view, saved.zoom); } catch (err) { /* nieistotne */ }
+    map.on('moveend', () => { try { localStorage.setItem('bno-mapgen', JSON.stringify({ view: [map.getCenter().lat, map.getCenter().lng], zoom: map.getZoom() })); } catch (err) { /* jw. */ } });
+  }
+
+  function sizeOf(a) { const sw = G.toEN(a.south, a.west), ne = G.toEN(a.north, a.east); return { w: ne.e - sw.e, h: ne.n - sw.n }; }
+  function setArea(south, west, north, east) {
+    area = { south, west, north, east };
+    if (map) { if (rect) rect.remove(); rect = L.rectangle([[south, west], [north, east]], { color: '#a000c8', weight: 2, fillOpacity: 0.08 }).addTo(map); }
+    showArea();
+  }
+  // Odstęp siatki wysokości: gęściej na małym obszarze, rzadziej na dużym (liczba zapytań rośnie z powierzchnią).
+  function stepFor(km2) { return km2 <= 1.5 ? 4 : km2 <= 4 ? 5 : km2 <= 8 ? 8 : 10; }
+  function showArea() {
+    const box = $('marea');
+    if (!area) { box.textContent = 'Obszar nie jest zaznaczony: kliknij na mapie jeden róg, a potem przeciwległy.'; return; }
+    const s = sizeOf(area), km2 = s.w * s.h / 1e6, max = MAX_KM2[kind()], scale = +$('mtype').value;
+    const step = stepFor(km2), requests = Math.ceil((s.w / step + 5) * (s.h / step + 5) / 250);
+    box.textContent = `Obszar: ${Math.round(s.w)} × ${Math.round(s.h)} m (${km2.toFixed(2).replace('.', ',')} km²), na papierze ${Math.round(s.w / scale * 1000)} × ${Math.round(s.h / scale * 1000)} mm. `
+      + `Wysokości co ${step} m: ok. ${requests} zapytań, czyli mniej więcej ${Math.max(1, Math.round(requests / 150))}–${Math.max(2, Math.round(requests / 40))} min.`
+      + (km2 > max ? ` ZA DUŻY: dla tego rodzaju mapy najwyżej ${max} km².` : '');
+  }
+
+  $('mtype').addEventListener('change', () => {
+    const sprint = kind() === 'sprint';
+    $('mint').value = sprint ? '2.5' : '5';
+    showArea();
+  });
+  $('mclear').addEventListener('click', () => { if (rect) rect.remove(); rect = null; area = null; corner = null; showArea(); status('Kliknij na mapie pierwszy róg obszaru.'); });
+  $('mtpl').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    template = null; templateName = '';
+    if (!f) return;
+    try {
+      const buf = await f.arrayBuffer(), d = new DataView(buf);
+      if (buf.byteLength < 200 || d.getUint16(0, true) !== 0x0cad) throw new Error('To nie jest plik OCAD.');
+      const v = d.getInt16(4, true);
+      if (v !== 10 && v !== 11) throw new Error(`Ten plik ma format OCAD ${v}. Wzorzec musi być w formacie OCAD 10 albo 11: otwórz go w OCAD-zie i użyj „Zapisz jako” → OCAD 10.`);
+      if (d.getUint8(2) === 1) throw new Error('To jest projekt tras, a nie mapa. Wybierz plik mapy.');
+      template = buf; templateName = f.name;
+      $('mtplinfo').textContent = `Wzorzec symboli: ${f.name}. Z tego pliku biorę tylko symbole i kolory, obiektów mapy nie.`;
+    } catch (err) { $('mtplinfo').textContent = err.message; }
+  });
+
+  // Szukanie miejscowości (Nominatim, serwis OpenStreetMap).
+  $('mfind').addEventListener('click', async () => {
+    const text = $('mplace').value.trim();
+    if (!text || !map) return;
+    status('Szukam miejsca…');
+    try {
+      const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=pl&q=' + encodeURIComponent(text));
+      const list = await r.json();
+      if (!list.length) { status('Nie znalazłem takiego miejsca.'); return; }
+      map.setView([+list[0].lat, +list[0].lon], 14);
+      status('Znalezione: ' + list[0].display_name);
+    } catch (err) { status('Wyszukiwanie nie działa: ' + err.message); }
+  });
+  $('mplace').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('mfind').click(); });
+
+  // Podgląd: wygenerowany plik czytamy własnym czytnikiem i rysujemy tak, jak apka widzi teren.
+  function preview(buffer) {
+    const m = BnoOcad.parse(buffer), setId = BnoSymbols.detectSet(m), grid = BnoSymbols.build(m, 1200, null, setId);
+    const c = $('mpreview'); c.width = grid.w; c.height = grid.h;
+    const g = c.getContext('2d'), im = g.createImageData(grid.w, grid.h), TER = BnoCore.TERRAIN;
+    for (let i = 0; i < grid.w * grid.h; i++) {
+      const rgb = grid.contour[i] && TER[grid.cls[i]].cost !== Infinity ? [190, 110, 40] : TER[grid.cls[i]].rgb;
+      im.data[i * 4] = rgb[0]; im.data[i * 4 + 1] = rgb[1]; im.data[i * 4 + 2] = rgb[2]; im.data[i * 4 + 3] = 255;
+    }
+    g.putImageData(im, 0, 0);
+    c.hidden = false;
+  }
+
+  async function run() {
+    if (busy) return;
+    if (!area) { status('Najpierw zaznacz obszar: kliknij na mapie dwa przeciwległe rogi.'); return; }
+    if (!template) { status('Wybierz wzorzec symboli: dowolną swoją mapę w formacie OCAD 10 albo 11 z właściwym zestawem symboli.'); return; }
+    const s = sizeOf(area), km2 = s.w * s.h / 1e6;
+    if (km2 > MAX_KM2[kind()]) { status(`Obszar jest za duży (${km2.toFixed(1).replace('.', ',')} km²). Dla tego rodzaju mapy najwyżej ${MAX_KM2[kind()]} km².`); return; }
+    if (s.w < 100 || s.h < 100) { status('Obszar jest za mały: co najmniej 100 × 100 m.'); return; }
+    busy = true; $('mgo').disabled = true; $('mresult').hidden = true;
+    const t0 = Date.now();
+    try {
+      const res = await G.generate(Object.assign({}, area, { scale: +$('mtype').value, interval: parseFloat($('mint').value), step: stepFor(km2), template, onStatus: status }));
+      const rep = res.report, name = ($('mname').value.trim() || 'mapa').replace(/[^\w\-ąćęłńóśźżĄĆĘŁŃÓŚŹŻ ]+/g, '_');
+      if (fileUrl) URL.revokeObjectURL(fileUrl);
+      fileUrl = URL.createObjectURL(new Blob([res.buffer], { type: 'application/octet-stream' }));
+      const a = $('mlink'); a.href = fileUrl; a.download = name + '.ocd';
+      a.textContent = `Pobierz: ${name}.ocd (${(res.buffer.byteLength / 1024).toFixed(0)} kB)`;
+      const list = $('mreport'); list.replaceChildren();
+      const add = (t) => { const li = document.createElement('li'); li.textContent = t; list.append(li); };
+      add(`Zestaw symboli wzorca: ${BnoSymbols.SETS[rep.set] ? BnoSymbols.SETS[rep.set].name : rep.set}; obiektów na mapie: ${rep.objects}.`);
+      add('Co jest na mapie: ' + (Object.keys(rep.counts).map((k) => `${G.KIND_PL[k] || k} ${rep.counts[k]}`).join(', ') || 'nic') + '.');
+      if (rep.missing.length) add('Pominięte, bo wzorzec nie ma odpowiedniego symbolu: ' + rep.missing.map((k) => G.KIND_PL[k] || k).join(', ') + '.');
+      for (const n of rep.notes) add('UWAGA: ' + n);
+      add('Georeferencja: PUWG 1992 (EPSG 2180), mapa zorientowana na północ siatki. Źródła do podania na mapie: wysokości – GUGiK; obiekty – © autorzy OpenStreetMap (licencja ODbL).');
+      try { preview(res.buffer); } catch (err) { $('mpreview').hidden = true; add('Podglądu nie udało się narysować: ' + err.message); }
+      $('mresult').hidden = false;
+      status(`Gotowe w ${Math.round((Date.now() - t0) / 1000)} s.`);
+    } catch (err) { status(err.message); }
+    busy = false; $('mgo').disabled = false;
+  }
+  $('mgo').addEventListener('click', run);
+
+  $('tabbtn-mapgen').addEventListener('click', () => setTimeout(initMap, 50));
+  if (!$('tab-mapgen').hidden) setTimeout(initMap, 200);
+  showArea();
+  window.BnoMapGenUi = { setArea, run, setTemplate: (buf, name) => { template = buf; templateName = name; $('mtplinfo').textContent = 'Wzorzec symboli: ' + name; }, state: () => ({ busy, area, done: !$('mresult').hidden }) };
+})();

@@ -188,6 +188,9 @@
   .card .where b { font: 600 14px/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
   #bwrap { overflow: auto; max-height: 75vh; border: 1px solid var(--line); border-radius: 12px; background: #fff; touch-action: pan-x pan-y; }
   #bcanvas { display: block; cursor: crosshair; }
+  #mmap { height: 60vh; min-height: 320px; border: 1px solid var(--line); border-radius: 12px; background: #ddd; }
+  #mpreview { display: block; max-width: 100%; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+  #tab-mapgen .leaflet-container { font: inherit; }
   #bsummary { margin: 10px 0; padding-left: 20px; }
   #tab-build td.good { color: #2e7d32; font-weight: 600; } #tab-build td.weak { color: #c62828; }
   .maplink { color: var(--accent); font-weight: 600; text-underline-offset: 3px; }
@@ -215,6 +218,7 @@
       <button id="tabbtn-routes" data-tab="routes">Warianty</button>
       <button id="tabbtn-info" data-tab="info">Założenia</button>
       <button id="tabbtn-build" data-tab="build">Budowa tras</button>
+      <button id="tabbtn-mapgen" data-tab="mapgen">Generator map</button>
       <button id="tabbtn-gen" data-tab="gen">Generacja danych</button>
     </nav>
   </div>
@@ -677,6 +681,70 @@
   </details>
 </main>
 
+<main id="tab-mapgen" hidden>
+  <h2>Generator map</h2>
+  <p class="lead">Zaznaczasz obszar w Polsce, a apka układa z publicznych danych podkład mapy do biegu na orientację i zapisuje go jako plik OCAD.
+     To podkład do dalszej pracy w OCAD-zie i w terenie, nie gotowa mapa.</p>
+  <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+    <input id="mplace" type="text" placeholder="Szukaj miejscowości, np. Izabelin" style="flex:1 1 220px">
+    <button id="mfind">Szukaj</button>
+    <button id="mclear">Zaznacz obszar od nowa</button>
+  </div>
+  <div id="mmap"></div>
+  <p id="marea" class="note"></p>
+  <label class="mode">Rodzaj mapy i skala:
+    <select id="mtype">
+      <option value="10000">las, 1:10 000</option>
+      <option value="15000">las, 1:15 000</option>
+      <option value="7500">las, 1:7 500</option>
+      <option value="4000">sprint, 1:4 000</option>
+    </select>
+  </label>
+  <label class="mode">Cięcie warstwicowe:
+    <select id="mint">
+      <option value="2">2 m</option>
+      <option value="2.5">2,5 m</option>
+      <option value="5" selected>5 m</option>
+    </select>
+  </label>
+  <label class="mode">Nazwa pliku:
+    <input id="mname" type="text" placeholder="np. Izabelin-las">
+  </label>
+  <label class="pick" style="margin-top:12px">Wybierz wzorzec symboli: plik mapy OCAD 10 albo 11
+    <input id="mtpl" type="file" accept=".ocd">
+  </label>
+  <p id="mtplinfo" class="note">Wzorcem może być dowolna Twoja mapa z właściwym zestawem symboli: leśna do mapy leśnej, sprinterska do sprintu.
+     Apka kopiuje z niej tylko symbole i kolory. Plik nie opuszcza Twojego komputera.</p>
+  <div class="tools" style="margin-top:12px"><button id="mgo" class="on">Generuj mapę</button></div>
+  <div id="mstatus" class="status" role="status"></div>
+  <div id="mresult" hidden>
+    <p><a id="mlink" class="maplink"></a></p>
+    <ul id="mreport" class="note"></ul>
+    <canvas id="mpreview" hidden></canvas>
+    <p class="note">Podgląd pokazuje teren tak, jak rozumie go apka (te same kolory co w „Założeniach”), a nie wygląd w OCAD-zie.</p>
+  </div>
+  <details>
+    <summary>Skąd są dane i czego się spodziewać</summary>
+    <ol>
+      <li><b>Warstwice</b> – z numerycznego modelu terenu GUGiK (pomiar laserowy z samolotu). Apka pobiera wysokości siatką co 4–10 m, zależnie od wielkości obszaru,
+          wygładza je i rysuje warstwice; co piąta jest pogrubiona. Im mniejszy obszar, tym gęstsza siatka i dokładniejsza rzeźba.</li>
+      <li><b>Drogi, ścieżki, budynki, płoty, mury, wody, bagna, teren otwarty i pola</b> – z OpenStreetMap. Jakość zależy od tego, jak dokładnie ktoś
+          narysował daną okolicę: budynki i drogi są zwykle kompletne, ścieżki w lesie różnie, płotów często brakuje.</li>
+      <li><b>Tereny prywatne</b> (oliwkowe) – z oznaczeń zabudowy, ogródków działkowych, terenów przemysłowych i wojskowych w OpenStreetMap.
+          Na mapie sprinterskiej oliwkowe są tylko tereny wyraźnie zamknięte; resztę trzeba dorysować.</li>
+      <li><b>Sprint</b> – ulice i chodniki są rysowane jako powierzchnie utwardzone o szerokości zależnej od rodzaju drogi (to przybliżenie, nie pomiar).</li>
+      <li><b>Czego nie ma</b> – roślinności (zielenie, granice lasu), kamieni, wykrotów, małych form terenu. Tego nie da się odczytać z tych danych.</li>
+      <li><b>Wzorzec symboli</b> – plik OCAD ma własne definicje symboli, więc apka potrzebuje wzorca. Jeśli wzorzec nie ma symbolu dla jakiegoś rodzaju obiektów,
+          te obiekty są pomijane i raport o tym mówi.</li>
+      <li><b>Georeferencja</b> – układ PUWG 1992. W OCAD-zie można od razu podłożyć ortofotomapę albo własny podkład. Mapa jest zorientowana na północ siatki,
+          bez obrotu do północy magnetycznej.</li>
+      <li><b>Czas</b> – od niecałej minuty do kilku minut. Publiczne usługi bywają przeciążone, a usługa wysokości czasem zwraca błędne odpowiedzi i trzeba ją pytać ponownie.</li>
+    </ol>
+    <p class="note">Dane: wysokości – Główny Urząd Geodezji i Kartografii; obiekty – © autorzy OpenStreetMap, licencja ODbL (na mapie trzeba podać to źródło).
+       Map Google apka nie używa: ich regulamin nie pozwala na tworzenie na ich podstawie własnych map.</p>
+  </details>
+</main>
+
 <main id="tab-gen" hidden>
   <h2>Generacja danych treningu</h2>
   <p class="lead">Tu administrator zamienia mapę z OCAD-a na komplet plików do zakładki „Treningi”. Wszystko liczy się
@@ -776,7 +844,7 @@
 
 <script>
   (function () {
-    const TABS = ['open', 'live', 'routes', 'info', 'build', 'gen'];
+    const TABS = ['open', 'live', 'routes', 'info', 'build', 'mapgen', 'gen'];
     const show = (name) => {
       for (const t of TABS) {
         document.getElementById('tab-' + t).hidden = t !== name;
@@ -809,6 +877,8 @@
 <script src="budowa.js"></script>
 <script src="gen.js"></script>
 <script src="budowa-ui.js"></script>
+<script src="mapgen.js"></script>
+<script src="mapgen-ui.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
