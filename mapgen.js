@@ -539,8 +539,8 @@
     footpath:     { type: 2, isom2017: [505, 506], issprom2019: [505, 506], isom2000: [507, 506], issom2007: [506, 507] },
     smallpath:    { type: 2, isom2017: [506, 505], issprom2019: [506, 505], isom2000: [508, 507], issom2007: [507, 506] },
     faintpath:    { type: 2, isom2017: [507, 506], issprom2019: [507, 506], isom2000: [509, 508], issom2007: [508, 507] },
-    paved:        { type: 3, isom2017: [501], issprom2019: [501], isom2000: [529], issom2007: [529] },
-    building:     { type: 3, isom2017: [521], issprom2019: [521], isom2000: [526], issom2007: [526] },
+    paved:        { type: 3, sprintEdge: false, isom2017: [501], issprom2019: [501], isom2000: [529], issom2007: [529] },
+    building:     { type: 3, sprintEdge: true, isom2017: [521], issprom2019: [521], isom2000: [526], issom2007: [526] },
     fence:        { type: 2, isom2017: [518, 516], issprom2019: [518, 516], isom2000: [524, 522], issom2007: [524, 522] },
     wall:         { type: 2, isom2017: [515, 513, 518], issprom2019: [515, 513, 518], isom2000: [521, 519, 524], issom2007: [521, 519, 524] },
     hedge:        { type: 2, isom2017: [411, 518], issprom2019: [411, 518], isom2000: [524], issom2007: [421, 524] },
@@ -585,7 +585,7 @@
         // Kolor zapisywany przy obiekcie: symbol jednokolorowy ma tu swój kolor, wielokolorowy -1 (sprawdzone na trzech
         // prawdziwych mapach: w definicji symbolu liczba kolorów jest pod adresem 26, a pierwszy kolor pod 28).
         const col = src.getInt16(pos + 26, true) === 1 ? src.getInt16(pos + 28, true) : -1;
-        syms.push({ num, type: src.getUint8(pos + 8), col, bytes: bytes.subarray(pos, pos + len) });
+        syms.push({ num, type: src.getUint8(pos + 8), col, colors: src.getInt16(pos + 26, true), bytes: bytes.subarray(pos, pos + len) });
       }
     }
     if (!syms.length) throw new Error('We wzorcu nie ma symboli.');
@@ -602,7 +602,12 @@
       const want = WANT[kind];
       let found = null;
       for (const main of want[set] || []) {
-        const c = syms.filter((s) => ((s.num / 1000) | 0) === main && s.type === want.type).sort((a, b) => a.num - b.num);
+        // W zestawach sprinterskich ten sam obiekt ma kilka odmian symbolu. Budynek bierzemy w odmianie z czarną obwódką
+        // (symbol dwukolorowy: wypełnienie + obrys), a powierzchnię utwardzoną bez obrysu (jednokolorową), bo ulice
+        // składamy z nakładających się pasów i obrys każdego pasa rysowałby kreski w poprzek skrzyżowań.
+        const sprintSet = set === 'issprom2019' || set === 'issom2007', edge = sprintSet ? want.sprintEdge : undefined;
+        const fits = (q) => (edge === true ? q.colors > 1 : edge === false ? q.colors === 1 : true);
+        const c = syms.filter((q) => ((q.num / 1000) | 0) === main && q.type === want.type).sort((a, b) => (fits(b) ? 1 : 0) - (fits(a) ? 1 : 0) || a.num - b.num);
         if (c.length) { found = c[0].num; break; }
       }
       pick.set(kind, found);
@@ -690,7 +695,9 @@
       d.setUint32(e, pos, true); d.setInt32(e + 4, s.bytes.length, true); d.setInt32(e + 8, s.type, true);
       out.set(s.bytes, pos); pos += s.bytes.length;
     });
-    return { buffer: out.buffer, report: { set, counts, missing, symbols: syms.length, objects: objs.length } };
+    const used = {};
+    for (const [kind, num] of pick) if (num != null && counts[kind]) used[kind] = (num / 1000).toFixed(3);
+    return { buffer: out.buffer, report: { set, counts, missing, used, symbols: syms.length, objects: objs.length } };
   }
 
   // ---------- całość: prostokąt w WGS84 -> plik OCAD ----------

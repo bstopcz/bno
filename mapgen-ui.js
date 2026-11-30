@@ -166,6 +166,7 @@
       const add = (t) => { const li = document.createElement('li'); li.textContent = t; list.append(li); };
       add(`Symbole: ${template ? 'z Twojego pliku ' + templateName : 'wbudowane'}, zestaw ${BnoSymbols.SETS[rep.set] ? BnoSymbols.SETS[rep.set].name : rep.set}; obiektów na mapie: ${rep.objects}.`);
       add('Co jest na mapie: ' + (Object.keys(rep.counts).map((k) => `${G.KIND_PL[k] || k} ${rep.counts[k]}`).join(', ') || 'nic') + '.');
+      if (rep.used) add('Użyte symbole: ' + Object.keys(rep.used).map((k) => `${G.KIND_PL[k] || k} ${rep.used[k]}`).join(', ') + '.');
       if (rep.missing.length) add('Pominięte, bo wzorzec nie ma odpowiedniego symbolu: ' + rep.missing.map((k) => G.KIND_PL[k] || k).join(', ') + '.');
       if (rep.relief) add('Rzeźba: ' + rep.relief + '.');
       for (const n of rep.notes) add('UWAGA: ' + n);
