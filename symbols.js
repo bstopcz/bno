@@ -200,6 +200,16 @@
     const paint = (grp) => {
       g.clearRect(0, 0, w, h);
       g.fillStyle = '#000'; g.strokeStyle = '#000'; g.lineWidth = grp.width;
+      if (grp.type === 3) {
+        // Powierzchnie wypełniamy każdą osobno: reguła "parzyste-nieparzyste" ma wycinać dziury wewnątrz jednego obiektu,
+        // a nie znosić dwóch nakładających się obiektów tego samego symbolu (wtedy w miejscu nakładki robiła się dziura).
+        for (const o of grp.list) {
+          g.beginPath();
+          for (const r of o.rings) { g.moveTo(X(r[0]), Y(r[1])); for (let i = 2; i < r.length; i += 2) g.lineTo(X(r[i]), Y(r[i + 1])); g.closePath(); }
+          g.fill('evenodd');
+        }
+        return g.getImageData(0, 0, w, h).data;
+      }
       g.beginPath();
       for (const o of grp.list) {
         if (o.type === 1) { // punkt (np. punkt przejścia): kółko

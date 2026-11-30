@@ -11,6 +11,8 @@
   let sheets = []; // wczytane arkusze NMT (dokładna rzeźba)
 
   const status = (t) => { $('mstatus').textContent = t; };
+  // pośrednik: adres wspólny dla wszystkich (mapgen-config.js) albo wpisany na tym urządzeniu
+  const proxy = () => { let own = ''; try { own = localStorage.getItem('bno-proxy') || ''; } catch (err) { /* nieistotne */ } return (own || window.BnoProxy || '').trim(); };
   const kind = () => ($('mtype').value === '4000' ? 'sprint' : 'forest');
 
   // Biblioteka mapy (Leaflet) jest dociągana dopiero przy pierwszym wejściu na zakładkę, żeby reszta apki działała bez internetu.
@@ -50,6 +52,8 @@
     showArea();
   }
   // Odstęp siatki wysokości: gęściej na małym obszarze, rzadziej na dużym (liczba zapytań rośnie z powierzchnią).
+  $('mproxy').value = proxy();
+  $('mproxy').addEventListener('change', () => { try { localStorage.setItem('bno-proxy', $('mproxy').value.trim()); } catch (err) { /* jw. */ } showArea(); });
   function stepFor(km2) { return $('mrelief').value === 'fine' && km2 <= 1.5 ? 2 : km2 <= 1.5 ? 4 : km2 <= 4 ? 5 : km2 <= 8 ? 8 : 10; }
   function showArea() {
     const box = $('marea');
@@ -61,6 +65,7 @@
       + (km2 > max ? ` ZA DUŻY: dla tego rodzaju mapy najwyżej ${max} km².` : '');
     $('mdemneed').textContent = 'Arkusze NMT dla tego obszaru (godła w układzie 1992): ' + G.sheetNames(area.south, area.west, area.north, area.east).join(', ') + '.';
     if (sheets.length) box.textContent = box.textContent.replace(/ Wysokości co.*?min\./, ' Rzeźba z wczytanych arkuszy NMT.');
+    else if (proxy()) box.textContent = box.textContent.replace(/ Wysokości co.*?min\./, ` Rzeźba i roślinność z pełnego modelu geoportalu, siatka co ${km2 <= 0.6 ? 1 : km2 <= 4 ? 2 : 3} m.`);
   }
 
   $('mtype').addEventListener('change', () => {
@@ -151,7 +156,7 @@
     const t0 = Date.now();
     try {
       const tpl = template || await loadBuiltin(kind());
-      const res = await G.generate(Object.assign({}, area, { scale: +$('mtype').value, interval: parseFloat($('mint').value), step: stepFor(km2), template: tpl, sheets, onStatus: status }));
+      const res = await G.generate(Object.assign({}, area, { scale: +$('mtype').value, interval: parseFloat($('mint').value), step: stepFor(km2), template: tpl, sheets, proxy: proxy(), vegetation: $('mveg').checked, onStatus: status }));
       const rep = res.report, name = ($('mname').value.trim() || 'mapa').replace(/[^\w\-ąćęłńóśźżĄĆĘŁŃÓŚŹŻ ]+/g, '_');
       if (fileUrl) URL.revokeObjectURL(fileUrl);
       fileUrl = URL.createObjectURL(new Blob([res.buffer], { type: 'application/octet-stream' }));

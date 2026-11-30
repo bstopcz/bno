@@ -70,7 +70,8 @@
       while (p < n && bytes[p] !== 10) s += String.fromCharCode(bytes[p++]);
       p++;
       const m = s.trim().split(/\s+/);
-      if (m.length < 2 || isNaN(parseFloat(m[1].replace(',', '.')))) { p -= s.length + 1; break; }
+      // wiersz nagłówka zaczyna się od nazwy; wiersz zaczynający się od liczby to już dane (nagłówek bywa krótszy niż 6 wierszy)
+      if (m.length < 2 || !/^[a-z_]+$/i.test(m[0]) || isNaN(parseFloat(m[1].replace(',', '.')))) { p -= s.length + 1; break; }
       head[m[0].toLowerCase()] = parseFloat(m[1].replace(',', '.'));
     }
     const ncols = head.ncols, nrows = head.nrows, cell = head.cellsize;
@@ -164,6 +165,115 @@
     return [...out];
   }
 
+
+  // ---------- pełny model terenu przez pośrednika ----------
+  // Usługa WCS geoportalu oddaje wycinek modelu jako tekst (ARC/INFO ASCII GRID) w zadanej rozdzielczości, ale nie pozwala
+  // na wywołanie ze strony z innego adresu. Pośrednik (posrednik/worker.js) tylko przekazuje zapytanie.
+  const WCS = {
+    nmt: 'https://mapy.geoportal.gov.pl/wss/service/PZGIK/NMT/GRID1/WCS/DigitalTerrainModel?SERVICE=WCS&VERSION=1.0.0&REQUEST=GetCoverage&FORMAT=image/x-aaigrid&COVERAGE=DTM_PL-EVRF2007-NH',
+    nmpt: 'https://mapy.geoportal.gov.pl/wss/service/PZGIK/NMPT/GRID1/WCS/DigitalSurfaceModel?SERVICE=WCS&VERSION=1.0.0&REQUEST=GetCoverage&FORMAT=image/x-aaigrid&COVERAGE=DSM_PL-EVRF2007-NH',
+  };
+  const TILE_CELLS = 500; // tyle pól na bok w jednym zapytaniu (ok. 5 MB tekstu)
+  // Siatka wysokości (kind: 'nmt' = grunt, 'nmpt' = grunt z drzewami i budynkami) dla prostokąta w PUWG 1992.
+  async function fetchModel(kind, proxy, e0, n0, e1, n1, step, onProgress) {
+    const w = Math.floor((e1 - e0) / step) + 1, h = Math.floor((n1 - n0) / step) + 1, z = new Float32Array(w * h).fill(NaN);
+    const tiles = [];
+    for (let ty = 0; ty < h; ty += TILE_CELLS) for (let tx = 0; tx < w; tx += TILE_CELLS) tiles.push([tx, ty, Math.min(TILE_CELLS, w - tx), Math.min(TILE_CELLS, h - ty)]);
+    let next = 0, done = 0;
+    async function worker() {
+      while (next < tiles.length) {
+        const [tx, ty, tw, th] = tiles[next++];
+        // pole siatki (x, y) ma środek w (e0 + x*step, n0 + y*step); zapytanie obejmuje pola w całości
+        const bx0 = e0 + (tx - 0.5) * step, by0 = n0 + (ty - 0.5) * step, bx1 = bx0 + tw * step, by1 = by0 + th * step;
+        const url = `${WCS[kind]}&BBOX=${bx0},${by0},${bx1},${by1}&CRS=EPSG:2180&RESPONSE_CRS=EPSG:2180&WIDTH=${tw}&HEIGHT=${th}`;
+        let sheet = null, last = '';
+        for (let attempt = 0; attempt < 3 && !sheet; attempt++) {
+          try {
+            const r = await fetch(proxy + (proxy.includes('?') ? '&' : '?') + 'url=' + encodeURIComponent(url));
+            if (!r.ok) throw new Error('odpowiedź ' + r.status);
+            sheet = parseAsc(new Uint8Array(await r.arrayBuffer()), 'wycinek ' + kind);
+          } catch (err) { last = err.message; await new Promise((res) => setTimeout(res, 800 * (attempt + 1))); }
+        }
+        if (!sheet) throw new Error('Pośrednik albo geoportal nie oddał modelu terenu (' + last + ').');
+        for (let y = 0; y < th && y < sheet.nrows; y++) for (let x = 0; x < tw && x < sheet.ncols; x++) z[(ty + y) * w + tx + x] = sheet.data[(sheet.nrows - 1 - y) * sheet.ncols + x]; // w pliku wiersz 0 to północ
+        if (onProgress) onProgress(++done / tiles.length);
+      }
+    }
+    await Promise.all(Array.from({ length: 3 }, worker));
+    let filled = 0;
+    for (const v of z) if (!isNaN(v)) filled++;
+    return { w, h, step, e0, n0, z, cover: filled / (w * h) };
+  }
+
+  // ---------- roślinność z różnicy modeli ----------
+  // Pętle granicy obszaru, w którym pole f jest większe od level (maszerujące kwadraty); wszystkie pętle są zamknięte,
+  // bo siatkę otaczamy ramką zer. Zwraca [[x, y, x, y, ...]] we współrzędnych siatki.
+  function loops(f, w, h, level) {
+    const W = w + 2, H = h + 2, p = new Float32Array(W * H);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) p[(y + 1) * W + x + 1] = f[y * w + x];
+    const segs = new Map(), key = (x, y) => Math.round(y * 64) * 4194304 + Math.round(x * 64);
+    const all = [];
+    const add = (a, b) => { const s = { a, b, used: false }; all.push(s); for (const k of [key(a[0], a[1]), key(b[0], b[1])]) { const l = segs.get(k); if (l) l.push(s); else segs.set(k, [s]); } };
+    for (let y = 0; y < H - 1; y++) for (let x = 0; x < W - 1; x++) {
+      const v0 = p[y * W + x], v1 = p[y * W + x + 1], v2 = p[(y + 1) * W + x + 1], v3 = p[(y + 1) * W + x];
+      const c = (v0 > level ? 1 : 0) | (v1 > level ? 2 : 0) | (v2 > level ? 4 : 0) | (v3 > level ? 8 : 0);
+      if (c === 0 || c === 15) continue;
+      const t = (a, b) => (level - a) / (b - a);
+      const S = [x + t(v0, v1) - 1, y - 1], E = [x, y + t(v1, v2) - 1], N = [x + t(v3, v2) - 1, y], Wd = [x - 1, y + t(v0, v3) - 1];
+      const pairs = { 1: [[Wd, S]], 2: [[S, E]], 3: [[Wd, E]], 4: [[E, N]], 5: [[Wd, N], [S, E]], 6: [[S, N]], 7: [[Wd, N]], 8: [[N, Wd]], 9: [[N, S]], 10: [[N, E], [S, Wd]], 11: [[N, E]], 12: [[E, Wd]], 13: [[E, S]], 14: [[S, Wd]] }[c];
+      for (const [a, b] of pairs) add(a, b);
+    }
+    const out = [];
+    for (const s0 of all) {
+      if (s0.used) continue;
+      s0.used = true;
+      const line = [s0.a, s0.b];
+      for (;;) {
+        const end = line[line.length - 1], nxt = (segs.get(key(end[0], end[1])) || []).find((s) => !s.used);
+        if (!nxt) break;
+        nxt.used = true;
+        line.push(key(nxt.a[0], nxt.a[1]) === key(end[0], end[1]) ? nxt.b : nxt.a);
+      }
+      if (line.length >= 4) out.push(line);
+    }
+    return out;
+  }
+  const ringArea = (r) => { let a = 0; for (let i = 0, n = r.length; i < n; i++) { const p = r[i], q = r[(i + 1) % n]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
+  const inRing = (r, x, y) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+  // Powierzchnie (z dziurami) dla maski 0/1 na siatce g: maskę rozmywamy, żeby granice były gładkie, i obrysowujemy.
+  // minM2: najmniejsza powierzchnia obszaru i dziury. Zwraca [{ rings: [[E, N, ...], ...] }].
+  function regions(mask, g, blur, minM2) {
+    let f = Float32Array.from(mask);
+    f = smoothGrid({ w: g.w, h: g.h, z: f }, blur).z;
+    const cellM2 = g.step * g.step;
+    let list = loops(f, g.w, g.h, 0.5).map((line) => { let pts = line; for (let k = 0; k < 2; k++) pts = chaikin(pts, true); pts = simplify(pts, 0.35); return { pts, area: Math.abs(ringArea(pts)) * cellM2 }; })
+      .filter((l) => l.pts.length >= 4 && l.area >= minM2 * 0.6).sort((a, b) => b.area - a.area);
+    // głębokość zagnieżdżenia: parzysta = obrys obszaru, nieparzysta = dziura w najmniejszym obszarze, który ją zawiera
+    const outs = [];
+    for (let i = 0; i < list.length; i++) {
+      const l = list[i], p = l.pts[0];
+      let depth = 0, parent = null;
+      for (let j = 0; j < i; j++) if (inRing(list[j].pts, p[0], p[1])) { depth++; parent = list[j]; }
+      l.hole = depth % 2 === 1; l.parent = parent;
+      if (!l.hole) { if (l.area >= minM2) { l.rings = [l.pts]; outs.push(l); } } else if (parent && parent.rings && l.area >= minM2) parent.rings.push(l.pts);
+    }
+    return outs.map((l) => ({ rings: l.rings.map((r) => { const out = []; for (const q of r) out.push(g.e0 + q[0] * g.step, g.n0 + q[1] * g.step); return out; }) }));
+  }
+  // Roślinność z wysokości nad gruntem (model pokrycia minus model terenu): poniżej 1 m teren otwarty,
+  // 1-4,5 m zarośla / młodnik (wolny bieg), wyżej las (na mapie biały, więc nic nie rysujemy).
+  function vegetation(dtm, dsm) {
+    const n = dtm.w * dtm.h, open = new Uint8Array(n), low = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      const hgt = dsm.z[i] - dtm.z[i];
+      if (isNaN(hgt)) continue;
+      if (hgt < 1) open[i] = 1; else if (hgt < 4.5) low[i] = 1;
+    }
+    const blur = Math.max(1, Math.round(5 / dtm.step)), out = [];
+    for (const r of regions(open, dtm, blur, 400)) out.push({ kind: 'open', type: 'area', rings: r.rings });
+    for (const r of regions(low, dtm, blur, 250)) out.push({ kind: 'thicket', type: 'area', rings: r.rings });
+    return out;
+  }
+
   // ---------- warstwice ----------
   // Wygładzenie siatki (średnia 3x3, kilka razy): model co kilka metrów ma drobne schodki, które dawałyby poszarpane linie.
   function smoothGrid(g, passes) {
@@ -245,6 +355,16 @@
   }
   function simplify(pts, tol) { // Douglas-Peucker
     if (pts.length < 3) return pts;
+    // Zamknięta pętla (pierwszy punkt = ostatni) nie ma "cięciwy", od której liczy się odchylenie, więc dzielimy ją
+    // w punkcie najdalszym od początku i upraszczamy obie połowy osobno. Bez tego pętla kurczyła się do dwóch punktów
+    // i zamknięte warstwice (górki, dołki) znikały z mapy.
+    const last = pts.length - 1;
+    if (pts.length > 4 && Math.abs(pts[0][0] - pts[last][0]) < 1e-9 && Math.abs(pts[0][1] - pts[last][1]) < 1e-9) {
+      let far = 1, fd = -1;
+      for (let i = 1; i < last; i++) { const d = Math.hypot(pts[i][0] - pts[0][0], pts[i][1] - pts[0][1]); if (d > fd) { fd = d; far = i; } }
+      const a = simplify(pts.slice(0, far + 1), tol), b = simplify(pts.slice(far), tol);
+      return a.concat(b.slice(1));
+    }
     const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
     const stack = [[0, pts.length - 1]];
     while (stack.length) {
@@ -430,6 +550,7 @@
     stream:       { type: 2, isom2017: [304, 305], issprom2019: [304, 305], isom2000: [305, 306], issom2007: [306] },
     ditch:        { type: 2, isom2017: [305, 304], issprom2019: [305, 304], isom2000: [306, 305], issom2007: [306] },
     marsh:        { type: 3, isom2017: [308, 307], issprom2019: [308, 307], isom2000: [310, 309], issom2007: [310, 309] },
+    thicket:      { type: 3, isom2017: [408, 406, 410], issprom2019: [408, 406, 410], isom2000: [408, 406, 410], issom2007: [408, 406, 410] },
     open:         { type: 3, isom2017: [401], issprom2019: [401], isom2000: [401], issom2007: [401] },
     rough:        { type: 3, isom2017: [403, 401], issprom2019: [403, 401], isom2000: [403, 401], issom2007: [403, 401] },
     cult:         { type: 3, isom2017: [412, 401], issprom2019: [401], isom2000: [415, 401], issom2007: [415, 401] },
@@ -438,7 +559,7 @@
   };
   const KIND_PL = { contour: 'warstwice', indexcontour: 'warstwice pogrubione', roadwide: 'szerokie drogi', road: 'drogi', track: 'drogi leśne', footpath: 'ścieżki', smallpath: 'małe ścieżki',
     faintpath: 'ścieżki słabo widoczne', paved: 'powierzchnie utwardzone', building: 'budynki', fence: 'płoty', wall: 'mury', hedge: 'żywopłoty', private: 'tereny prywatne',
-    water: 'wody stojące', river: 'rzeki', stream: 'strumienie', ditch: 'rowy', marsh: 'bagna', open: 'teren otwarty', rough: 'teren otwarty nierówny', cult: 'pola uprawne', railway: 'tory', powerline: 'linie energetyczne' };
+    water: 'wody stojące', river: 'rzeki', stream: 'strumienie', ditch: 'rowy', marsh: 'bagna', open: 'teren otwarty', thicket: 'zarośla i młodniki', rough: 'teren otwarty nierówny', cult: 'pola uprawne', railway: 'tory', powerline: 'linie energetyczne' };
 
   // ---------- zapis pliku OCAD ----------
   // template: ArrayBuffer pliku-wzorca (OCAD 10 albo 11). features: [{ kind, type, rings }] we współrzędnych PUWG 1992.
@@ -580,7 +701,7 @@
     const e0 = Math.floor(sw.e), n0 = Math.floor(sw.n), e1 = Math.ceil(ne.e), n1 = Math.ceil(ne.n);
     const sprint = o.scale <= 5000, features = [], notes = [];
     say('Pobieram wysokości terenu z GUGiK…');
-    let relief = '';
+    let relief = '', dtm = null;
     try {
       let raw = null, step = o.step;
       if (o.sheets && o.sheets.length) { // dokładna rzeźba z wczytanych arkuszy NMT
@@ -589,8 +710,19 @@
         say('Układam rzeźbę z wczytanych arkuszy NMT…');
         await new Promise((res) => setTimeout(res, 30));
         const g = demFromSheets(o.sheets, e0 - step * 2, n0 - step * 2, e1 + step * 2, n1 + step * 2, step);
-        if (g.cover >= 0.7) { raw = fillHoles(g); relief = `rzeźba z plików NMT, siatka co ${step} m` + (g.cover < 0.98 ? `; arkusze pokrywają ${Math.round(g.cover * 100)}% obszaru, reszta jest uzupełniona z sąsiednich wysokości` : ''); }
+        if (g.cover >= 0.7) { raw = fillHoles(g); dtm = raw; relief = `rzeźba z plików NMT, siatka co ${step} m` + (g.cover < 0.98 ? `; arkusze pokrywają ${Math.round(g.cover * 100)}% obszaru, reszta jest uzupełniona z sąsiednich wysokości` : ''); }
         else { notes.push(`Wczytane arkusze NMT pokrywają tylko ${Math.round(g.cover * 100)}% zaznaczonego obszaru, więc rzeźba pochodzi z usługi GUGiK. Sprawdź, czy to arkusze dla tego miejsca.`); step = o.step; }
+      }
+      if (!raw && o.proxy) { // pełny model terenu przez pośrednika: gęsta siatka bez setek zapytań
+        const km2 = (e1 - e0) * (n1 - n0) / 1e6;
+        step = km2 <= 0.6 ? 1 : km2 <= 4 ? 2 : 3;
+        try {
+          say('Pobieram model terenu z geoportalu…');
+          const g = await fetchModel('nmt', o.proxy, e0 - step * 2, n0 - step * 2, e1 + step * 2, n1 + step * 2, step, (v) => say(`Pobieram model terenu z geoportalu… ${Math.round(v * 100)}%`));
+          if (g.cover < 0.7) throw new Error('geoportal ma dane tylko dla ' + Math.round(g.cover * 100) + '% obszaru');
+          raw = fillHoles(g); dtm = raw;
+          relief = `rzeźba z modelu terenu geoportalu (przez pośrednika), siatka co ${step} m`;
+        } catch (err) { notes.push('Model terenu przez pośrednika nie zadziałał (' + err.message + '), więc rzeźba pochodzi z usługi punktowej.'); step = o.step; }
       }
       if (!raw) {
         const pad = step * 2;
@@ -602,6 +734,16 @@
       const lines = contours(smoothGrid(raw, Math.max(2, Math.min(10, Math.round(8 / step)))), o.interval);
       for (const c of lines) features.push({ kind: c.index ? 'indexcontour' : 'contour', type: 'line', rings: [c.pts] });
     } catch (err) { notes.push('Bez warstwic: ' + err.message); }
+    if (o.proxy && dtm && o.vegetation !== false) { // roślinność: model pokrycia terenu minus model terenu
+      try {
+        say('Pobieram model pokrycia terenu (roślinność)…');
+        const dsm = await fetchModel('nmpt', o.proxy, dtm.e0, dtm.n0, dtm.e0 + (dtm.w - 1) * dtm.step, dtm.n0 + (dtm.h - 1) * dtm.step, dtm.step, (v) => say(`Pobieram model pokrycia terenu (roślinność)… ${Math.round(v * 100)}%`));
+        if (dsm.cover < 0.7) throw new Error('geoportal ma model pokrycia tylko dla ' + Math.round(dsm.cover * 100) + '% obszaru');
+        const veg = vegetation(dtm, dsm);
+        features.unshift(...veg);
+        relief += '; roślinność z modelu pokrycia terenu (wysokość nad gruntem)';
+      } catch (err) { notes.push('Bez roślinności z modelu pokrycia: ' + err.message); }
+    }
     say('Pobieram obiekty z OpenStreetMap…');
     try { features.push(...osmFeatures(await fetchOsm(o.south, o.west, o.north, o.east), sprint)); } catch (err) { notes.push('Bez obiektów OSM: ' + err.message); }
     say('Zapisuję plik OCAD…');
@@ -613,7 +755,7 @@
     return res;
   }
 
-  const api = { PUWG92, toEN, parseAsc, demFromSheets, sheetNames, fetchHeights, smoothGrid, contours, fetchOsm, osmFeatures, clipFeatures, writeOcd, generate, WANT, KIND_PL };
+  const api = { PUWG92, toEN, fetchModel, vegetation, regions, parseAsc, demFromSheets, sheetNames, fetchHeights, smoothGrid, contours, fetchOsm, osmFeatures, clipFeatures, writeOcd, generate, WANT, KIND_PL };
   if (node) module.exports = api;
   else root.BnoMapGen = api;
 })(typeof self !== 'undefined' ? self : this);
