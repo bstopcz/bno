@@ -242,11 +242,11 @@
   const inRing = (r, x, y) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
   // Powierzchnie (z dziurami) dla maski 0/1 na siatce g: maskę rozmywamy, żeby granice były gładkie, i obrysowujemy.
   // minM2: najmniejsza powierzchnia obszaru i dziury. Zwraca [{ rings: [[E, N, ...], ...] }].
-  function regions(mask, g, blur, minM2) {
+  function regions(mask, g, blur, minM2, tolM) {
     let f = Float32Array.from(mask);
     f = smoothGrid({ w: g.w, h: g.h, z: f }, blur).z;
     const cellM2 = g.step * g.step;
-    let list = loops(f, g.w, g.h, 0.5).map((line) => { let pts = line; for (let k = 0; k < 2; k++) pts = chaikin(pts, true); pts = simplify(pts, 0.35); return { pts, area: Math.abs(ringArea(pts)) * cellM2 }; })
+    let list = loops(f, g.w, g.h, 0.5).map((line) => { let pts = line; for (let k = 0; k < 2; k++) pts = chaikin(pts, true); pts = simplify(pts, tolM ? tolM / g.step : 0.35); return { pts, area: Math.abs(ringArea(pts)) * cellM2 }; })
       .filter((l) => l.pts.length >= 4 && l.area >= minM2 * 0.6).sort((a, b) => b.area - a.area);
     // głębokość zagnieżdżenia: parzysta = obrys obszaru, nieparzysta = dziura w najmniejszym obszarze, który ją zawiera
     const outs = [];
@@ -483,6 +483,7 @@
   // obrysy przecinałyby jezdnię. Dlatego wszystkie pasy i place malujemy na jednej siatce, a potem obrysowujemy to, co wyszło:
   // powstaje jedna sieć ulic z dziurami na kwartały. Wypełnienie i krawędź to osobne obiekty (krawędź = symbol "krawędź nawierzchni").
   const MAX_PTS = 30000; // OCAD nie przyjmie obiektu o większej liczbie punktów
+  const EDGE_TOL = 0.7;  // [m] obrys sieci ulic upraszczamy na tyle, żeby schodki siatki na ukośnych ulicach zniknęły, a krawędzie były proste
   function unionPaved(list, e0, n0, e1, n1) {
     const km2 = (e1 - e0) * (n1 - n0) / 1e6, cell = km2 <= 1.5 ? 0.5 : 1;
     const w = Math.ceil((e1 - e0) / cell) + 1, h = Math.ceil((n1 - n0) / cell) + 1, mask = new Uint8Array(w * h);
@@ -514,7 +515,7 @@
       }
     }
     const g = { w, h, step: cell, e0, n0 }, out = [];
-    const full = regions(mask, g, 1, 12);
+    const full = regions(mask, g, 1, 12, EDGE_TOL);
     // krawędzie: każdy pierścień sieci (zewnętrzny i każdy kwartał) jako linia; kawałki leżące na ramce mapy pomijamy
     const onFrame = (x, y) => x <= e0 + cell || y <= n0 + cell || x >= e0 + (w - 2) * cell || y >= n0 + (h - 2) * cell;
     for (const reg of full) for (const ring of reg.rings) {
@@ -537,7 +538,7 @@
         const x0 = Math.max(0, tx * tw - lap), y0 = Math.max(0, ty * th - lap), x1 = Math.min(w, (tx + 1) * tw + lap), y1 = Math.min(h, (ty + 1) * th + lap);
         const sw = x1 - x0, sh = y1 - y0, sub = new Uint8Array(sw * sh);
         for (let y = 0; y < sh; y++) sub.set(mask.subarray((y0 + y) * w + x0, (y0 + y) * w + x1), y * sw);
-        fills.push(...regions(sub, { w: sw, h: sh, step: cell, e0: e0 + x0 * cell, n0: n0 + y0 * cell }, 1, 12));
+        fills.push(...regions(sub, { w: sw, h: sh, step: cell, e0: e0 + x0 * cell, n0: n0 + y0 * cell }, 1, 12, EDGE_TOL));
       }
     }
     for (const reg of fills) out.push({ kind: 'paved', type: 'area', rings: reg.rings });
@@ -633,7 +634,7 @@
   // ---------- krzywe zamiast łamanych ----------
   // Rodzaje obiektów zapisywane jako krzywe Béziera i kąt załamania (w stopniach), powyżej którego wierzchołek zostaje
   // ostrym rogiem. Budynki, płoty, mury i granice działek z OSM zostają z prostych odcinków.
-  const SMOOTH = { contour: 75, indexcontour: 75, open: 70, thicket: 70, rough: 70, marsh: 70, water: 70, paved: 50, pavededge: 50,
+  const SMOOTH = { contour: 75, indexcontour: 75, open: 70, thicket: 70, rough: 70, marsh: 70, water: 70, pavededge: 50,
     roadwide: 60, road: 60, track: 60, footpath: 60, smallpath: 60, faintpath: 60, river: 60, stream: 60, ditch: 60, railway: 60 };
   // Łamana pts ([[x, y], ...] w 0,01 mm) -> ciąg współrzędnych OCAD-a z punktami kontrolnymi krzywych (do tablicy out).
   // Krzywa przechodzi przez wszystkie wierzchołki; kierunek w wierzchołku to kierunek od poprzedniego do następnego punktu
@@ -723,13 +724,13 @@
     }
     // obiekty: współrzędne papieru w 0,01 mm względem środka (opts.e0, opts.n0)
     const k = 100000 / opts.scale; // 0,01 mm na metr terenu
-    const objs = [], counts = {};
+    const objs = [], counts = {}, tooBig = {};
     for (const f of features) {
       const sym = pick.get(f.kind);
       if (sym == null) { if (!missing.includes(f.kind)) missing.push(f.kind); continue; }
-      const coords = [];
+      let coords = [], plain = false;
       const smooth = SMOOTH[f.kind]; // kąt, powyżej którego załamanie zostaje ostrym rogiem; brak = obiekt z prostych odcinków
-      f.rings.forEach((r, ri) => {
+      const build = () => f.rings.forEach((r, ri) => {
         // punkty pierścienia w 0,01 mm, bez powtórzeń
         const pts = [];
         for (let i = 0; i < r.length; i += 2) {
@@ -738,11 +739,14 @@
           pts.push([x, y]);
         }
         const hole = ri > 0 ? 2 : 0; // znacznik początku dziury w powierzchni (przy pierwszym punkcie pierścienia)
-        if (smooth == null || pts.length < 3) { pts.forEach((q, i) => coords.push(q[0] << 8, (q[1] << 8) | (i === 0 ? hole : 0))); return; }
+        if (smooth == null || plain || pts.length < 3) { pts.forEach((q, i) => coords.push(q[0] << 8, (q[1] << 8) | (i === 0 ? hole : 0))); return; }
         bezier(pts, f.type === 'area' || (pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1]), smooth, coords, hole);
       });
-      const n = coords.length / 2;
-      if (n < (f.type === 'area' ? 3 : 2) || n > 32000) continue;
+      build();
+      let n = coords.length / 2;
+      if (n > 32000 && smooth != null) { coords = []; plain = true; build(); n = coords.length / 2; } // krzywe potrajają liczbę punktów
+      if (n > 32000) { tooBig[f.kind] = (tooBig[f.kind] || 0) + 1; continue; }
+      if (n < (f.type === 'area' ? 3 : 2)) continue;
       objs.push({ sym, type: f.type === 'area' ? 3 : 2, coords });
       counts[f.kind] = (counts[f.kind] || 0) + 1;
     }
@@ -811,7 +815,7 @@
     });
     const used = {};
     for (const [kind, num] of pick) if (num != null && counts[kind]) used[kind] = (num / 1000).toFixed(3);
-    return { buffer: out.buffer, report: { set, counts, missing, used, symbols: syms.length, objects: objs.length } };
+    return { buffer: out.buffer, report: { set, counts, missing, used, tooBig, symbols: syms.length, objects: objs.length } };
   }
 
   // ---------- całość: prostokąt w WGS84 -> plik OCAD ----------
