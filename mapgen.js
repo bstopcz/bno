@@ -386,7 +386,7 @@
     const bb = `(${south},${west},${north},${east})`;
     const q = `[out:json][timeout:60];(way["highway"]${bb};way["building"]${bb};relation["building"]${bb};way["barrier"]${bb};way["waterway"]${bb};`
       + `way["natural"~"water|wetland|grassland|heath|scrub"]${bb};relation["natural"="water"]${bb};way["landuse"]${bb};relation["landuse"]${bb};`
-      + `way["leisure"~"park|pitch|garden|playground"]${bb};way["railway"="rail"]${bb};way["power"="line"]${bb};way["access"="private"]${bb};);out geom;`;
+      + `way["leisure"~"park|pitch|garden|playground"]${bb};way["railway"="rail"]${bb};way["power"="line"]${bb};way["access"="private"]${bb};way["amenity"~"^(school|kindergarten)$"]${bb};relation["amenity"~"^(school|kindergarten)$"]${bb};);out geom;`;
     let last = null;
     for (const url of OVERPASS) {
       const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null, timer = ctl && setTimeout(() => ctl.abort(), OVERPASS_WAIT);
@@ -423,7 +423,7 @@
         if (!rings) { for (const o of outer) classifyArea(t, [o]); continue; }
         closed = true;
       } else continue;
-      if (t.building && closed) { area('building', rings); continue; }
+      if (t.building && closed) { if (rings.length && rings[0].length >= 6) out.push({ kind: 'building', type: 'area', rings, tag: t.building }); continue; }
       if (t.highway) {
         const h = t.highway;
         if (/^(proposed|construction|platform|bus_stop|rest_area|services|elevator|corridor|razed|abandoned)$/.test(h)) continue;
@@ -455,6 +455,7 @@
     function classifyArea(t, rings) {
       if (t.natural === 'water' || t.landuse === 'reservoir' || t.landuse === 'basin') return area('water', rings);
       if (t.natural === 'wetland') return area('marsh', rings);
+      if (/^(school|kindergarten)$/.test(t.amenity || '')) return area('private', rings); // teren szkoły jest zwykle ogrodzony
       if (t.access === 'private' || PRIVATE_USE.test(t.landuse || '') || t.leisure === 'garden') { if (!sprint || t.access === 'private' || /^(allotments|cemetery|military|industrial|construction)$/.test(t.landuse || '')) area('private', rings); return; }
       if (/^(farmland|orchard|vineyard|plant_nursery)$/.test(t.landuse || '')) return area('cult', rings);
       if (OPEN_USE.test(t.landuse || '') || /^(park|pitch|playground)$/.test(t.leisure || '') || t.natural === 'grassland') return area('open', rings);
@@ -542,6 +543,86 @@
       }
     }
     for (const reg of fills) out.push({ kind: 'paved', type: 'area', rings: reg.rings });
+    return out;
+  }
+
+
+  // ---------- tereny prywatne i płoty z działek ewidencyjnych (sprint) ----------
+  // Płotów nie ma w żadnych publicznych danych wektorowych, ale da się je wywnioskować: działka z domem jednorodzinnym
+  // jest prawie zawsze ogrodzona. Dla każdego takiego budynku pytamy usługę ULDK (GUGiK) o działkę, na której stoi,
+  // sąsiednie działki sklejamy w jeden teren prywatny (oliwkowy), a jego obrys rysujemy jako płot. To zgadywanie,
+  // nie pomiar: bram, furtek i nieogrodzonych posesji stąd nie widać.
+  const ULDK = 'https://uldk.gugik.gov.pl/?request=GetParcelByXY&result=geom_wkt&xy=';
+  const HOUSE = /^(house|detached|semidetached_house|terrace|bungalow|farm|cabin|allotment_house|garage|garages|shed|hut|static_caravan)$/;
+  const PARCEL_M2 = [120, 6000]; // działka mniejsza albo większa niż typowa posesja nie jest brana (np. droga, pole, park)
+  const MAX_PARCELS = 700;
+  const ringAreaM2 = (r) => { let a = 0; for (let i = 0, n = r.length / 2; i < n; i++) { const j = (i + 1) % n; a += r[2 * i] * r[2 * j + 1] - r[2 * j] * r[2 * i + 1]; } return Math.abs(a / 2); };
+  const inFlat = (r, x, y) => { let c = false; for (let i = 0, n = r.length / 2, j = n - 1; i < n; j = i++) { const ax = r[2 * i], ay = r[2 * i + 1], bx = r[2 * j], by = r[2 * j + 1]; if ((ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) c = !c; } return c; };
+  async function fetchParcels(features, e0, n0, e1, n1, onProgress) {
+    // budynki, które uznajemy za posesje: wyraźnie oznaczone domy, a budynki bez rodzaju tylko gdy są małe (do 300 m2)
+    const pts = [];
+    for (const f of features) {
+      if (f.kind !== 'building') continue;
+      const r = f.rings[0], area = ringAreaM2(r), tag = f.tag || 'yes';
+      if (!(HOUSE.test(tag) || ((tag === 'yes' || tag === 'residential') && area < 300))) continue;
+      let cx = 0, cy = 0;
+      for (let i = 0; i < r.length; i += 2) { cx += r[i]; cy += r[i + 1]; }
+      cx /= r.length / 2; cy /= r.length / 2;
+      if (cx > e0 && cx < e1 && cy > n0 && cy < n1) pts.push([cx, cy]);
+    }
+    const parcels = [], skipped = Math.max(0, pts.length - MAX_PARCELS);
+    const todo = pts.slice(0, MAX_PARCELS);
+    let next = 0, done = 0, failed = 0;
+    async function worker() {
+      while (next < todo.length) {
+        const [x, y] = todo[next++];
+        if (!parcels.some((p) => inFlat(p, x, y))) { // sąsiedni budynek mógł już dać tę działkę (dom i garaż)
+          try {
+            const r = await fetch(ULDK + x.toFixed(2) + ',' + y.toFixed(2));
+            const text = await r.text(), m = /POLYGON\s*\(\(([^)]+)\)/.exec(text);
+            if (r.ok && m) {
+              const ring = [];
+              for (const pair of m[1].split(',')) { const q = pair.trim().split(/\s+/); ring.push(parseFloat(q[0]), parseFloat(q[1])); }
+              const a = ringAreaM2(ring);
+              if (ring.length >= 6 && a >= PARCEL_M2[0] && a <= PARCEL_M2[1] && !parcels.some((p) => p[0] === ring[0] && p[1] === ring[1])) parcels.push(ring);
+            } else failed++;
+          } catch (err) { failed++; }
+        }
+        if (onProgress) onProgress(++done / todo.length);
+      }
+    }
+    await Promise.all(Array.from({ length: 6 }, worker));
+    return { parcels, asked: todo.length, failed, skipped };
+  }
+  // Sklejenie działek i innych terenów zamkniętych (szkoły, ogródki działkowe, zakłady z OSM) w tereny prywatne z płotem na obrysie.
+  function unionPrivate(rings, e0, n0, e1, n1) {
+    const km2 = (e1 - e0) * (n1 - n0) / 1e6, cell = km2 <= 1.5 ? 0.5 : 1;
+    const w = Math.ceil((e1 - e0) / cell) + 1, h = Math.ceil((n1 - n0) / cell) + 1, mask = new Uint8Array(w * h);
+    for (const r of rings) {
+      const pts = [];
+      for (let i = 0; i < r.length; i += 2) pts.push([(r[i] - e0) / cell, (r[i + 1] - n0) / cell]);
+      let ymin = Infinity, ymax = -Infinity;
+      for (const p of pts) { if (p[1] < ymin) ymin = p[1]; if (p[1] > ymax) ymax = p[1]; }
+      for (let y = Math.max(0, Math.ceil(ymin)); y <= Math.min(h - 1, Math.floor(ymax)); y++) {
+        const xs = [];
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const a = pts[i], b = pts[j]; if ((a[1] > y) !== (b[1] > y)) xs.push(a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1])); }
+        xs.sort((p, q) => p - q);
+        for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.max(0, Math.ceil(xs[k])); x <= Math.min(w - 1, Math.floor(xs[k + 1])); x++) mask[y * w + x] = 1;
+      }
+    }
+    const g = { w, h, step: cell, e0, n0 }, out = [];
+    const onFrame = (x, y) => x <= e0 + cell || y <= n0 + cell || x >= e0 + (w - 2) * cell || y >= n0 + (h - 2) * cell;
+    for (const reg of regions(mask, g, 1, 80, EDGE_TOL)) {
+      const pts = reg.rings.reduce((acc, r) => acc + r.length / 2, 0);
+      if (pts <= MAX_PTS) out.push({ kind: 'private', type: 'area', rings: reg.rings });
+      else for (const r of reg.rings.slice(0, 1)) out.push({ kind: 'private', type: 'area', rings: [r] }); // ogromny teren: bez dziur, żeby zmieścił się w obiekcie
+      for (const ring of reg.rings) { // płot po obrysie; kawałki na ramce mapy pomijamy
+        let cur = [];
+        const flush = () => { if (cur.length >= 4) out.push({ kind: 'fence', type: 'line', rings: [cur] }); cur = []; };
+        for (let i = 0; i < ring.length; i += 2) { if (onFrame(ring[i], ring[i + 1])) { flush(); continue; } cur.push(ring[i], ring[i + 1]); }
+        flush();
+      }
+    }
     return out;
   }
 
@@ -871,6 +952,23 @@
     }
     say('Pobieram obiekty z OpenStreetMap…');
     try { features.push(...osmFeatures(await fetchOsm(o.south, o.west, o.north, o.east), sprint)); } catch (err) { notes.push('Bez obiektów OSM: ' + err.message); }
+    let parcelInfo = '';
+    if (sprint && o.parcels !== false) { // tereny prywatne i płoty z działek ewidencyjnych
+      try {
+        say('Pobieram działki ewidencyjne (tereny prywatne i płoty)…');
+        const got = await fetchParcels(features, e0, n0, e1, n1, (v) => say(`Pobieram działki ewidencyjne (tereny prywatne i płoty)… ${Math.round(v * 100)}%`));
+        const closedOsm = features.filter((f) => f.kind === 'private');
+        const rings = got.parcels.concat(closedOsm.map((f) => f.rings[0]));
+        if (rings.length) {
+          const merged = unionPrivate(rings, e0, n0, e1, n1), rest = features.filter((f) => f.kind !== 'private');
+          features.length = 0;
+          features.push(...rest, ...merged);
+        }
+        parcelInfo = `tereny prywatne i płoty z ${got.parcels.length} działek ewidencyjnych (zapytań ${got.asked}` + (got.failed ? `, bez odpowiedzi ${got.failed}` : '') + ')'
+          + (closedOsm.length ? ` oraz ${closedOsm.length} terenów zamkniętych z OpenStreetMap` : '');
+        if (got.skipped) notes.push(`Budynków jednorodzinnych jest więcej niż ${MAX_PARCELS}; ${got.skipped} nie sprawdziłem. Zaznacz mniejszy obszar, żeby objąć wszystkie.`);
+      } catch (err) { notes.push('Bez terenów prywatnych z działek: ' + err.message); }
+    }
     if (sprint && features.some((f) => f.kind === 'pavedline' || f.kind === 'paved')) { // ulice i place jako jedna sieć z krawędzią
       say('Składam sieć ulic…');
       await new Promise((res) => setTimeout(res, 30));
@@ -883,11 +981,12 @@
     const res = writeOcd(o.template, clipped, { scale: o.scale, e0: (e0 + e1) / 2, n0: (n0 + n1) / 2 });
     res.report.notes = notes;
     res.report.relief = relief;
+    res.report.parcels = parcelInfo;
     res.report.sizeM = [e1 - e0, n1 - n0];
     return res;
   }
 
-  const api = { PUWG92, toEN, bezier, unionPaved, fetchModel, vegetation, regions, parseAsc, demFromSheets, sheetNames, fetchHeights, smoothGrid, contours, fetchOsm, osmFeatures, clipFeatures, writeOcd, generate, WANT, KIND_PL };
+  const api = { PUWG92, toEN, fetchParcels, unionPrivate, bezier, unionPaved, fetchModel, vegetation, regions, parseAsc, demFromSheets, sheetNames, fetchHeights, smoothGrid, contours, fetchOsm, osmFeatures, clipFeatures, writeOcd, generate, WANT, KIND_PL };
   if (node) module.exports = api;
   else root.BnoMapGen = api;
 })(typeof self !== 'undefined' ? self : this);

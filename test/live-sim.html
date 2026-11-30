@@ -713,6 +713,7 @@
       <option value="5" selected>5 m</option>
     </select>
   </label>
+  <label class="mode" style="display:flex;gap:8px;align-items:center"><input id="mparc" type="checkbox" checked style="width:auto"> Sprint: tereny prywatne (oliwkowe) i płoty z działek ewidencyjnych</label>
   <label class="mode">Rzeźba z usługi GUGiK (gdy nie wczytasz arkuszy NMT):
     <select id="mrelief">
       <option value="fast">szybka – siatka co 4–10 m</option>
@@ -769,6 +770,10 @@
           narysował daną okolicę: budynki i drogi są zwykle kompletne, ścieżki w lesie różnie, płotów często brakuje.</li>
       <li><b>Tereny prywatne</b> (oliwkowe) – z oznaczeń zabudowy, ogródków działkowych, terenów przemysłowych i wojskowych w OpenStreetMap.
           Na mapie sprinterskiej oliwkowe są tylko tereny wyraźnie zamknięte; resztę trzeba dorysować.</li>
+      <li><b>Tereny prywatne i płoty w sprincie</b> (opcja do odznaczenia) – płotów nie ma w żadnych publicznych danych, więc apka je wnioskuje.
+          Dla każdego domu jednorodzinnego (albo małego budynku bez podanego rodzaju) pyta ewidencję gruntów GUGiK o działkę, na której stoi.
+          Sąsiednie działki skleja w oliwkowy teren prywatny, a po jego obrysie rysuje płot. Tak samo traktuje szkoły, przedszkola, ogródki działkowe
+          i zakłady oznaczone w OpenStreetMap. Dobrze działa na osiedlach domów, słabiej w centrum. Bram, furtek i posesji bez ogrodzenia stąd nie widać.</li>
       <li><b>Sprint</b> – ulice, chodniki i place są łączone w jedną sieć powierzchni utwardzonej z czarną krawędzią; budynki mają czarną obwódkę.
           Szerokość ulicy wynika z rodzaju drogi w OpenStreetMap (to przybliżenie, nie pomiar), więc krawędzie trzeba potem poprawić według terenu.</li>
       <li><b>Roślinność</b> (tylko z pośrednikiem) – z różnicy modelu pokrycia terenu i modelu terenu, czyli z wysokości tego, co rośnie: poniżej 1 m teren otwarty (żółty),

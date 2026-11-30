@@ -187,7 +187,7 @@
     const t0 = Date.now();
     try {
       const tpl = template || await loadBuiltin(kind());
-      const res = await G.generate(Object.assign({}, area, { scale: +$('mtype').value, interval: parseFloat($('mint').value), step: stepFor(km2), template: tpl, sheets, proxy: proxy(), vegetation: $('mveg').checked, onStatus: status }));
+      const res = await G.generate(Object.assign({}, area, { scale: +$('mtype').value, interval: parseFloat($('mint').value), step: stepFor(km2), template: tpl, sheets, proxy: proxy(), vegetation: $('mveg').checked, parcels: $('mparc').checked, onStatus: status }));
       const rep = res.report, name = ($('mname').value.trim() || 'mapa').replace(/[^\w\-ąćęłńóśźżĄĆĘŁŃÓŚŹŻ ]+/g, '_');
       if (fileUrl) URL.revokeObjectURL(fileUrl);
       fileUrl = URL.createObjectURL(new Blob([res.buffer], { type: 'application/octet-stream' }));
@@ -201,6 +201,7 @@
       if (rep.tooBig && Object.keys(rep.tooBig).length) add('UWAGA: pominięte obiekty, bo miały więcej punktów, niż przyjmuje OCAD: ' + Object.keys(rep.tooBig).map((k) => `${G.KIND_PL[k] || k} ${rep.tooBig[k]}`).join(', ') + '. Zaznacz mniejszy obszar.');
       if (rep.missing.length) add('Pominięte, bo wzorzec nie ma odpowiedniego symbolu: ' + rep.missing.map((k) => G.KIND_PL[k] || k).join(', ') + '.');
       if (rep.relief) add('Rzeźba: ' + rep.relief + '.');
+      if (rep.parcels) add('Sprint: ' + rep.parcels + '. To przybliżenie: sprawdź w terenie bramy, furtki i posesje bez ogrodzenia.');
       for (const n of rep.notes) add('UWAGA: ' + n);
       add('Georeferencja: PUWG 1992 (EPSG 2180), mapa zorientowana na północ siatki. Źródła do podania na mapie: wysokości – GUGiK; obiekty – © autorzy OpenStreetMap (licencja ODbL).');
       try { preview(res.buffer); } catch (err) { $('mpreview').hidden = true; add('Podglądu nie udało się narysować: ' + err.message); }
