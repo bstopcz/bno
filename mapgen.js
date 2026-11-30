@@ -334,7 +334,7 @@
         const closed = key(line[0][0], line[0][1]) === key(line[line.length - 1][0], line[line.length - 1][1]);
         let pts = line.map((p) => [e0 + p[0] * step, n0 + p[1] * step]);
         for (let pass = 0; pass < 2; pass++) pts = chaikin(pts, closed);
-        pts = simplify(pts, Math.max(0.25, step * 0.08));
+        pts = simplify(pts, Math.max(0.4, step * 0.12));
         let len = 0;
         for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
         // okruchy; zamknięta pętla o obwodzie poniżej 60 m (kilkanaście metrów średnicy) to w płaskim terenie zwykle szum modelu, nie górka
@@ -630,6 +630,43 @@
     faintpath: 'ścieżki słabo widoczne', paved: 'powierzchnie utwardzone', pavededge: 'krawędzie ulic', building: 'budynki', fence: 'płoty', wall: 'mury', hedge: 'żywopłoty', private: 'tereny prywatne',
     water: 'wody stojące', river: 'rzeki', stream: 'strumienie', ditch: 'rowy', marsh: 'bagna', open: 'teren otwarty', thicket: 'zarośla i młodniki', rough: 'teren otwarty nierówny', cult: 'pola uprawne', railway: 'tory', powerline: 'linie energetyczne' };
 
+  // ---------- krzywe zamiast łamanych ----------
+  // Rodzaje obiektów zapisywane jako krzywe Béziera i kąt załamania (w stopniach), powyżej którego wierzchołek zostaje
+  // ostrym rogiem. Budynki, płoty, mury i granice działek z OSM zostają z prostych odcinków.
+  const SMOOTH = { contour: 75, indexcontour: 75, open: 70, thicket: 70, rough: 70, marsh: 70, water: 70, paved: 50, pavededge: 50,
+    roadwide: 60, road: 60, track: 60, footpath: 60, smallpath: 60, faintpath: 60, river: 60, stream: 60, ditch: 60, railway: 60 };
+  // Łamana pts ([[x, y], ...] w 0,01 mm) -> ciąg współrzędnych OCAD-a z punktami kontrolnymi krzywych (do tablicy out).
+  // Krzywa przechodzi przez wszystkie wierzchołki; kierunek w wierzchołku to kierunek od poprzedniego do następnego punktu
+  // (splajn Catmulla-Roma), a długość "ramion" to jedna trzecia odcinka. Wierzchołek o załamaniu większym niż cornerDeg
+  // dostaje znacznik rogu i krzywa dochodzi do niego prosto, żeby prawdziwe narożniki (róg ulicy) nie robiły się obłe.
+  function bezier(pts, closed, cornerDeg, out, firstFlag) {
+    const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+    if (closed && same(pts[0], pts[pts.length - 1])) pts = pts.slice(0, -1);
+    const n = pts.length;
+    if (n < 3) { pts.forEach((q, i) => out.push(q[0] << 8, (q[1] << 8) | (i === 0 ? firstFlag : 0))); return; }
+    const cosLimit = Math.cos(cornerDeg * Math.PI / 180), dir = new Array(n), corner = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = pts[closed ? (i + n - 1) % n : Math.max(0, i - 1)], b = pts[closed ? (i + 1) % n : Math.min(n - 1, i + 1)], c = pts[i];
+      const ux = c[0] - a[0], uy = c[1] - a[1], vx = b[0] - c[0], vy = b[1] - c[1], lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
+      if (!closed && (i === 0 || i === n - 1)) { corner[i] = 1; continue; } // koniec linii: ramię po prostej
+      if (!lu || !lv || (ux * vx + uy * vy) / (lu * lv) < cosLimit) { corner[i] = 1; continue; }
+      const tx = b[0] - a[0], ty = b[1] - a[1], lt = Math.hypot(tx, ty) || 1;
+      dir[i] = [tx / lt, ty / lt];
+    }
+    const segs = closed ? n : n - 1;
+    out.push(pts[0][0] << 8, (pts[0][1] << 8) | firstFlag | (corner[0] && closed ? 1 : 0));
+    for (let i = 0; i < segs; i++) {
+      const j = (i + 1) % n, a = pts[i], b = pts[j], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (!(corner[i] && corner[j]) && len > 2) { // odcinek między dwoma rogami zostaje prostą
+        const arm = len / 3, sx = (b[0] - a[0]) / len, sy = (b[1] - a[1]) / len;
+        const d1 = corner[i] ? [sx, sy] : dir[i], d2 = corner[j] ? [sx, sy] : dir[j];
+        out.push((Math.round(a[0] + d1[0] * arm) << 8) | 1, Math.round(a[1] + d1[1] * arm) << 8); // pierwszy punkt kontrolny
+        out.push((Math.round(b[0] - d2[0] * arm) << 8) | 2, Math.round(b[1] - d2[1] * arm) << 8); // drugi punkt kontrolny
+      }
+      out.push(b[0] << 8, (b[1] << 8) | (corner[j] && (closed || j < n - 1) ? 1 : 0));
+    }
+  }
+
   // ---------- zapis pliku OCAD ----------
   // template: ArrayBuffer pliku-wzorca (OCAD 10 albo 11). features: [{ kind, type, rings }] we współrzędnych PUWG 1992.
   // opts: { scale, e0, n0 (punkt, który ma leżeć w środku papieru) }. Zwraca { buffer, report: { counts, missing, set } }.
@@ -691,13 +728,18 @@
       const sym = pick.get(f.kind);
       if (sym == null) { if (!missing.includes(f.kind)) missing.push(f.kind); continue; }
       const coords = [];
+      const smooth = SMOOTH[f.kind]; // kąt, powyżej którego załamanie zostaje ostrym rogiem; brak = obiekt z prostych odcinków
       f.rings.forEach((r, ri) => {
+        // punkty pierścienia w 0,01 mm, bez powtórzeń
+        const pts = [];
         for (let i = 0; i < r.length; i += 2) {
           const x = Math.round((r[i] - opts.e0) * k), y = Math.round((r[i + 1] - opts.n0) * k);
-          if (coords.length && ri === (coords.ring || 0) && coords[coords.length - 2] >> 8 === x && coords[coords.length - 1] >> 8 === y) continue; // powtórzony punkt
-          coords.push(x << 8, (y << 8) | (ri > 0 && i === 0 ? 2 : 0)); // znacznik początku dziury w powierzchni
-          coords.ring = ri;
+          if (pts.length && pts[pts.length - 1][0] === x && pts[pts.length - 1][1] === y) continue;
+          pts.push([x, y]);
         }
+        const hole = ri > 0 ? 2 : 0; // znacznik początku dziury w powierzchni (przy pierwszym punkcie pierścienia)
+        if (smooth == null || pts.length < 3) { pts.forEach((q, i) => coords.push(q[0] << 8, (q[1] << 8) | (i === 0 ? hole : 0))); return; }
+        bezier(pts, f.type === 'area' || (pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1]), smooth, coords, hole);
       });
       const n = coords.length / 2;
       if (n < (f.type === 'area' ? 3 : 2) || n > 32000) continue;
@@ -841,7 +883,7 @@
     return res;
   }
 
-  const api = { PUWG92, toEN, unionPaved, fetchModel, vegetation, regions, parseAsc, demFromSheets, sheetNames, fetchHeights, smoothGrid, contours, fetchOsm, osmFeatures, clipFeatures, writeOcd, generate, WANT, KIND_PL };
+  const api = { PUWG92, toEN, bezier, unionPaved, fetchModel, vegetation, regions, parseAsc, demFromSheets, sheetNames, fetchHeights, smoothGrid, contours, fetchOsm, osmFeatures, clipFeatures, writeOcd, generate, WANT, KIND_PL };
   if (node) module.exports = api;
   else root.BnoMapGen = api;
 })(typeof self !== 'undefined' ? self : this);
