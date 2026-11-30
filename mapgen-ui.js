@@ -40,7 +40,7 @@
       if (!corner) { // pierwszy róg: zostaje na mapie jako kropka, a za kursorem ciągnie się ramka przyszłego obszaru
         clearMarks();
         corner = e.latlng; area = null;
-        mark = L.circleMarker(corner, { radius: 7, color: '#a000c8', weight: 3, fillColor: '#fff', fillOpacity: 1 }).addTo(map);
+        mark = L.circleMarker(corner, DOT).addTo(map);
         showArea(); showSteps();
         return;
       }
@@ -61,8 +61,9 @@
   }
 
   // Kroki zaznaczania: widać, na którym etapie jesteś i czy kliknięcie zostało przyjęte.
-  let mark = null, ghost = null;
-  function clearMarks() { for (const m of [mark, ghost, rect]) if (m) m.remove(); mark = ghost = rect = null; }
+  let mark = null, ghost = null, dots = [];
+  const DOT = { radius: 9, color: '#a000c8', weight: 4, fillColor: '#ffeb3b', fillOpacity: 1, interactive: false }; // duża, kontrastowa kropka w klikniętym rogu
+  function clearMarks() { for (const m of [mark, ghost, rect].concat(dots)) if (m) m.remove(); mark = ghost = rect = null; dots = []; }
   function showSteps() {
     const step = area ? 3 : corner ? 2 : 1;
     $('mstep1').textContent = step > 1 ? '1. Pierwszy róg zaznaczony ✓' : '1. Kliknij na mapie pierwszy róg obszaru';
@@ -74,7 +75,11 @@
   function sizeOf(a) { const sw = G.toEN(a.south, a.west), ne = G.toEN(a.north, a.east); return { w: ne.e - sw.e, h: ne.n - sw.n }; }
   function setArea(south, west, north, east) {
     area = { south, west, north, east };
-    if (map) { clearMarks(); rect = L.rectangle([[south, west], [north, east]], { color: '#a000c8', weight: 2, fillOpacity: 0.08 }).addTo(map); }
+    if (map) {
+      clearMarks();
+      rect = L.rectangle([[south, west], [north, east]], { color: '#a000c8', weight: 3, fillOpacity: 0.1 }).addTo(map);
+      dots = [[south, west], [south, east], [north, west], [north, east]].map((p) => L.circleMarker(p, DOT).addTo(map)); // kropki w czterech rogach gotowego obszaru
+    }
     showArea(); showSteps();
   }
   // Odstęp siatki wysokości: gęściej na małym obszarze, rzadziej na dużym (liczba zapytań rośnie z powierzchnią).

@@ -39,7 +39,10 @@ self.addEventListener('fetch', (e) => {
     const fallback = () => caches.match(req, { ignoreSearch: req.mode === 'navigate', ignoreVary: true })
       .then((hit) => hit || (req.mode === 'navigate' ? caches.match('index.html') : undefined));
     const timer = setTimeout(() => fallback().then((hit) => { if (hit && !done) { done = true; resolve(hit); } }), 3000);
-    fetch(req).then((res) => {
+    // Pliki kodu pobieramy z pominięciem pamięci przeglądarki: serwer pozwala trzymać je 10 minut, przez co po aktualizacji
+    // strona potrafiła dostać nowy index.html i stary skrypt (np. pasek kroków bez działających kroków).
+    const fresh = req.mode === 'navigate' ? fetch(req) : fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' });
+    fresh.then((res) => {
       clearTimeout(timer);
       put(req, res);
       if (!done) { done = true; resolve(res); }
