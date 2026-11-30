@@ -337,7 +337,8 @@
         pts = simplify(pts, Math.max(0.25, step * 0.08));
         let len = 0;
         for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
-        if (len < (closed ? step * 8 : step * 5)) continue; // okruchy
+        // okruchy; zamknięta pętla o obwodzie poniżej 60 m (kilkanaście metrów średnicy) to w płaskim terenie zwykle szum modelu, nie górka
+        if (len < (closed ? Math.max(60, step * 8) : step * 5)) continue;
         out.push({ level, index: Math.round(level / interval) % 5 === 0, closed, pts: pts.flat() });
       }
     }
@@ -428,7 +429,7 @@
         if (/^(proposed|construction|platform|bus_stop|rest_area|services|elevator|corridor|razed|abandoned)$/.test(h)) continue;
         if (closed && (t.area === 'yes' || h === 'pedestrian' && t.area !== 'no')) { area('paved', rings); continue; }
         const unpaved = /^(unpaved|ground|dirt|earth|grass|sand|gravel|fine_gravel|compacted|mud|woodchips)$/.test(t.surface || '') || (h === 'path' && !t.surface) || h === 'track' || h === 'bridleway';
-        if (sprint && !unpaved) { const w = ROAD_W[h] || 4; area('paved', [buffer(rings[0], w / 2)]); continue; }
+        if (sprint && !unpaved) { if (rings[0].length >= 4) out.push({ kind: 'pavedline', type: 'line', width: ROAD_W[h] || 4, rings: [rings[0]] }); continue; }
         const major = /^(motorway|trunk|primary|secondary|tertiary)/.test(h), street = /^(residential|unclassified|living_street|service|pedestrian|road)/.test(h);
         if (sprint && (major || street)) line('track', rings[0]); // w zestawie sprinterskim nie ma linii drogi: nieutwardzona ulica to droga gruntowa
         else if (major) line('roadwide', rings[0]);
@@ -473,6 +474,73 @@
     }
     const out = left.slice();
     for (let i = n - 1; i >= 0; i--) out.push(right[2 * i], right[2 * i + 1]);
+    return out;
+  }
+
+
+  // ---------- ulice w sprincie: jedna sieć z obwódką ----------
+  // Ulice z OSM to osie z szerokością zależną od rodzaju drogi. Gdyby każdą narysować osobnym pasem z obrysem, na skrzyżowaniach
+  // obrysy przecinałyby jezdnię. Dlatego wszystkie pasy i place malujemy na jednej siatce, a potem obrysowujemy to, co wyszło:
+  // powstaje jedna sieć ulic z dziurami na kwartały. Wypełnienie i krawędź to osobne obiekty (krawędź = symbol "krawędź nawierzchni").
+  const MAX_PTS = 30000; // OCAD nie przyjmie obiektu o większej liczbie punktów
+  function unionPaved(list, e0, n0, e1, n1) {
+    const km2 = (e1 - e0) * (n1 - n0) / 1e6, cell = km2 <= 1.5 ? 0.5 : 1;
+    const w = Math.ceil((e1 - e0) / cell) + 1, h = Math.ceil((n1 - n0) / cell) + 1, mask = new Uint8Array(w * h);
+    for (const f of list) {
+      const r = f.rings[0];
+      if (f.kind === 'pavedline') { // pas o połowie szerokości rad wokół każdego odcinka osi (z zaokrąglonymi końcami)
+        const rad = f.width / 2 / cell;
+        for (let i = 0; i + 3 < r.length; i += 2) {
+          const ax = (r[i] - e0) / cell, ay = (r[i + 1] - n0) / cell, bx = (r[i + 2] - e0) / cell, by = (r[i + 3] - n0) / cell;
+          const x0 = Math.max(0, Math.floor(Math.min(ax, bx) - rad)), x1 = Math.min(w - 1, Math.ceil(Math.max(ax, bx) + rad));
+          const y0 = Math.max(0, Math.floor(Math.min(ay, by) - rad)), y1 = Math.min(h - 1, Math.ceil(Math.max(ay, by) + rad));
+          const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy || 1e-9;
+          for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+            const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2)), px = ax + t * dx - x, py = ay + t * dy - y;
+            if (px * px + py * py <= rad * rad) mask[y * w + x] = 1;
+          }
+        }
+      } else { // plac albo inna powierzchnia utwardzona: wypełnienie wielokąta wierszami
+        const pts = [];
+        for (let i = 0; i < r.length; i += 2) pts.push([(r[i] - e0) / cell, (r[i + 1] - n0) / cell]);
+        let ymin = Infinity, ymax = -Infinity;
+        for (const p of pts) { if (p[1] < ymin) ymin = p[1]; if (p[1] > ymax) ymax = p[1]; }
+        for (let y = Math.max(0, Math.ceil(ymin)); y <= Math.min(h - 1, Math.floor(ymax)); y++) {
+          const xs = [];
+          for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const a = pts[i], b = pts[j]; if ((a[1] > y) !== (b[1] > y)) xs.push(a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1])); }
+          xs.sort((p, q) => p - q);
+          for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.max(0, Math.ceil(xs[k])); x <= Math.min(w - 1, Math.floor(xs[k + 1])); x++) mask[y * w + x] = 1;
+        }
+      }
+    }
+    const g = { w, h, step: cell, e0, n0 }, out = [];
+    const full = regions(mask, g, 1, 12);
+    // krawędzie: każdy pierścień sieci (zewnętrzny i każdy kwartał) jako linia; kawałki leżące na ramce mapy pomijamy
+    const onFrame = (x, y) => x <= e0 + cell || y <= n0 + cell || x >= e0 + (w - 2) * cell || y >= n0 + (h - 2) * cell;
+    for (const reg of full) for (const ring of reg.rings) {
+      let cur = [];
+      const flush = () => { if (cur.length >= 4) out.push({ kind: 'pavededge', type: 'line', rings: [cur] }); cur = []; };
+      for (let i = 0; i < ring.length; i += 2) {
+        if (onFrame(ring[i], ring[i + 1])) { flush(); continue; }
+        cur.push(ring[i], ring[i + 1]);
+        if (cur.length >= MAX_PTS) { flush(); cur.push(ring[i], ring[i + 1]); }
+      }
+      flush();
+    }
+    // wypełnienie: gdy sieć jest za duża na jeden obiekt, dzielimy siatkę na kafle (z zakładką, żeby nie było szpar)
+    const count = (reg) => reg.rings.reduce((acc, r) => acc + r.length / 2, 0);
+    let fills = full;
+    for (let parts = 2; fills.some((reg) => count(reg) > MAX_PTS) && parts <= 16; parts *= 2) {
+      fills = [];
+      const tw = Math.ceil(w / parts), th = Math.ceil(h / parts), lap = 3;
+      for (let ty = 0; ty < parts; ty++) for (let tx = 0; tx < parts; tx++) {
+        const x0 = Math.max(0, tx * tw - lap), y0 = Math.max(0, ty * th - lap), x1 = Math.min(w, (tx + 1) * tw + lap), y1 = Math.min(h, (ty + 1) * th + lap);
+        const sw = x1 - x0, sh = y1 - y0, sub = new Uint8Array(sw * sh);
+        for (let y = 0; y < sh; y++) sub.set(mask.subarray((y0 + y) * w + x0, (y0 + y) * w + x1), y * sw);
+        fills.push(...regions(sub, { w: sw, h: sh, step: cell, e0: e0 + x0 * cell, n0: n0 + y0 * cell }, 1, 12));
+      }
+    }
+    for (const reg of fills) out.push({ kind: 'paved', type: 'area', rings: reg.rings });
     return out;
   }
 
@@ -540,6 +608,7 @@
     smallpath:    { type: 2, isom2017: [506, 505], issprom2019: [506, 505], isom2000: [508, 507], issom2007: [507, 506] },
     faintpath:    { type: 2, isom2017: [507, 506], issprom2019: [507, 506], isom2000: [509, 508], issom2007: [508, 507] },
     paved:        { type: 3, sprintEdge: false, isom2017: [501], issprom2019: [501], isom2000: [529], issom2007: [529] },
+    pavededge:    { type: 2, name: /edge|boundary|kraw|obrys|step/i, isom2017: [501], issprom2019: [501], isom2000: [529], issom2007: [529] },
     building:     { type: 3, sprintEdge: true, isom2017: [521], issprom2019: [521], isom2000: [526], issom2007: [526] },
     fence:        { type: 2, isom2017: [518, 516], issprom2019: [518, 516], isom2000: [524, 522], issom2007: [524, 522] },
     wall:         { type: 2, isom2017: [515, 513, 518], issprom2019: [515, 513, 518], isom2000: [521, 519, 524], issom2007: [521, 519, 524] },
@@ -558,7 +627,7 @@
     powerline:    { type: 2, isom2017: [510], issprom2019: [510], isom2000: [516], issom2007: [516] },
   };
   const KIND_PL = { contour: 'warstwice', indexcontour: 'warstwice pogrubione', roadwide: 'szerokie drogi', road: 'drogi', track: 'drogi leśne', footpath: 'ścieżki', smallpath: 'małe ścieżki',
-    faintpath: 'ścieżki słabo widoczne', paved: 'powierzchnie utwardzone', building: 'budynki', fence: 'płoty', wall: 'mury', hedge: 'żywopłoty', private: 'tereny prywatne',
+    faintpath: 'ścieżki słabo widoczne', paved: 'powierzchnie utwardzone', pavededge: 'krawędzie ulic', building: 'budynki', fence: 'płoty', wall: 'mury', hedge: 'żywopłoty', private: 'tereny prywatne',
     water: 'wody stojące', river: 'rzeki', stream: 'strumienie', ditch: 'rowy', marsh: 'bagna', open: 'teren otwarty', thicket: 'zarośla i młodniki', rough: 'teren otwarty nierówny', cult: 'pola uprawne', railway: 'tory', powerline: 'linie energetyczne' };
 
   // ---------- zapis pliku OCAD ----------
@@ -585,7 +654,10 @@
         // Kolor zapisywany przy obiekcie: symbol jednokolorowy ma tu swój kolor, wielokolorowy -1 (sprawdzone na trzech
         // prawdziwych mapach: w definicji symbolu liczba kolorów jest pod adresem 26, a pierwszy kolor pod 28).
         const col = src.getInt16(pos + 26, true) === 1 ? src.getInt16(pos + 28, true) : -1;
-        syms.push({ num, type: src.getUint8(pos + 8), col, colors: src.getInt16(pos + 26, true), bytes: bytes.subarray(pos, pos + len) });
+        let name = '';
+        if (version >= 11) { for (let c = 0; c < 64; c++) { const ch = src.getUint16(pos + 56 + 2 * c, true); if (!ch) break; name += String.fromCharCode(ch); } }
+        else { const nl = Math.min(31, src.getUint8(pos + 56)); for (let c = 0; c < nl; c++) name += String.fromCharCode(src.getUint8(pos + 57 + c)); }
+        syms.push({ num, name, type: src.getUint8(pos + 8), col, colors: src.getInt16(pos + 26, true), bytes: bytes.subarray(pos, pos + len) });
       }
     }
     if (!syms.length) throw new Error('We wzorcu nie ma symboli.');
@@ -607,7 +679,7 @@
         // składamy z nakładających się pasów i obrys każdego pasa rysowałby kreski w poprzek skrzyżowań.
         const sprintSet = set === 'issprom2019' || set === 'issom2007', edge = sprintSet ? want.sprintEdge : undefined;
         const fits = (q) => (edge === true ? q.colors > 1 : edge === false ? q.colors === 1 : true);
-        const c = syms.filter((q) => ((q.num / 1000) | 0) === main && q.type === want.type).sort((a, b) => (fits(b) ? 1 : 0) - (fits(a) ? 1 : 0) || a.num - b.num);
+        const c = syms.filter((q) => ((q.num / 1000) | 0) === main && q.type === want.type && (!want.name || want.name.test(q.name))).sort((a, b) => (fits(b) ? 1 : 0) - (fits(a) ? 1 : 0) || a.num - b.num);
         if (c.length) { found = c[0].num; break; }
       }
       pick.set(kind, found);
@@ -753,8 +825,15 @@
     }
     say('Pobieram obiekty z OpenStreetMap…');
     try { features.push(...osmFeatures(await fetchOsm(o.south, o.west, o.north, o.east), sprint)); } catch (err) { notes.push('Bez obiektów OSM: ' + err.message); }
+    if (sprint && features.some((f) => f.kind === 'pavedline' || f.kind === 'paved')) { // ulice i place jako jedna sieć z krawędzią
+      say('Składam sieć ulic…');
+      await new Promise((res) => setTimeout(res, 30));
+      const pav = features.filter((f) => f.kind === 'pavedline' || f.kind === 'paved'), rest = features.filter((f) => f.kind !== 'pavedline' && f.kind !== 'paved');
+      features.length = 0;
+      features.push(...rest, ...unionPaved(pav, e0, n0, e1, n1));
+    }
     say('Zapisuję plik OCAD…');
-    const clipped = clipFeatures(features, e0, n0, e1, n1);
+    const clipped = clipFeatures(features.filter((f) => f.kind !== 'pavedline'), e0, n0, e1, n1);
     const res = writeOcd(o.template, clipped, { scale: o.scale, e0: (e0 + e1) / 2, n0: (n0 + n1) / 2 });
     res.report.notes = notes;
     res.report.relief = relief;
@@ -762,7 +841,7 @@
     return res;
   }
 
-  const api = { PUWG92, toEN, fetchModel, vegetation, regions, parseAsc, demFromSheets, sheetNames, fetchHeights, smoothGrid, contours, fetchOsm, osmFeatures, clipFeatures, writeOcd, generate, WANT, KIND_PL };
+  const api = { PUWG92, toEN, unionPaved, fetchModel, vegetation, regions, parseAsc, demFromSheets, sheetNames, fetchHeights, smoothGrid, contours, fetchOsm, osmFeatures, clipFeatures, writeOcd, generate, WANT, KIND_PL };
   if (node) module.exports = api;
   else root.BnoMapGen = api;
 })(typeof self !== 'undefined' ? self : this);
