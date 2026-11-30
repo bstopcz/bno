@@ -484,7 +484,7 @@
   // obrysy przecinałyby jezdnię. Dlatego wszystkie pasy i place malujemy na jednej siatce, a potem obrysowujemy to, co wyszło:
   // powstaje jedna sieć ulic z dziurami na kwartały. Wypełnienie i krawędź to osobne obiekty (krawędź = symbol "krawędź nawierzchni").
   const MAX_PTS = 30000; // OCAD nie przyjmie obiektu o większej liczbie punktów
-  const EDGE_TOL = 0.7;  // [m] obrys sieci ulic upraszczamy na tyle, żeby schodki siatki na ukośnych ulicach zniknęły, a krawędzie były proste
+  const EDGE_TOL = 1.0;  // [m] obrys sieci ulic upraszczamy na tyle, żeby schodki siatki na ukośnych ulicach zniknęły, a krawędzie były proste
   function unionPaved(list, e0, n0, e1, n1) {
     const km2 = (e1 - e0) * (n1 - n0) / 1e6, cell = km2 <= 1.5 ? 0.5 : 1;
     const w = Math.ceil((e1 - e0) / cell) + 1, h = Math.ceil((n1 - n0) / cell) + 1, mask = new Uint8Array(w * h);
@@ -715,7 +715,7 @@
   // ---------- krzywe zamiast łamanych ----------
   // Rodzaje obiektów zapisywane jako krzywe Béziera i kąt załamania (w stopniach), powyżej którego wierzchołek zostaje
   // ostrym rogiem. Budynki, płoty, mury i granice działek z OSM zostają z prostych odcinków.
-  const SMOOTH = { contour: 75, indexcontour: 75, open: 70, thicket: 70, rough: 70, marsh: 70, water: 70, pavededge: 50,
+  const SMOOTH = { contour: 75, indexcontour: 75, open: 70, thicket: 70, rough: 70, marsh: 70, water: 70,
     roadwide: 60, road: 60, track: 60, footpath: 60, smallpath: 60, faintpath: 60, river: 60, stream: 60, ditch: 60, railway: 60 };
   // Łamana pts ([[x, y], ...] w 0,01 mm) -> ciąg współrzędnych OCAD-a z punktami kontrolnymi krzywych (do tablicy out).
   // Krzywa przechodzi przez wszystkie wierzchołki; kierunek w wierzchołku to kierunek od poprzedniego do następnego punktu
