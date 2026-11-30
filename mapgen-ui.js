@@ -37,19 +37,45 @@
     L.control.layers({ 'Mapa': osm, 'Zdjęcie lotnicze': orto }).addTo(map);
     map.on('click', (e) => {
       if (busy) return;
-      if (!corner) { corner = e.latlng; if (rect) { rect.remove(); rect = null; } area = null; showArea(); status('Teraz kliknij przeciwległy róg obszaru.'); return; }
-      setArea(Math.min(corner.lat, e.latlng.lat), Math.min(corner.lng, e.latlng.lng), Math.max(corner.lat, e.latlng.lat), Math.max(corner.lng, e.latlng.lng));
+      if (!corner) { // pierwszy róg: zostaje na mapie jako kropka, a za kursorem ciągnie się ramka przyszłego obszaru
+        clearMarks();
+        corner = e.latlng; area = null;
+        mark = L.circleMarker(corner, { radius: 7, color: '#a000c8', weight: 3, fillColor: '#fff', fillOpacity: 1 }).addTo(map);
+        showArea(); showSteps();
+        return;
+      }
+      const a = corner;
       corner = null;
+      setArea(Math.min(a.lat, e.latlng.lat), Math.min(a.lng, e.latlng.lng), Math.max(a.lat, e.latlng.lat), Math.max(a.lng, e.latlng.lng));
     });
+    map.on('mousemove', (e) => {
+      if (!corner) return;
+      const b = [[Math.min(corner.lat, e.latlng.lat), Math.min(corner.lng, e.latlng.lng)], [Math.max(corner.lat, e.latlng.lat), Math.max(corner.lng, e.latlng.lng)]];
+      if (ghost) ghost.setBounds(b); else ghost = L.rectangle(b, { color: '#a000c8', weight: 2, dashArray: '6 6', fillOpacity: 0.05, interactive: false }).addTo(map);
+      const s = sizeOf({ south: b[0][0], west: b[0][1], north: b[1][0], east: b[1][1] });
+      $('mstep2').textContent = `2. Kliknij przeciwległy róg (teraz ${Math.round(s.w)} × ${Math.round(s.h)} m)`;
+    });
+    showSteps();
     try { const saved = JSON.parse(localStorage.getItem('bno-mapgen')); if (saved && saved.view) map.setView(saved.view, saved.zoom); } catch (err) { /* nieistotne */ }
     map.on('moveend', () => { try { localStorage.setItem('bno-mapgen', JSON.stringify({ view: [map.getCenter().lat, map.getCenter().lng], zoom: map.getZoom() })); } catch (err) { /* jw. */ } });
   }
 
+  // Kroki zaznaczania: widać, na którym etapie jesteś i czy kliknięcie zostało przyjęte.
+  let mark = null, ghost = null;
+  function clearMarks() { for (const m of [mark, ghost, rect]) if (m) m.remove(); mark = ghost = rect = null; }
+  function showSteps() {
+    const step = area ? 3 : corner ? 2 : 1;
+    $('mstep1').textContent = step > 1 ? '1. Pierwszy róg zaznaczony ✓' : '1. Kliknij na mapie pierwszy róg obszaru';
+    $('mstep2').textContent = step > 2 ? '2. Drugi róg zaznaczony ✓' : '2. Kliknij przeciwległy róg';
+    $('mstep3').textContent = step === 3 ? '3. Obszar gotowy – ustaw opcje niżej i kliknij „Generuj mapę”' : '3. Generuj mapę';
+    [$('mstep1'), $('mstep2'), $('mstep3')].forEach((el, i) => { el.className = i + 1 === step ? 'now' : i + 1 < step ? 'done' : ''; });
+    if ($('mmap')) $('mmap').classList.toggle('picking', step < 3);
+  }
   function sizeOf(a) { const sw = G.toEN(a.south, a.west), ne = G.toEN(a.north, a.east); return { w: ne.e - sw.e, h: ne.n - sw.n }; }
   function setArea(south, west, north, east) {
     area = { south, west, north, east };
-    if (map) { if (rect) rect.remove(); rect = L.rectangle([[south, west], [north, east]], { color: '#a000c8', weight: 2, fillOpacity: 0.08 }).addTo(map); }
-    showArea();
+    if (map) { clearMarks(); rect = L.rectangle([[south, west], [north, east]], { color: '#a000c8', weight: 2, fillOpacity: 0.08 }).addTo(map); }
+    showArea(); showSteps();
   }
   // Odstęp siatki wysokości: gęściej na małym obszarze, rzadziej na dużym (liczba zapytań rośnie z powierzchnią).
   $('mproxy').value = proxy();
@@ -90,7 +116,7 @@
     info.textContent = msgs.join(' · ') + (sheets.some((s) => s.cell > 1.5) ? ' UWAGA: arkusz o polu większym niż 1 m nie da dokładniejszej rzeźby niż usługa – na geoportalu wybierz arkusze 1 m.' : '');
     showArea();
   });
-  $('mclear').addEventListener('click', () => { if (rect) rect.remove(); rect = null; area = null; corner = null; showArea(); status('Kliknij na mapie pierwszy róg obszaru.'); });
+  $('mclear').addEventListener('click', () => { clearMarks(); area = null; corner = null; showArea(); showSteps(); status(''); });
   // Wbudowany wzorzec symboli dla rodzaju mapy (pliki w folderze wzorce/): same definicje symboli, bez żadnej mapy.
   const builtin = {};
   function loadBuiltin(k) {
@@ -181,6 +207,6 @@
 
   $('tabbtn-mapgen').addEventListener('click', () => setTimeout(initMap, 50));
   if (!$('tab-mapgen').hidden) setTimeout(initMap, 200);
-  showArea();
+  showArea(); showSteps();
   window.BnoMapGenUi = { setArea, run, setSheets: (list) => { sheets = list; showArea(); }, setTemplate: (buf, name) => { template = buf; templateName = name; $('mtplinfo').textContent = 'Wzorzec symboli: ' + name; }, state: () => ({ busy, area, done: !$('mresult').hidden }) };
 })();

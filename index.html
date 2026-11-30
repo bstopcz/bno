@@ -188,6 +188,11 @@
   .card .where b { font: 600 14px/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
   #bwrap { overflow: auto; max-height: 75vh; border: 1px solid var(--line); border-radius: 12px; background: #fff; touch-action: pan-x pan-y; }
   #bcanvas { display: block; cursor: crosshair; }
+  #msteps { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0 0 8px; padding: 0; }
+  #msteps li { flex: 1 1 200px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); font-size: 14px; }
+  #msteps li.now { border-color: var(--accent); color: var(--fg); font-weight: 600; background: var(--raised); }
+  #msteps li.done { color: var(--accent); }
+  #mmap.picking, #mmap.picking .leaflet-grab, #mmap.picking .leaflet-interactive { cursor: crosshair; }
   #mmap { height: 60vh; min-height: 320px; border: 1px solid var(--line); border-radius: 12px; background: #ddd; }
   #mpreview { display: block; max-width: 100%; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
   #tab-mapgen .leaflet-container { font: inherit; }
@@ -690,6 +695,7 @@
     <button id="mfind">Szukaj</button>
     <button id="mclear">Zaznacz obszar od nowa</button>
   </div>
+  <ol id="msteps"><li id="mstep1"></li><li id="mstep2"></li><li id="mstep3"></li></ol>
   <div id="mmap"></div>
   <p id="marea" class="note"></p>
   <label class="mode">Rodzaj mapy i skala:
