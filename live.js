@@ -509,6 +509,7 @@
     },
     exportPackage,
     // dla zakładki "Budowa tras": teren wczytanej mapy. pxPerM = 0, gdy nie znamy skali obrazu (brak kalibracji i pliku OCAD).
+    canReach: (c, p, reachM) => canReach(c, p, reachM), // do testów: czy od punktu c da się dojść do pozycji p (piksele obrazu)
     terrain() {
       if (!W) return null;
       ensureProc();
@@ -1237,9 +1238,10 @@
     return (m >= 60 ? Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') : m) + ':' + String(t % 60).padStart(2, '0');
   };
   let runTimer = null;
+  let blocked = false; // ostatni odczyt GPS: w zasięgu punktu, ale za przeszkodą nie do przejścia
   function tickRun() {
     $('lrun').hidden = !run;
-    if (run) $('lruntext').textContent = 'Czas ' + mmss(Date.now() - run.t0);
+    if (run) $('lruntext').textContent = 'Czas ' + mmss(Date.now() - run.t0) + (blocked ? ' · punkt jest za przeszkodą – dobiegnij z właściwej strony' : '');
   }
   function dropRun() {
     if (runTimer) { clearInterval(runTimer); runTimer = null; }
@@ -1262,6 +1264,7 @@
     signal();
   }
   function advance() {
+    blocked = false;
     courseAt++;
     if (course[courseAt].type === 'start' && courseAt < course.length - 1) courseAt++; // ze startu od razu na pierwszy punkt
     target = { x: course[courseAt].x, y: course[courseAt].y };
@@ -1290,13 +1293,61 @@
     if (last) { finishRun(false); return; }
     advance();
   }
+  // Czy od punktu da się dojść do zawodnika bez przechodzenia przez coś nie do przejścia (płot, mur, budynek, teren zakazany)?
+  // Sam zasięg nie wystarcza: stojąc po złej stronie płotu też jest się "blisko". Rozlewamy się po siatce terenu od punktu,
+  // tylko po polach do przejścia, najwyżej na drogę 2 x zasięg + 10 m, i sprawdzamy, czy dotarliśmy w okolice zawodnika.
+  // Punkt stoi zwykle NA obiekcie (róg płotu, róg budynku), więc zaczynamy od wszystkich wolnych pól do 2,5 m od środka kółka;
+  // zawodnikowi też dajemy 2 m luzu, bo GPS potrafi go postawić w ścianie. Gdy siatki nie ma, niczego nie blokujemy.
+  // (znacznik blocked jest zadeklarowany przy zegarze biegu)
+  function canReach(c, p, reachM) {
+    try {
+      ensureProc();
+      const w = proc.w, h = proc.h, cost = proc.cost, cellM = 1 / (proc.k * cal.pxPerM);
+      const cx = Math.round(c.x * proc.k), cy = Math.round(c.y * proc.k), px = Math.round(p.x * proc.k), py = Math.round(p.y * proc.k);
+      const maxD = (2 * reachM + 10) / cellM, R = Math.ceil(maxD) + 2;
+      const x0 = Math.max(0, cx - R), y0 = Math.max(0, cy - R), x1 = Math.min(w - 1, cx + R), y1 = Math.min(h - 1, cy + R);
+      const ww = x1 - x0 + 1, hh = y1 - y0 + 1;
+      if (ww <= 0 || hh <= 0) return true;
+      const free = (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1 && cost[y * w + x] !== Infinity;
+      const dist = new Float32Array(ww * hh).fill(Infinity);
+      let queue = [];
+      const seedR = Math.max(1.5, 2.5 / cellM);
+      for (let y = Math.floor(cy - seedR); y <= cy + seedR; y++) for (let x = Math.floor(cx - seedR); x <= cx + seedR; x++) {
+        if (free(x, y) && Math.hypot(x - cx, y - cy) <= seedR) { dist[(y - y0) * ww + (x - x0)] = 0; queue.push(x, y); }
+      }
+      if (!queue.length) return true; // punkt w środku czegoś nieprzekraczalnego: mapa albo trasa niedokładna, nie karzemy za to
+      const tol = Math.max(1.5, 2 / cellM);
+      const near = (x, y) => Math.hypot(x - px, y - py) <= tol;
+      for (let guard = 0; queue.length && guard < 400; guard++) { // fala po fali (Bellman-Ford na małym oknie)
+        const next = [];
+        for (let i = 0; i < queue.length; i += 2) {
+          const x = queue[i], y = queue[i + 1], d = dist[(y - y0) * ww + (x - x0)];
+          if (near(x, y)) return true;
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            if (!dx && !dy) continue;
+            const nx = x + dx, ny = y + dy;
+            if (!free(nx, ny)) continue;
+            if (dx && dy && (!free(x + dx, y) || !free(x, y + dy))) continue; // nie przeciskamy się po przekątnej przez róg płotu
+            const nd = d + (dx && dy ? 1.4142 : 1), j = (ny - y0) * ww + (nx - x0);
+            if (nd <= maxD && nd < dist[j]) { dist[j] = nd; next.push(nx, ny); }
+          }
+        }
+        queue = next;
+      }
+      return false;
+    } catch (err) { return true; }
+  }
   // Dobiegłeś do punktu, na który biegniesz: zaliczamy go sami i ustawiamy następny.
   function autoPunch() {
     if (!run || !course || courseAt < 0 || !cal || !fix || !target) return;
     const c = course[courseAt];
     if (target.x !== c.x || target.y !== c.y || Date.now() - lastPunch < 3000) return;
     const p = toPixel(cal, fix.lat, fix.lon);
-    if (Math.hypot(p.x - c.x, p.y - c.y) / cal.pxPerM > Math.max(PUNCH_M, Math.min(fix.acc, 20))) return;
+    const reach = Math.max(PUNCH_M, Math.min(fix.acc, 20));
+    if (Math.hypot(p.x - c.x, p.y - c.y) / cal.pxPerM > reach) { if (blocked) { blocked = false; tickRun(); } return; }
+    const ok = canReach(c, p, reach);
+    if (blocked !== !ok) { blocked = !ok; tickRun(); }
+    if (!ok) return; // w zasięgu, ale za płotem, murem albo budynkiem
     split(true);
     if (courseAt >= course.length - 1) finishRun(false); else advance();
   }
