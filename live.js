@@ -1296,7 +1296,7 @@
   // Czy od punktu da się dojść do zawodnika bez przechodzenia przez coś nie do przejścia (płot, mur, budynek, teren zakazany)?
   // Sam zasięg nie wystarcza: stojąc po złej stronie płotu też jest się "blisko". Rozlewamy się po siatce terenu od punktu,
   // tylko po polach do przejścia, najwyżej na drogę 2 x zasięg + 10 m, i sprawdzamy, czy dotarliśmy w okolice zawodnika.
-  // Punkt stoi zwykle NA obiekcie (róg płotu, róg budynku), więc zaczynamy od wszystkich wolnych pól do 2,5 m od środka kółka;
+  // O stronie decyduje środek kółka (szczegóły niżej przy wyborze pól startowych);
   // zawodnikowi też dajemy 2 m luzu, bo GPS potrafi go postawić w ścianie. Gdy siatki nie ma, niczego nie blokujemy.
   // (znacznik blocked jest zadeklarowany przy zegarze biegu)
   function canReach(c, p, reachM) {
@@ -1311,9 +1311,18 @@
       const free = (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1 && cost[y * w + x] !== Infinity;
       const dist = new Float32Array(ww * hh).fill(Infinity);
       let queue = [];
-      const seedR = Math.max(1.5, 2.5 / cellM);
-      for (let y = Math.floor(cy - seedR); y <= cy + seedR; y++) for (let x = Math.floor(cx - seedR); x <= cx + seedR; x++) {
-        if (free(x, y) && Math.hypot(x - cx, y - cy) <= seedR) { dist[(y - y0) * ww + (x - x0)] = 0; queue.push(x, y); }
+      // Strona punktu: jeśli środek kółka leży na wolnym polu, zaczynamy tylko od niego – wtedy wiadomo, po której stronie
+      // płotu jest punkt. Dopiero gdy środek wypada na samej przeszkodzie, bierzemy najbliższe wolne pola (do 2,5 m),
+      // i tylko te najbliższe (z zapasem jednego pola), żeby wygrała strona, do której środek ma bliżej.
+      if (free(cx, cy)) { dist[(cy - y0) * ww + (cx - x0)] = 0; queue.push(cx, cy); }
+      else {
+        const seedR = Math.max(1.5, 2.5 / cellM), cand = [];
+        let best = Infinity;
+        for (let y = Math.floor(cy - seedR); y <= cy + seedR; y++) for (let x = Math.floor(cx - seedR); x <= cx + seedR; x++) {
+          const d = Math.hypot(x - cx, y - cy);
+          if (free(x, y) && d <= seedR) { cand.push(x, y, d); if (d < best) best = d; }
+        }
+        for (let i = 0; i < cand.length; i += 3) if (cand[i + 2] <= best + 1) { dist[(cand[i + 1] - y0) * ww + (cand[i] - x0)] = 0; queue.push(cand[i], cand[i + 1]); }
       }
       if (!queue.length) return true; // punkt w środku czegoś nieprzekraczalnego: mapa albo trasa niedokładna, nie karzemy za to
       const tol = Math.max(1.5, 2 / cellM);
