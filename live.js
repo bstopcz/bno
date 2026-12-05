@@ -15,7 +15,7 @@
   const LOST_FIXES = 3;    // tyle odczytów z rzędu daleko od oczekiwanego miejsca = szukamy na całej trasie
   const MINI_SPAN_M = 220; // tyle metrów terenu mieści się na szerokość minimapy w trybie kamery
   const CAM_HFOV = 55;     // przybliżony poziomy kąt widzenia kamery telefonu (pionowo)
-  const PUNCH_M = 10;      // tak blisko środka kółka punkt zalicza się sam (przy słabym GPS do 20 m)
+  const PUNCH_M = 10;      // tak blisko środka kółka punkt zalicza się sam (przy słabym GPS do 15 m)
 
   const ALT_COLORS = ['#1565c0', '#ef6c00'];
   const stage = $('lstage'), world = $('lworld'), img = $('limg'), svg = $('lsvg'), video = $('lvideo');
@@ -1352,7 +1352,7 @@
     const c = course[courseAt];
     if (target.x !== c.x || target.y !== c.y || Date.now() - lastPunch < 3000) return;
     const p = toPixel(cal, fix.lat, fix.lon);
-    const reach = Math.max(PUNCH_M, Math.min(fix.acc, 20));
+    const reach = Math.max(PUNCH_M, Math.min(fix.acc, 15));
     if (Math.hypot(p.x - c.x, p.y - c.y) / cal.pxPerM > reach) { if (blocked) { blocked = false; tickRun(); } return; }
     const ok = canReach(c, p, reach);
     if (blocked !== !ok) { blocked = !ok; tickRun(); }
