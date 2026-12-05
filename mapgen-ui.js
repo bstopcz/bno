@@ -201,6 +201,7 @@
       if (rep.tooBig && Object.keys(rep.tooBig).length) add('UWAGA: pominięte obiekty, bo miały więcej punktów, niż przyjmuje OCAD: ' + Object.keys(rep.tooBig).map((k) => `${G.KIND_PL[k] || k} ${rep.tooBig[k]}`).join(', ') + '. Zaznacz mniejszy obszar.');
       if (rep.missing.length) add('Pominięte, bo wzorzec nie ma odpowiedniego symbolu: ' + rep.missing.map((k) => G.KIND_PL[k] || k).join(', ') + '.');
       if (rep.relief) add('Rzeźba: ' + rep.relief + '.');
+      if (rep.enclosed) add('Sprint: ' + rep.enclosed + ' obszarów zamkniętych ze wszystkich stron (patia, dziedzińce bez przejścia) zamalowanych na oliwkowo.');
       if (rep.parcels) add('Sprint: ' + rep.parcels + '. To przybliżenie: sprawdź w terenie bramy, furtki i posesje bez ogrodzenia.');
       for (const n of rep.notes) add('UWAGA: ' + n);
       add('Georeferencja: PUWG 1992 (EPSG 2180), mapa zorientowana na północ siatki. Źródła do podania na mapie: wysokości – GUGiK; obiekty – © autorzy OpenStreetMap (licencja ODbL).');

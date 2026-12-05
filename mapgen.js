@@ -626,6 +626,94 @@
     return out;
   }
 
+
+  // ---------- sprint: obszary zamknięte ze wszystkich stron ----------
+  // Miejsce, do którego nie da się legalnie dojść (patio między budynkami, dziedziniec bez przejścia, skrawek za płotami),
+  // na mapie sprinterskiej jest oliwkowe. Szukamy ich tak: na siatce malujemy przeszkody (budynki, tereny prywatne, płoty,
+  // mury), potem "zalewamy" wolne pola od ulic, chodników, ścieżek i od ramki mapy. Co zostało niezalane, jest odcięte.
+  const REACH = /^(paved|pavedline|roadwide|road|track|footpath|smallpath|faintpath)$/;
+  const ENCLOSED_M2 = [4, 20000]; // mniejsze to szum siatki, większe to raczej brak danych o wejściu niż prawdziwe zamknięcie
+  function enclosed(features, e0, n0, e1, n1) {
+    const km2 = (e1 - e0) * (n1 - n0) / 1e6, cell = km2 <= 1.5 ? 0.5 : 1;
+    const w = Math.ceil((e1 - e0) / cell) + 1, h = Math.ceil((n1 - n0) / cell) + 1, m = new Uint8Array(w * h); // 0 wolne, 1 przeszkoda, 2 dostępne
+    const fill = (rings, v) => { // wypełnienie wierszami, reguła parzystości po wszystkich pierścieniach (dziury zostają puste)
+      let ymin = Infinity, ymax = -Infinity;
+      for (const r of rings) for (let i = 1; i < r.length; i += 2) { const y = (r[i] - n0) / cell; if (y < ymin) ymin = y; if (y > ymax) ymax = y; }
+      for (let y = Math.max(0, Math.ceil(ymin)); y <= Math.min(h - 1, Math.floor(ymax)); y++) {
+        const xs = [];
+        for (const r of rings) for (let i = 0, n = r.length / 2, j = n - 1; i < n; j = i++) {
+          const ax = (r[2 * i] - e0) / cell, ay = (r[2 * i + 1] - n0) / cell, bx = (r[2 * j] - e0) / cell, by = (r[2 * j + 1] - n0) / cell;
+          if ((ay > y) !== (by > y)) xs.push(ax + (y - ay) * (bx - ax) / (by - ay));
+        }
+        xs.sort((p, q) => p - q);
+        for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.max(0, Math.ceil(xs[k])); x <= Math.min(w - 1, Math.floor(xs[k + 1])); x++) m[y * w + x] = v;
+      }
+    };
+    const stroke = (r, rad, v, close) => { // linia o promieniu rad (w polach siatki)
+      const n = r.length / 2;
+      for (let i = 0; i < (close ? n : n - 1); i++) {
+        const j = (i + 1) % n, ax = (r[2 * i] - e0) / cell, ay = (r[2 * i + 1] - n0) / cell, bx = (r[2 * j] - e0) / cell, by = (r[2 * j + 1] - n0) / cell;
+        const x0 = Math.max(0, Math.floor(Math.min(ax, bx) - rad)), x1 = Math.min(w - 1, Math.ceil(Math.max(ax, bx) + rad));
+        const y0 = Math.max(0, Math.floor(Math.min(ay, by) - rad)), y1 = Math.min(h - 1, Math.ceil(Math.max(ay, by) + rad));
+        const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy || 1e-9;
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+          const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2)), px = ax + t * dx - x, py = ay + t * dy - y;
+          if (px * px + py * py <= rad * rad) m[y * w + x] = v;
+        }
+      }
+    };
+    for (const f of features) {
+      if (f.kind === 'building' || f.kind === 'private') { fill(f.rings, 1); for (const r of f.rings) stroke(r, 1, 1, true); }
+      else if (f.kind === 'fence' || f.kind === 'wall') stroke(f.rings[0], 1, 1, false);
+    }
+    for (const f of features) { // dostępne wygrywa z przeszkodą: brama w płocie, przejazd pod budynkiem
+      if (!REACH.test(f.kind)) continue;
+      if (f.type === 'area') fill(f.rings, 2);
+      else stroke(f.rings[0], f.kind === 'pavedline' ? Math.max(1, f.width / 2 / cell) : 1, 2, false);
+    }
+    // zalewanie od pól dostępnych i od ramki
+    const stack = [];
+    for (let i = 0; i < w * h; i++) { const x = i % w, y = (i / w) | 0; if (m[i] === 2 || (m[i] === 0 && (x === 0 || y === 0 || x === w - 1 || y === h - 1))) { m[i] = 2; stack.push(i); } }
+    const spread = (seed, from, to, acc) => {
+      const st = seed;
+      while (st.length) {
+        const i = st.pop(), x = i % w;
+        if (acc) acc.push(i);
+        if (x > 0 && m[i - 1] === from) { m[i - 1] = to; st.push(i - 1); }
+        if (x < w - 1 && m[i + 1] === from) { m[i + 1] = to; st.push(i + 1); }
+        if (i >= w && m[i - w] === from) { m[i - w] = to; st.push(i - w); }
+        if (i < w * (h - 1) && m[i + w] === from) { m[i + w] = to; st.push(i + w); }
+      }
+    };
+    spread(stack, 0, 2);
+    // odcięte kawałki: po kolei, z kontrolą wielkości
+    const mask = new Uint8Array(w * h);
+    let count = 0;
+    for (let i = 0; i < w * h; i++) {
+      if (m[i] !== 0) continue;
+      const cells = [];
+      m[i] = 3;
+      spread([i], 0, 3, cells);
+      const a = cells.length * cell * cell;
+      if (a < ENCLOSED_M2[0] || a > ENCLOSED_M2[1]) continue;
+      count++;
+      for (const c of cells) mask[c] = 1;
+    }
+    if (!count) return { features: [], count: 0 };
+    for (let it = 0; it < 2; it++) { // oliwkowy wchodzi odrobinę pod budynki i płoty, żeby przy ścianach nie było białych szpar
+      const add = [];
+      for (let i = 0; i < w * h; i++) {
+        if (mask[i] || m[i] !== 1) continue;
+        const x = i % w;
+        if ((x > 0 && mask[i - 1]) || (x < w - 1 && mask[i + 1]) || (i >= w && mask[i - w]) || (i < w * (h - 1) && mask[i + w])) add.push(i);
+      }
+      for (const i of add) mask[i] = 1;
+    }
+    const out = [];
+    for (const reg of regions(mask, { w, h, step: cell, e0, n0 }, 1, ENCLOSED_M2[0], 0.4)) out.push({ kind: 'private', type: 'area', rings: reg.rings });
+    return { features: out, count };
+  }
+
   // ---------- przycinanie do prostokąta ----------
   function clipLine(r, e0, n0, e1, n1) { // łamana -> kawałki leżące w prostokącie
     const inside = (x, y) => x >= e0 && x <= e1 && y >= n0 && y <= n1, parts = [];
@@ -969,6 +1057,14 @@
         if (got.skipped) notes.push(`Budynków jednorodzinnych jest więcej niż ${MAX_PARCELS}; ${got.skipped} nie sprawdziłem. Zaznacz mniejszy obszar, żeby objąć wszystkie.`);
       } catch (err) { notes.push('Bez terenów prywatnych z działek: ' + err.message); }
     }
+    let enclosedCount = 0;
+    if (sprint && o.enclosed !== false) { // patia, dziedzińce i skrawki odcięte budynkami i płotami
+      say('Szukam obszarów zamkniętych ze wszystkich stron…');
+      await new Promise((res) => setTimeout(res, 30));
+      const enc = enclosed(features, e0, n0, e1, n1);
+      enclosedCount = enc.count;
+      features.push(...enc.features);
+    }
     if (sprint && features.some((f) => f.kind === 'pavedline' || f.kind === 'paved')) { // ulice i place jako jedna sieć z krawędzią
       say('Składam sieć ulic…');
       await new Promise((res) => setTimeout(res, 30));
@@ -982,11 +1078,12 @@
     res.report.notes = notes;
     res.report.relief = relief;
     res.report.parcels = parcelInfo;
+    res.report.enclosed = enclosedCount;
     res.report.sizeM = [e1 - e0, n1 - n0];
     return res;
   }
 
-  const api = { PUWG92, toEN, fetchParcels, unionPrivate, bezier, unionPaved, fetchModel, vegetation, regions, parseAsc, demFromSheets, sheetNames, fetchHeights, smoothGrid, contours, fetchOsm, osmFeatures, clipFeatures, writeOcd, generate, WANT, KIND_PL };
+  const api = { PUWG92, toEN, enclosed, fetchParcels, unionPrivate, bezier, unionPaved, fetchModel, vegetation, regions, parseAsc, demFromSheets, sheetNames, fetchHeights, smoothGrid, contours, fetchOsm, osmFeatures, clipFeatures, writeOcd, generate, WANT, KIND_PL };
   if (node) module.exports = api;
   else root.BnoMapGen = api;
 })(typeof self !== 'undefined' ? self : this);
