@@ -60,6 +60,7 @@
     });
   });
 
+  $('gcomp').addEventListener('change', () => { $('gcompbox').hidden = !$('gcomp').checked; });
   $('ggen').addEventListener('click', async () => {
     const out = $('gout'), box = $('gfiles');
     box.replaceChildren();
@@ -71,10 +72,16 @@
       dojazd = BnoGeo.parseLatLon($('gstart').value);
       if (!dojazd) { out.value = 'Nie rozumiem współrzędnych miejsca startu. Wpisz np. 52.2747, 20.9306 albo zostaw pole puste.'; return; }
     }
+    let zawody = null;
+    if ($('gcomp').checked) {
+      if (!BnoLive.state().courses.length) { out.value = 'Zawody potrzebują trasy. Dołącz plik tras albo ułóż trasę w zakładce „Budowa tras” i dodaj ją do mapy.'; return; }
+      zawody = { od: $('gfrom').value || undefined, do: $('gto').value || undefined };
+      if (zawody.od && zawody.do && zawody.od > zawody.do) { out.value = 'Koniec zawodów jest przed początkiem. Popraw daty.'; return; }
+    }
     out.value = 'Przygotowuję pliki treningu…';
     await new Promise((resolve) => setTimeout(resolve, 30));
     try {
-      const pack = await BnoLive.exportPackage({ nazwa, opis: $('gdesc').value.trim(), miejsce: $('gplace').value.trim(), dojazd, ciecie: parseFloat($('gcontour').value) });
+      const pack = await BnoLive.exportPackage({ nazwa, opis: $('gdesc').value.trim(), miejsce: $('gplace').value.trim(), dojazd, ciecie: parseFloat($('gcontour').value), zawody });
       // jeden plik ZIP: obraz mapy, siatka terenu i wpis treningu
       const json = JSON.stringify(pack.entry, null, 2);
       const entries = [];

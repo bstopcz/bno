@@ -4,7 +4,7 @@
 const CACHE = 'bno-v1';
 const SHELL = ['./', 'index.html', 'logo.jpg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest',
   'geo.js', 'mapfile.js', 'align.js', 'lines.js', 'core.js', 'store.js', 'ocad.js', 'symbols.js', 'course.js', 'opis.js', 'budowa.js', 'budowa-ui.js', 'mapgen.js', 'mapgen-wzorce.js', 'mapgen-config.js', 'mapgen-ui.js', 'wzorce/las-isom2017.bin', 'wzorce/sprint-issprom2019.bin',
-  'info.js', 'live.js', 'treningi.js', 'gen.js', 'app.js', 'treningi/treningi.json'];
+  'info.js', 'zawody-config.js', 'zawody.js', 'live.js', 'treningi.js', 'gen.js', 'app.js', 'treningi/treningi.json'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => Promise.all(SHELL.map((u) => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));

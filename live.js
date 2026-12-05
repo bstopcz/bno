@@ -47,6 +47,7 @@
   let run = null, lastPunch = 0, shownRun = null, courseName = ''; // trwający bieg po trasie i oglądany zapisany przebieg
   try { rotOn = localStorage.getItem('bno-rot') === '1'; const h = localStorage.getItem('bno-help'); if (h === 'dir' || h === 'map') help = h; } catch (err) { /* nieistotne */ }
 
+  let comp = null, compNote = ''; // zawody: { id, title, name, z: { od, do } } i komunikat dla zawodnika
   let sayHook = null; // zakładka "Generacja danych" podgląda komunikaty podczas przygotowania mapy
   const say = (text) => { $('lstatus').textContent = text; if (sayHook) sayHook(text); };
 
@@ -197,7 +198,7 @@
       if (p && (p.x < 0 || p.y < 0 || p.x > W || p.y > H)) c += '. Jesteś poza mapą.';
     }
     if (fix && fix.acc > 100) c += ' Pozycja jest bardzo niedokładna – to wygląda na komputer bez GPS. Otwórz stronę na telefonie (instrukcja na dole).';
-    say(gps + ' · ' + c + (ocadCtx && ocadCtx.note ? ' ' + ocadCtx.note : ocadNote ? ' ' + ocadNote : ''));
+    say((compNote ? compNote + ' — ' : '') + gps + ' · ' + c + (ocadCtx && ocadCtx.note ? ' ' + ocadCtx.note : ocadNote ? ' ' + ocadNote : ''));
   }
 
   // ---------- mapa ----------
@@ -237,7 +238,8 @@
     const sc = mapScale || ($('lmode').value === 'sprint' ? 4000 : 10000);
     const R = !course ? 0 : cal ? 0.003 * sc * cal.pxPerM : Math.max(W, H) * 0.008;
     el.course.setAttribute('stroke-width', Math.max(R * 0.12, 1.5 * u));
-    const sig = courseRev + ':' + courseAt + ':' + R.toFixed(2) + ':' + Math.round(viewRot * 12);
+    const onlyStart = !!comp && !run && !reveal; // zawody przed startem: widać tylko trójkąt
+    const sig = courseRev + ':' + courseAt + ':' + R.toFixed(2) + ':' + Math.round(viewRot * 12) + (onlyStart ? ':s' : '');
     if (sig === courseSig) return;
     courseSig = sig;
     el.course.replaceChildren();
@@ -252,8 +254,10 @@
     const rad = (p) => (p.type === 'start' ? R * 1.35 : p.type === 'meta' ? R * 1.17 : R);
     const dir = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
     let num = 0;
+    const sp = onlyStart ? startPoint() : null;
     course.forEach((p, i) => {
-      const dim = i < courseAt, prev = course[i - 1], next = course[i + 1];
+      if (onlyStart && p !== sp) return;
+      const dim = i < courseAt, prev = course[i - 1], next = onlyStart ? null : course[i + 1];
       if (next) {
         const d = Math.hypot(next.x - p.x, next.y - p.y), a = rad(p), b = rad(next);
         if (d > a + b) add('line', { x1: p.x + (next.x - p.x) / d * a, y1: p.y + (next.y - p.y) / d * a, x2: next.x - (next.x - p.x) / d * b, y2: next.y - (next.y - p.y) / d * b }, dim);
@@ -452,12 +456,13 @@
       mapKey = opts.key; mapName = opts.name; locked = !!opts.preset;
       mapImage = opts.image || null; mapScale = +opts.scale || 0; mapDpi = opts.dpi || 0;
       reveal = false; shownRun = null; $('lresult').hidden = true;
+      comp = opts.comp || null; applyComp();
       ocadCtx = null; ocadNote = ''; gridCtx = null; $('lmode').hidden = false;
       gridOcad = !!opts.ocad; descFor = null;
       objects = (opts.objects || []).map((q) => ({ kind: q[0], x: +q[1], y: +q[2] }));
       trainCorners = (opts.corners || []).map((q) => ({ kind: q[0], end: !!q[1], x: +q[2], y: +q[3] }));
       if (opts.grid) loadGrid(opts.grid);
-      setCourses((opts.courses || []).concat(ownCourses(opts.key)));
+      setCourses(comp ? opts.courses || [] : (opts.courses || []).concat(ownCourses(opts.key)));
       pairs = [];
       if (locked) pairs = opts.preset.map((p) => ({ lat: +p.lat, lon: +p.lon, px: +p.px, py: +p.py }));
       else try { pairs = JSON.parse(localStorage.getItem(mapKey)) || []; } catch (err) { /* brak pamięci – trudno */ }
@@ -469,6 +474,7 @@
       $('ltitle').textContent = opts.title || '';
       setTapMode(null);
       fitView(); describe(); guide(); renderRuns();
+      if (comp) resumeComp();
       if (opts.world) attachWorld(opts.world);
       if (opts.ocad && opts.ocad.map) { // trening z gotową siatką ma tu tylko znacznik "teren pochodzi z OCAD-a", bez pliku
         say('Dopasowuję obraz do mapy z pliku OCAD… (to może potrwać kilkanaście sekund)');
@@ -534,9 +540,9 @@
     },
     state: () => ({ loaded: !!W, calibrated: !!cal, ocad: !!ocadCtx, name: mapName, courses: courses.map((c) => c.name),
       courseInfo: courses.map((c) => `${c.name} (${c.points.filter((p) => p.type === 'punkt').length} pkt)`) }),
-    openTraining(t) {
+    openTraining(t, o) {
       say('Pobieram mapę treningu…');
-      loadMap(t.plik, { key: 'trening:' + t.id, name: t.plik, title: t.nazwa, preset: t.kalibracja, mode: t.rodzaj, contour: t.ciecie, grid: t.siatka, scale: t.skala, objects: t.obiekty, corners: t.rogi, ocad: t.zrodlo === 'OCAD',
+      loadMap(t.plik, { comp: o && o.comp ? { id: t.id, title: t.nazwa, name: o.name, z: t.zawody || {} } : null, key: 'trening:' + t.id, name: t.plik, title: t.nazwa, preset: t.kalibracja, mode: t.rodzaj, contour: t.ciecie, grid: t.siatka, scale: t.skala, objects: t.obiekty, corners: t.rogi, ocad: t.zrodlo === 'OCAD',
         courses: Array.isArray(t.trasy) ? t.trasy.map((c) => ({ name: c.nazwa, points: (c.punkty || []).map((p) => ({ x: +p.px, y: +p.py, type: p.typ, code: p.kod })) })) : [] });
     },
   };
@@ -590,6 +596,7 @@
       rodzaj: ocadCtx ? (ocadCtx.map.geo.scale <= 5000 ? 'sprint' : 'forest') : $('lmode').value,
       ciecie: meta.ciecie != null ? meta.ciecie : parseFloat($('lcontour').value),
       zrodlo: ocadCtx ? 'OCAD' : 'obraz',
+      zawody: meta.zawody || undefined,
       trasy: courses.length ? courses.map((c) => ({ nazwa: c.name, punkty: c.points.map((p) => ({ px: r(p.x * es, 10), py: r(p.y * es, 10), typ: p.type, kod: p.code })) })) : undefined,
       obiekty: objects.length ? objects.map((q) => [q.kind, Math.round(q.x * es), Math.round(q.y * es)]) : undefined,
       rogi: ((list) => (list.length ? list.map((q) => [q.kind, q.end ? 1 : 0, Math.round(q.x * es), Math.round(q.y * es)]) : undefined))(ocadCorners()),
@@ -1241,6 +1248,7 @@
   let blocked = false; // ostatni odczyt GPS: w zasięgu punktu, ale za przeszkodą nie do przejścia
   function tickRun() {
     $('lrun').hidden = !run;
+    $('lskip').hidden = !(run && run.comp); $('lcourse').disabled = !!(run && run.comp);
     if (run) $('lruntext').textContent = 'Czas ' + mmss(Date.now() - run.t0) + (blocked ? ' · punkt jest za przeszkodą – dobiegnij z właściwej strony' : '');
   }
   function dropRun() {
@@ -1252,6 +1260,7 @@
     reveal = false; shownRun = null; track = [];
     $('lresult').hidden = true;
     run = { t0: Date.now(), key: mapKey, title: $('ltitle').textContent || mapName, course: courseName, splits: [], track: [] };
+    if (comp) { run.comp = comp.id; run.missing = []; }
     if (course[0].type === 'start') run.splits.push({ i: 0, type: 'start', code: course[0].code, t: 0 });
     lastPunch = Date.now();
     runTimer = setInterval(tickRun, 1000);
@@ -1271,6 +1280,7 @@
     showNext();
     setTapMode(null);
     computeRoute();
+    saveComp();
   }
   function showNext() {
     const b = $('lnext');
@@ -1281,12 +1291,14 @@
     const last = courseAt >= course.length - 1;
     b.textContent = !run && courseAt < 0 ? 'Start' : last ? (run ? 'Zalicz metę ręcznie' : 'Trasa ukończona') : run ? `Zalicz punkt ${done} ręcznie` : `Następny punkt (${done + 1}/${n})`;
     b.disabled = last && !run;
+    if (comp) { b.textContent = !run ? 'Start zawodów' : last ? 'Biegnij do mety' : `Biegnij na punkt ${done}`; b.disabled = !!run; }
     $('larnext').textContent = b.textContent;
   }
   // Przycisk: przed biegiem startuje zegar, w biegu ręcznie zalicza punkt, do którego biegniesz (gdy GPS go nie złapał).
   function nextControl() {
     if (!course) return;
     const last = courseAt >= course.length - 1;
+    if (comp) { if (run) return; const ok = compStart(); if (!ok) { describe(); return; } compNote = ''; }
     if (last && !run) return;
     initSound();
     if (!run) startRun(); else if (courseAt >= 0) split(false);
@@ -1450,8 +1462,16 @@
     reveal = true;
     const total = partial || !r.splits.length ? Date.now() - r.t0 : r.splits[r.splits.length - 1].t;
     courseAt = -1; target = null; route = null; routes = []; routeNote = '';
+    const cz = r.comp && comp && comp.id === r.comp ? comp : null;
+    let sent = null;
+    if (cz) { // wynik zawodów: do telefonu i do wspólnej tabeli
+      const missing = r.missing || [];
+      sent = BnoZawody.finish(cz.id, { n: cz.name, c: r.course || '', t: Math.round(total), st: partial ? 'DNF' : missing.length ? 'NKL' : 'OK', m: missing.length,
+        s: r.splits.map((sp) => [sp.i, Math.round(sp.t)]), at: Date.now() }).catch(() => false);
+      compNote = partial ? 'Bieg zakończony przed metą – wynik zapisany jako nieukończony.' : missing.length ? 'Meta! Wynik zapisany jako NKL (pominięte punkty).' : 'Meta! Wynik zapisany.';
+    }
     showNext(); refresh();
-    if (r.track.length < 2 && r.splits.length < 2) return; // nic się nie wydarzyło
+    if (!cz && r.track.length < 2 && r.splits.length < 2) return; // nic się nie wydarzyło
     $('lresult').hidden = false; $('lresult').textContent = 'Liczę podsumowanie biegu…';
     setTimeout(() => {
       const legs = summarise(r, ctrl), interval = parseFloat($('lcontour').value) || 0;
@@ -1466,6 +1486,7 @@
         track: r.track.map((p) => [Math.round(p[0] * 1e6) / 1e6, Math.round(p[1] * 1e6) / 1e6, Math.round(p[2])]) };
       BnoStore.saveRun(stored);
       showRun(stored);
+      if (cz) { const board = mk('div', null, 'board'); $('lresult').append(board); sent.then(() => BnoZawody.show(board, cz.id)); window.dispatchEvent(new Event('bno-zawody')); }
     }, 60);
   }
   function twoTap(b, fn) { // przyciski, których nie chcesz nacisnąć przypadkiem w biegu
@@ -1481,6 +1502,56 @@
     });
   }
   twoTap($('lrunstop'), () => { if (run) finishRun(true); });
+
+  // ---------- zawody ----------
+  // Tryb zawodów włącza się przy otwarciu mapy z listy treningów przyciskiem "Weź udział". Różnice względem treningu:
+  // trasa jest ukryta do startu (widać tylko trójkąt), start działa tylko przy trójkącie i tylko raz, na mapie nie ma
+  // pozycji ani podpowiedzi, punkty zalicza wyłącznie GPS i tylko po kolei, a wynik trafia do wspólnej tabeli.
+  function applyComp() {
+    document.getElementById('tab-live').classList.toggle('comp', !!comp);
+    let h = 'full';
+    try { const v = localStorage.getItem('bno-help'); if (v === 'dir' || v === 'map') h = v; } catch (err) { /* nieistotne */ }
+    help = comp ? 'map' : h;
+    $('lhelp').value = help;
+    compNote = comp ? `Zawody: ${comp.title}. Włącz GPS, podejdź do trójkąta startu i naciśnij „Start zawodów”.` : '';
+  }
+  const startPoint = () => course.find((p) => p.type === 'start') || course[0];
+  function compStart() { // czy wolno teraz wystartować
+    const st = BnoZawody.load(comp.id);
+    if (st && st.state === 'done') { compNote = 'Masz już zapisany wynik w tych zawodach – drugi start się nie liczy.'; return false; }
+    const w = BnoZawody.when(comp.z);
+    if (w.phase !== 'open') { compNote = w.phase === 'before' ? 'Zawody jeszcze się nie zaczęły (' + BnoZawody.windowText(comp.z) + ').' : 'Zawody już się skończyły.'; return false; }
+    if (!fix || !cal) { compNote = 'Najpierw włącz GPS i poczekaj na pozycję – start zawodów działa tylko przy trójkącie startu.'; return false; }
+    const sp = startPoint(), p = toPixel(cal, fix.lat, fix.lon), d = Math.hypot(p.x - sp.x, p.y - sp.y) / cal.pxPerM;
+    if (d > Math.max(20, Math.min(fix.acc, 30))) { compNote = `Do startu masz ${Math.round(d)} m. Podejdź do trójkąta startu i naciśnij „Start zawodów” jeszcze raz.`; return false; }
+    return true;
+  }
+  function saveComp() { // stan biegu do telefonu: po przypadkowym odświeżeniu strony bieg da się wznowić
+    if (run && run.comp && comp) BnoZawody.save(comp.id, { state: 'run', t0: run.t0, course: courseName, at: courseAt, splits: run.splits, missing: run.missing, name: comp.name });
+  }
+  function resumeComp() {
+    const st = BnoZawody.load(comp.id);
+    if (!st) return;
+    if (st.state === 'done') { compNote = 'Masz już wynik w tych zawodach. Tabela wyników jest w zakładce „Treningi”.'; describe(); return; }
+    const i = courses.findIndex((c) => c.name === st.course);
+    if (st.state !== 'run' || i < 0) return;
+    $('lcourse').value = String(i);
+    setCourse(courses[i].points, courses[i].name);
+    run = { t0: st.t0, key: mapKey, title: $('ltitle').textContent || mapName, course: courseName, splits: st.splits || [], track: [], comp: comp.id, missing: st.missing || [] };
+    courseAt = Math.max(0, Math.min(st.at, course.length - 1));
+    target = { x: course[courseAt].x, y: course[courseAt].y };
+    lastPunch = Date.now(); courseRev++;
+    runTimer = setInterval(tickRun, 1000);
+    compNote = 'Wznowiłem Twój bieg w zawodach – zegar liczy od pierwotnego startu. Włącz GPS.';
+    tickRun(); showNext(); refresh();
+  }
+  twoTap($('lskip'), () => { // punkt, którego GPS nie złapał albo którego nie znalazłeś: bieg trwa, ale wynik będzie NKL
+    if (!run || !run.comp) return;
+    run.missing.push(courseAt);
+    lastPunch = Date.now();
+    if (courseAt >= course.length - 1) finishRun(false); else advance();
+  });
+
 
   // ---------- podsumowanie, lista przebiegów, GPX ----------
   function download(name, text, type) {

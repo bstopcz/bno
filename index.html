@@ -144,6 +144,11 @@
   #tab-gen ul.note { color: var(--muted); font-size: 14px; }
   #tab-gen p { max-width: 72ch; }
   #gform .mode { margin-top: 12px; }
+  #tab-live.comp #ltarget, #tab-live.comp #ldraw, #tab-live.comp #lbuild, #tab-live.comp #lcam, #tab-live.comp #lhelp, #tab-live.comp #ldescon, #tab-live.comp #lruns { display: none !important; }
+  .board h3 { margin: 14px 0 8px; } .board h4 { margin: 10px 0 6px; } .board .tablewrap { margin-bottom: 10px; }
+  tr.mine td { color: var(--accent); font-weight: 700; }
+  .card .badge { align-self: flex-start; padding: 3px 10px; border-radius: 999px; background: var(--accent); color: #000; font: 700 13px/1.4 var(--display); letter-spacing: 0.06em; text-transform: uppercase; }
+  .card input[type=text] { width: 100%; }
   #lpanel { padding: 14px; margin-bottom: 12px; border: 1px solid var(--accent); border-radius: 12px; background: var(--surface); }
   #lpanel p { margin: 0 0 10px; }
   #lpanel .row { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -236,6 +241,23 @@
   <p id="trainings-note" class="status">Pobieram listę treningów…</p>
   <div id="trainings"></div>
   <details>
+    <summary>Jak działają zawody</summary>
+    <p>Trening oznaczony jako <b>Zawody</b> ma termin i wspólną tabelę wyników. Każdy biegnie, kiedy chce, w czasie trwania zawodów;
+       liczy się czas od własnego startu do mety.</p>
+    <ol>
+      <li>Wpisz imię i nazwisko i naciśnij „Weź udział”. Otworzy się mapa z samym trójkątem startu – trasy jeszcze nie widać.</li>
+      <li>Włącz GPS, podejdź do trójkąta i naciśnij „Start zawodów”. Dopiero wtedy pokazuje się trasa i rusza zegar. Start jest tylko jeden.</li>
+      <li>W biegu na mapie nie ma Twojej pozycji ani żadnych podpowiedzi. Punkty zalicza wyłącznie GPS, po kolei, i tylko z właściwej strony płotu czy muru.
+          Zaliczenie potwierdza sygnał i wibracja.</li>
+      <li>Jeśli punktu nie możesz zaliczyć, „Pomiń punkt (NKL)” pozwala biec dalej, ale wynik będzie poza klasyfikacją.
+          „Zakończ bieg” przed metą zapisuje bieg jako nieukończony.</li>
+      <li>Po mecie wynik wysyła się do tabeli. Bez zasięgu zostaje w telefonie i wyśle się, gdy otworzysz wyniki z internetem.</li>
+    </ol>
+    <p>Gdy strona się przypadkiem odświeży w trakcie biegu, wejdź w zawody jeszcze raz („Wróć do biegu”) – zegar liczy od pierwotnego startu.
+       Po terminie zawody stają się zwykłym treningiem z widoczną trasą.</p>
+    <p class="note">Do tabeli trafia imię i nazwisko, które wpiszesz, czasy na punktach i losowy znacznik telefonu. Ślad GPS zostaje w Twoim telefonie.</p>
+  </details>
+  <details>
     <summary>Kto dodaje treningi</summary>
     <p>Listę treningów i mapy trzyma repozytorium strony. Zmienić je może tylko administrator, czyli osoba
        z prawem zapisu do tego repozytorium – nikt inny nie doda ani nie podmieni mapy.</p>
@@ -279,7 +301,7 @@
     <button id="lcalclear">Usuń kalibrację</button>
   </div>
   <div id="lguide"></div>
-  <div id="lrun" class="tools" hidden><span id="lruntext"></span><button id="lrunstop">Zakończ bieg</button></div>
+  <div id="lrun" class="tools" hidden><span id="lruntext"></span><button id="lskip" hidden>Pomiń punkt (NKL)</button><button id="lrunstop">Zakończ bieg</button></div>
   <div id="lresult" hidden></div>
   <div id="lvariants" class="tools" hidden></div>
   <details id="ldesc" hidden><summary>Opis wariantu krok po kroku</summary><ol id="ldesclist"></ol>
@@ -854,6 +876,12 @@
     <label class="mode">Współrzędne miejsca startu do nawigacji w Mapach Google (puste = środek mapy):
       <input id="gstart" type="text" placeholder="np. 52.2747, 20.9306">
     </label>
+    <label class="mode" style="display:flex;gap:8px;align-items:center"><input id="gcomp" type="checkbox" style="width:auto"> To są zawody (trasa ukryta do startu, wspólna tabela wyników)</label>
+    <div id="gcompbox" hidden>
+      <label class="mode">Zawody trwają od (puste = od razu): <input id="gfrom" type="date"></label>
+      <label class="mode">do końca dnia (puste = bez końca): <input id="gto" type="date"></label>
+      <p class="note">Po terminie zawody stają się zwykłym treningiem z widoczną trasą, a tabela wyników zostaje.</p>
+    </div>
     <label class="mode">Cięcie warstwicowe mapy:
       <select id="gcontour">
         <option value="0">bez przewyższeń</option>
@@ -923,6 +951,8 @@
 <script src="course.js"></script>
 <script src="opis.js"></script>
 <script src="info.js"></script>
+<script src="zawody-config.js"></script>
+<script src="zawody.js"></script>
 <script src="live.js"></script>
 <script src="treningi.js"></script>
 <script src="budowa.js"></script>
