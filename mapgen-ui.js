@@ -207,7 +207,7 @@
       add('Georeferencja: PUWG 1992 (EPSG 2180), mapa zorientowana na północ siatki. Źródła do podania na mapie: wysokości – GUGiK; obiekty – © autorzy OpenStreetMap (licencja ODbL).');
       try { preview(res.buffer); } catch (err) { $('mpreview').hidden = true; add('Podglądu nie udało się narysować: ' + err.message); }
       $('mresult').hidden = false;
-      status(`Gotowe w ${Math.round((Date.now() - t0) / 1000)} s.`);
+      status(rep.osmFail ? 'UWAGA, mapa jest niepełna: ' + rep.osmFail : `Gotowe w ${Math.round((Date.now() - t0) / 1000)} s.`);
     } catch (err) { status(err.message); }
     busy = false; $('mgo').disabled = false;
   }

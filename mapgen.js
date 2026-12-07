@@ -380,24 +380,37 @@
 
   // ---------- OpenStreetMap ----------
   // Publiczne serwery Overpass bywają przeciążone, więc próbujemy kolejnych; każdy dostaje ograniczony czas na odpowiedź.
-  const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
-  const OVERPASS_WAIT = 45000;
-  async function fetchOsm(south, west, north, east) {
+  const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+  const OVERPASS_WAIT = 30000;
+  // Publiczne serwery OpenStreetMap bywają przeciążone (odpowiadają błędem 502/504 albo stroną HTML zamiast danych).
+  // Dlatego pytamy wszystkie naraz, a gdy żaden nie odpowie, czekamy chwilę i próbujemy jeszcze dwa razy.
+  async function fetchOsm(south, west, north, east, onTry) {
     const bb = `(${south},${west},${north},${east})`;
     const q = `[out:json][timeout:60];(way["highway"]${bb};way["building"]${bb};relation["building"]${bb};way["barrier"]${bb};way["waterway"]${bb};`
       + `way["natural"~"water|wetland|grassland|heath|scrub"]${bb};relation["natural"="water"]${bb};way["landuse"]${bb};relation["landuse"]${bb};`
       + `way["leisure"~"park|pitch|garden|playground"]${bb};way["railway"="rail"]${bb};way["power"="line"]${bb};way["access"="private"]${bb};way["amenity"~"^(school|kindergarten)$"]${bb};relation["amenity"~"^(school|kindergarten)$"]${bb};);out geom;`;
+    // Pytamy wszystkie serwery naraz i bierzemy pierwszą poprawną odpowiedź; pozostałe zapytania przerywamy.
     let last = null;
-    for (const url of OVERPASS) {
-      const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null, timer = ctl && setTimeout(() => ctl.abort(), OVERPASS_WAIT);
-      try {
-        const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctl ? ctl.signal : undefined });
-        if (timer) clearTimeout(timer);
-        if (r.ok) return await r.json();
-        last = new Error('OpenStreetMap (Overpass) odpowiedział błędem ' + r.status + '.');
-      } catch (err) { last = err; }
+    const ask = (url, ctls) => new Promise((resolve, reject) => {
+      const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      if (ctl) ctls.push(ctl);
+      const timer = setTimeout(() => { if (ctl) ctl.abort(); reject(new Error('serwer nie odpowiedział w 30 s')); }, OVERPASS_WAIT);
+      fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctl ? ctl.signal : undefined })
+        .then((r) => { if (!r.ok) throw new Error('serwer odpowiedział błędem ' + r.status); return r.json(); })
+        .then((data) => { if (!data || !Array.isArray(data.elements)) throw new Error('serwer odesłał coś innego niż dane'); clearTimeout(timer); resolve(data); })
+        .catch((err) => { clearTimeout(timer); reject(err && err.name === 'SyntaxError' ? new Error('serwer odesłał stronę błędu zamiast danych') : err); });
+    });
+    for (let round = 0; round < 3; round++) {
+      if (round) { if (onTry) onTry(`Serwery OpenStreetMap są zajęte – próbuję ponownie (${round + 1}/3)…`); await new Promise((res) => setTimeout(res, 8000)); }
+      const ctls = [];
+      const got = await new Promise((resolve) => {
+        let left = OVERPASS.length;
+        for (const url of OVERPASS) ask(url, ctls).then(resolve, (err) => { if (!err || err.name !== 'AbortError') last = err; if (--left === 0) resolve(null); });
+      });
+      for (const c of ctls) { try { c.abort(); } catch (err) { /* już zakończone */ } }
+      if (got) return got;
     }
-    throw new Error('Nie udało się pobrać danych OpenStreetMap: ' + (last && last.message));
+    throw new Error('serwery OpenStreetMap są teraz przeciążone (' + (last && last.message) + ')');
   }
 
   // Zamiana obiektów OSM na obiekty mapy. Zwraca [{ kind, type: 'line' | 'area', rings: [[E, N, ...], ...] }].
@@ -1039,7 +1052,9 @@
       } catch (err) { notes.push('Bez roślinności z modelu pokrycia: ' + err.message); }
     }
     say('Pobieram obiekty z OpenStreetMap…');
-    try { features.push(...osmFeatures(await fetchOsm(o.south, o.west, o.north, o.east), sprint)); } catch (err) { notes.push('Bez obiektów OSM: ' + err.message); }
+    let osmFail = '';
+    try { features.push(...osmFeatures(await fetchOsm(o.south, o.west, o.north, o.east, say), sprint)); }
+    catch (err) { osmFail = 'Nie udało się pobrać ścieżek, dróg, budynków ani wód: ' + err.message + '. Mapa ma tylko rzeźbę i roślinność – wygeneruj ją ponownie za kilka minut.'; notes.unshift(osmFail); }
     let parcelInfo = '';
     if (sprint && o.parcels !== false) { // tereny prywatne i płoty z działek ewidencyjnych
       try {
@@ -1078,6 +1093,7 @@
     res.report.notes = notes;
     res.report.relief = relief;
     res.report.parcels = parcelInfo;
+    res.report.osmFail = osmFail;
     res.report.enclosed = enclosedCount;
     res.report.sizeM = [e1 - e0, n1 - n0];
     return res;
