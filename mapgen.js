@@ -727,6 +727,93 @@
     return { features: out, count };
   }
 
+
+  // ---------- dołki i małe zagłębienia z modelu terenu ----------
+  // Zagłębienie bez odpływu znajdujemy "zalewaniem": od brzegu modelu podnosimy wodę tak, żeby z każdego pola dało się
+  // spłynąć na zewnątrz (algorytm priority-flood). Tam, gdzie woda stoi nad terenem, jest zagłębienie, a różnica to
+  // jego głębokość. Każde osobne zagłębienie oceniamy po głębokości, powierzchni i stromości ścian:
+  //   dołek (symbol "V")         – głęboki co najmniej PIT.deep i o stromych ścianach,
+  //   małe zagłębienie (symbol "U") – płytsze albo łagodne, od PIT.shallow głębokości,
+  //   większe niż PIT.maxM2      – zostaje dla warstwic (duża niecka nie jest obiektem punktowym).
+  // Długie i wąskie zagłębienia to rowy i koleiny, więc je pomijamy.
+  // Sprawdzone 2026-12-18 na mapie Czarny Piec (Mazury Cup 2024, wycinek 1 x 1,5 km, NMT 1 m z geoportalu): kartograf
+  // narysował tam 34 dołki/zagłębienia, automat dał 28 kandydatów i tylko 1 trafienie (do 12 m). W miejscach dołków z mapy
+  // model ma zwykle 0,2-0,5 m różnicy wysokości i żadnego zamkniętego zagłębienia: dołki o średnicy 1-3 m giną w siatce 1 m.
+  // Dlatego opcja jest domyślnie wyłączona i opisana jako próbna.
+  const PIT = { wet: 0.2, shallow: 0.5, deep: 1.0, steep: 0.45, minM2: 3, maxM2: 250, long: 3.5, max: 600 };
+  function pits(g, cfg) {
+    const P = Object.assign({}, PIT, cfg); // cfg: inne progi (do testów i strojenia)
+    const w = g.w, h = g.h, n = w * h, z = g.z, fill = new Float32Array(z), seen = new Uint8Array(n);
+    // kopiec binarny pól według poziomu wody
+    const heap = new Int32Array(n);
+    let size = 0;
+    const push = (i) => { let c = size++; heap[c] = i; while (c > 0) { const p = (c - 1) >> 1; if (fill[heap[p]] <= fill[heap[c]]) break; const t = heap[p]; heap[p] = heap[c]; heap[c] = t; c = p; } };
+    const pop = () => {
+      const top = heap[0]; heap[0] = heap[--size];
+      for (let c = 0; ;) { const l = 2 * c + 1, r = l + 1; let m = c; if (l < size && fill[heap[l]] < fill[heap[m]]) m = l; if (r < size && fill[heap[r]] < fill[heap[m]]) m = r; if (m === c) break; const t = heap[m]; heap[m] = heap[c]; heap[c] = t; c = m; }
+      return top;
+    };
+    for (let x = 0; x < w; x++) { for (const i of [x, (h - 1) * w + x]) if (!seen[i]) { seen[i] = 1; push(i); } }
+    for (let y = 0; y < h; y++) { for (const i of [y * w, y * w + w - 1]) if (!seen[i]) { seen[i] = 1; push(i); } }
+    while (size) {
+      const i = pop(), x = i % w, y = (i / w) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx, yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        const j = yy * w + xx;
+        if (seen[j]) continue;
+        seen[j] = 1;
+        if (fill[j] < fill[i]) fill[j] = fill[i];
+        push(j);
+      }
+    }
+    // osobne zagłębienia: pola, gdzie woda stoi co najmniej P.wet nad terenem
+    const out = [], mark = new Uint8Array(n), cellM2 = g.step * g.step;
+    for (let s = 0; s < n; s++) {
+      if (mark[s] || fill[s] - z[s] < P.wet) continue;
+      const stack = [s];
+      mark[s] = 1;
+      let cells = 0, deep = 0, at = s, x0 = w, x1 = 0, y0 = h, y1 = 0, sxx = 0, syy = 0, sxy = 0, sx = 0, sy = 0;
+      while (stack.length) {
+        const i = stack.pop(), x = i % w, y = (i / w) | 0, d = fill[i] - z[i];
+        cells++; sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y;
+        if (d > deep) { deep = d; at = i; }
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+          const j = yy * w + xx;
+          if (!mark[j] && fill[j] - z[j] >= P.wet) { mark[j] = 1; stack.push(j); }
+        }
+      }
+      const area = cells * cellM2;
+      if (deep < P.shallow || area < P.minM2 || area > P.maxM2) continue;
+      if (x0 <= 1 || y0 <= 1 || x1 >= w - 2 || y1 >= h - 2) continue; // ucięte brzegiem modelu
+      // wydłużenie z momentów bezwładności: stosunek dłuższej osi do krótszej
+      const mx = sx / cells, my = sy / cells, a = sxx / cells - mx * mx, b = syy / cells - my * my, c = sxy / cells - mx * my;
+      const t = Math.sqrt(Math.max(0, (a - b) * (a - b) / 4 + c * c)), l1 = (a + b) / 2 + t, l2 = Math.max(0.08, (a + b) / 2 - t);
+      if (cells > 6 && Math.sqrt(l1 / l2) > P.long) continue; // rów albo koleina
+      const radius = Math.sqrt(area / Math.PI);
+      out.push({ long: cells > 6 ? Math.sqrt(l1 / l2) : 1, kind: deep >= P.deep && deep / radius >= P.steep ? 'pit' : 'depression', depth: deep, area, e: g.e0 + (at % w) * g.step, n: g.n0 + ((at / w) | 0) * g.step });
+    }
+    out.sort((p, q) => q.depth - p.depth);
+    return out.slice(0, P.max);
+  }
+  // Dołki, które są czymś innym: w wodzie, na bagnie, w budynku, na terenie prywatnym albo przy drodze (rowy przydrożne, przepusty).
+  function keepPit(p, features) {
+    for (const f of features) {
+      if (f.type === 'area' && /^(water|marsh|building|private|paved)$/.test(f.kind)) { if (inFlat(f.rings[0], p.e, p.n)) return false; continue; }
+      if (f.type !== 'line' || !/^(roadwide|road|track|railway|river|stream|ditch|pavedline)$/.test(f.kind)) continue;
+      const r = f.rings[0], lim = f.kind === 'track' ? 4 : 7;
+      for (let i = 0; i + 3 < r.length; i += 2) {
+        const ax = r[i], ay = r[i + 1], dx = r[i + 2] - ax, dy = r[i + 3] - ay, len2 = dx * dx + dy * dy || 1e-9;
+        const t = Math.max(0, Math.min(1, ((p.e - ax) * dx + (p.n - ay) * dy) / len2));
+        if (Math.hypot(ax + t * dx - p.e, ay + t * dy - p.n) < lim) return false;
+      }
+    }
+    return true;
+  }
+
   // ---------- przycinanie do prostokąta ----------
   function clipLine(r, e0, n0, e1, n1) { // łamana -> kawałki leżące w prostokącie
     const inside = (x, y) => x >= e0 && x <= e1 && y >= n0 && y <= n1, parts = [];
@@ -771,6 +858,7 @@
   function clipFeatures(list, e0, n0, e1, n1) {
     const out = [];
     for (const f of list) {
+      if (f.type === 'point') { if (f.rings[0][0] > e0 && f.rings[0][0] < e1 && f.rings[0][1] > n0 && f.rings[0][1] < n1) out.push(f); continue; }
       if (f.type === 'line') { for (const part of clipLine(f.rings[0], e0, n0, e1, n1)) out.push({ kind: f.kind, type: 'line', rings: [part] }); continue; }
       const rings = [];
       for (let i = 0; i < f.rings.length; i++) { const c = clipRing(f.rings[i], e0, n0, e1, n1); if (c) rings.push(c); else if (i === 0) break; }
@@ -808,10 +896,12 @@
     cult:         { type: 3, isom2017: [412, 401], issprom2019: [401], isom2000: [415, 401], issom2007: [415, 401] },
     railway:      { type: 2, isom2017: [509], issprom2019: [509], isom2000: [515], issom2007: [515] },
     powerline:    { type: 2, isom2017: [510], issprom2019: [510], isom2000: [516], issom2007: [516] },
+    depression:   { type: 1, isom2017: [111], issprom2019: [111], isom2000: [115], issom2007: [115] },
+    pit:          { type: 1, isom2017: [112], issprom2019: [112], isom2000: [116], issom2007: [116] },
   };
   const KIND_PL = { contour: 'warstwice', indexcontour: 'warstwice pogrubione', roadwide: 'szerokie drogi', road: 'drogi', track: 'drogi leśne', footpath: 'ścieżki', smallpath: 'małe ścieżki',
     faintpath: 'ścieżki słabo widoczne', paved: 'powierzchnie utwardzone', pavededge: 'krawędzie ulic', building: 'budynki', fence: 'płoty', wall: 'mury', hedge: 'żywopłoty', private: 'tereny prywatne',
-    water: 'wody stojące', river: 'rzeki', stream: 'strumienie', ditch: 'rowy', marsh: 'bagna', open: 'teren otwarty', thicket: 'zarośla i młodniki', rough: 'teren otwarty nierówny', cult: 'pola uprawne', railway: 'tory', powerline: 'linie energetyczne' };
+    water: 'wody stojące', river: 'rzeki', stream: 'strumienie', ditch: 'rowy', marsh: 'bagna', open: 'teren otwarty', thicket: 'zarośla i młodniki', rough: 'teren otwarty nierówny', cult: 'pola uprawne', depression: 'małe zagłębienia (U)', pit: 'dołki (V)', railway: 'tory', powerline: 'linie energetyczne' };
 
   // ---------- krzywe zamiast łamanych ----------
   // Rodzaje obiektów zapisywane jako krzywe Béziera i kąt załamania (w stopniach), powyżej którego wierzchołek zostaje
@@ -928,8 +1018,8 @@
       let n = coords.length / 2;
       if (n > 32000 && smooth != null) { coords = []; plain = true; build(); n = coords.length / 2; } // krzywe potrajają liczbę punktów
       if (n > 32000) { tooBig[f.kind] = (tooBig[f.kind] || 0) + 1; continue; }
-      if (n < (f.type === 'area' ? 3 : 2)) continue;
-      objs.push({ sym, type: f.type === 'area' ? 3 : 2, coords });
+      if (n < (f.type === 'area' ? 3 : f.type === 'point' ? 1 : 2)) continue;
+      objs.push({ sym, type: f.type === 'area' ? 3 : f.type === 'point' ? 1 : 2, coords });
       counts[f.kind] = (counts[f.kind] || 0) + 1;
     }
     // napisy wzorca, które przenosimy: kolory (9, 10), drzewo symboli (15) i ustawienia niezwiązane z obszarem mapy
@@ -1008,7 +1098,7 @@
     const e0 = Math.floor(sw.e), n0 = Math.floor(sw.n), e1 = Math.ceil(ne.e), n1 = Math.ceil(ne.n);
     const sprint = o.scale <= 5000, features = [], notes = [];
     say('Pobieram wysokości terenu z GUGiK…');
-    let relief = '', dtm = null;
+    let relief = '', dtm = null, fine = null; // fine = model co 1 m do szukania dołków (gdy jest skąd go wziąć)
     try {
       let raw = null, step = o.step;
       if (o.sheets && o.sheets.length) { // dokładna rzeźba z wczytanych arkuszy NMT
@@ -1017,7 +1107,7 @@
         say('Układam rzeźbę z wczytanych arkuszy NMT…');
         await new Promise((res) => setTimeout(res, 30));
         const g = demFromSheets(o.sheets, e0 - step * 2, n0 - step * 2, e1 + step * 2, n1 + step * 2, step);
-        if (g.cover >= 0.7) { raw = fillHoles(g); dtm = raw; relief = `rzeźba z plików NMT, siatka co ${step} m` + (g.cover < 0.98 ? `; arkusze pokrywają ${Math.round(g.cover * 100)}% obszaru, reszta jest uzupełniona z sąsiednich wysokości` : ''); }
+        if (g.cover >= 0.7) { raw = fillHoles(g); dtm = raw; fine = 'sheets'; relief = `rzeźba z plików NMT, siatka co ${step} m` + (g.cover < 0.98 ? `; arkusze pokrywają ${Math.round(g.cover * 100)}% obszaru, reszta jest uzupełniona z sąsiednich wysokości` : ''); }
         else { notes.push(`Wczytane arkusze NMT pokrywają tylko ${Math.round(g.cover * 100)}% zaznaczonego obszaru, więc rzeźba pochodzi z usługi GUGiK. Sprawdź, czy to arkusze dla tego miejsca.`); step = o.step; }
       }
       if (!raw && o.proxy) { // pełny model terenu przez pośrednika: gęsta siatka bez setek zapytań
@@ -1027,7 +1117,7 @@
           say('Pobieram model terenu z geoportalu…');
           const g = await fetchModel('nmt', o.proxy, e0 - step * 2, n0 - step * 2, e1 + step * 2, n1 + step * 2, step, (v) => say(`Pobieram model terenu z geoportalu… ${Math.round(v * 100)}%`));
           if (g.cover < 0.7) throw new Error('geoportal ma dane tylko dla ' + Math.round(g.cover * 100) + '% obszaru');
-          raw = fillHoles(g); dtm = raw;
+          raw = fillHoles(g); dtm = raw; fine = 'proxy';
           relief = `rzeźba z modelu terenu geoportalu (przez pośrednika), siatka co ${step} m`;
         } catch (err) { notes.push('Model terenu przez pośrednika nie zadziałał (' + err.message + '), więc rzeźba pochodzi z usługi punktowej.'); step = o.step; }
       }
@@ -1055,6 +1145,27 @@
     let osmFail = '';
     try { features.push(...osmFeatures(await fetchOsm(o.south, o.west, o.north, o.east, say), sprint)); }
     catch (err) { osmFail = 'Nie udało się pobrać ścieżek, dróg, budynków ani wód: ' + err.message + '. Mapa ma tylko rzeźbę i roślinność – wygeneruj ją ponownie za kilka minut.'; notes.unshift(osmFail); }
+    let pitInfo = '';
+    if (o.pits === true) { // zagłębienia z gęstego modelu terenu – próbne, włączane ręcznie (patrz uwaga przy funkcji pits)
+      if (!dtm) pitInfo = 'dołków nie szukałem – potrzebny jest pełny model terenu (lokalny pośrednik albo wczytane arkusze NMT)';
+      else try {
+        let g = dtm;
+        const km2 = (e1 - e0) * (n1 - n0) / 1e6;
+        if (dtm.step > 1 && km2 <= 8) { // do dołków bierzemy siatkę co 1 m, nawet gdy warstwice liczone są rzadziej
+          say('Pobieram model terenu co 1 m (dołki)…');
+          await new Promise((res) => setTimeout(res, 30));
+          const g1 = fine === 'sheets' ? demFromSheets(o.sheets, e0 - 4, n0 - 4, e1 + 4, n1 + 4, Math.max(1, Math.min(...o.sheets.map((s) => s.cell))))
+            : await fetchModel('nmt', o.proxy, e0 - 4, n0 - 4, e1 + 4, n1 + 4, 1, (v) => say(`Pobieram model terenu co 1 m (dołki)… ${Math.round(v * 100)}%`));
+          if (g1.cover >= 0.7) g = fillHoles(g1);
+        }
+        say('Szukam dołków i zagłębień…');
+        await new Promise((res) => setTimeout(res, 30));
+        const found = pits(g.step <= 1.5 ? smoothGrid(g, 1) : g).filter((p) => keepPit(p, features));
+        for (const p of found) features.push({ kind: p.kind, type: 'point', rings: [[p.e, p.n]] });
+        const nv = found.filter((p) => p.kind === 'pit').length;
+        pitInfo = `z modelu terenu co ${g.step} m: dołków (V) ${nv}, małych zagłębień (U) ${found.length - nv}`;
+      } catch (err) { notes.push('Bez dołków: ' + err.message); }
+    }
     let parcelInfo = '';
     if (sprint && o.parcels !== false) { // tereny prywatne i płoty z działek ewidencyjnych
       try {
@@ -1093,13 +1204,14 @@
     res.report.notes = notes;
     res.report.relief = relief;
     res.report.parcels = parcelInfo;
+    res.report.pits = pitInfo;
     res.report.osmFail = osmFail;
     res.report.enclosed = enclosedCount;
     res.report.sizeM = [e1 - e0, n1 - n0];
     return res;
   }
 
-  const api = { PUWG92, toEN, enclosed, fetchParcels, unionPrivate, bezier, unionPaved, fetchModel, vegetation, regions, parseAsc, demFromSheets, sheetNames, fetchHeights, smoothGrid, contours, fetchOsm, osmFeatures, clipFeatures, writeOcd, generate, WANT, KIND_PL };
+  const api = { PUWG92, toEN, pits, enclosed, fetchParcels, unionPrivate, bezier, unionPaved, fetchModel, vegetation, regions, parseAsc, demFromSheets, sheetNames, fetchHeights, smoothGrid, contours, fetchOsm, osmFeatures, clipFeatures, writeOcd, generate, WANT, KIND_PL };
   if (node) module.exports = api;
   else root.BnoMapGen = api;
 })(typeof self !== 'undefined' ? self : this);

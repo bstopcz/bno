@@ -187,7 +187,7 @@
     const t0 = Date.now();
     try {
       const tpl = template || await loadBuiltin(kind());
-      const res = await G.generate(Object.assign({}, area, { scale: +$('mtype').value, interval: parseFloat($('mint').value), step: stepFor(km2), template: tpl, sheets, proxy: proxy(), vegetation: $('mveg').checked, parcels: $('mparc').checked, onStatus: status }));
+      const res = await G.generate(Object.assign({}, area, { scale: +$('mtype').value, interval: parseFloat($('mint').value), step: stepFor(km2), template: tpl, sheets, proxy: proxy(), vegetation: $('mveg').checked, pits: $('mpits').checked, parcels: $('mparc').checked, onStatus: status }));
       const rep = res.report, name = ($('mname').value.trim() || 'mapa').replace(/[^\w\-ąćęłńóśźżĄĆĘŁŃÓŚŹŻ ]+/g, '_');
       if (fileUrl) URL.revokeObjectURL(fileUrl);
       fileUrl = URL.createObjectURL(new Blob([res.buffer], { type: 'application/octet-stream' }));
@@ -201,6 +201,7 @@
       if (rep.tooBig && Object.keys(rep.tooBig).length) add('UWAGA: pominięte obiekty, bo miały więcej punktów, niż przyjmuje OCAD: ' + Object.keys(rep.tooBig).map((k) => `${G.KIND_PL[k] || k} ${rep.tooBig[k]}`).join(', ') + '. Zaznacz mniejszy obszar.');
       if (rep.missing.length) add('Pominięte, bo wzorzec nie ma odpowiedniego symbolu: ' + rep.missing.map((k) => G.KIND_PL[k] || k).join(', ') + '.');
       if (rep.relief) add('Rzeźba: ' + rep.relief + '.');
+      if (rep.pits) add('Zagłębienia (próbnie): ' + rep.pits + '. Model co 1 m nie widzi małych dołków – to tylko podpowiedź, gdzie zajrzeć w terenie.');
       if (rep.enclosed) add('Sprint: ' + rep.enclosed + ' obszarów zamkniętych ze wszystkich stron (patia, dziedzińce bez przejścia) zamalowanych na oliwkowo.');
       if (rep.parcels) add('Sprint: ' + rep.parcels + '. To przybliżenie: sprawdź w terenie bramy, furtki i posesje bez ogrodzenia.');
       for (const n of rep.notes) add('UWAGA: ' + n);
