@@ -210,6 +210,11 @@
   .kchip { min-height: 36px; padding: 6px 12px; border-radius: 999px; border-color: var(--k); color: var(--fg); font-weight: 600; }
   .kchip.on { background: var(--k); border-color: var(--k); color: #000; }
   #kfilters select { min-height: 36px; padding: 6px 10px; max-width: 100%; }
+  #kview { display: flex; gap: 8px; margin-top: 14px; }
+  #kview button { min-height: 38px; padding: 8px 14px; }
+  #khomeinfo:empty { display: none; }
+  .kdist { color: var(--muted); }
+  #knav[hidden], #kgrid[hidden] { display: none; }
   #knav { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
   #knav h3 { flex: 1; margin: 0; text-align: center; font: 700 26px/1.1 var(--display); letter-spacing: 0.03em; }
   #kgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin-top: 10px; }
@@ -908,7 +913,21 @@
         <option value="zagraniczne">zagraniczne</option>
       </select>
       <select id="kregion" aria-label="Województwo"></select>
+      <select id="khome" aria-label="Skąd liczyć odległość"></select>
+      <select id="kkm" aria-label="Największa odległość" disabled>
+        <option value="0">dowolna odległość</option>
+        <option value="30">do 30 km</option>
+        <option value="60">do 60 km</option>
+        <option value="100">do 100 km</option>
+        <option value="200">do 200 km</option>
+        <option value="350">do 350 km</option>
+      </select>
       <button id="kclear" type="button" hidden>Wyczyść filtry</button>
+    </div>
+    <p id="khomeinfo" class="note"></p>
+    <div id="kview">
+      <button id="kvgrid" type="button">Siatka miesiąca</button>
+      <button id="kvlist" type="button">Najbliższe</button>
     </div>
     <div id="ksoon" hidden></div>
     <div id="knav">
@@ -932,6 +951,10 @@
             Przy pozostałych jest link „Zgłoszenia” albo strona zawodów, gdzie termin trzeba sprawdzić samemu.</li>
         <li>Kolory: BnO – bieg na orientację, NBnO – narciarski, RJnO – rowerowa jazda, OP – orientacja precyzyjna,
             InO – marsze, PMO i RMO – maratony pieszy i rowerowy, Cross – biegi przełajowe i górskie.</li>
+        <li><b>W mojej okolicy:</b> wybierz miasto albo „moja lokalizacja”, a potem największą odległość. Odległość liczona jest
+            w linii prostej do miejsca wskazanego przez organizatora. Imprezy bez podanego miejsca na mapie znikają wtedy z listy.
+            Twoja lokalizacja zostaje w telefonie i nigdzie nie jest wysyłana.</li>
+        <li><b>Najbliższe</b> – zamiast siatki lista wszystkich imprez od dziś, po kolei.</li>
         <li>Filtry zapamiętują się w tym telefonie.</li>
       </ul>
     </details>

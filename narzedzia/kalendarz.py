@@ -14,6 +14,7 @@ import os
 import re
 import sys
 import unicodedata
+import urllib.parse
 import urllib.request
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'kalendarz.json')
@@ -161,11 +162,131 @@ def parse_pzos(page):
             form = re.search(r'fa-info-circle"></i>([\s\S]*?)(?:<a|$)', c)
             if form and text(form.group(1)):
                 st['form'] = text(form.group(1))
+            pos = re.search(r'destination=(-?\d+\.\d+),(-?\d+\.\d+)', c)
+            if pos and (pos.group(1), pos.group(2)) != ('52.23', '21.03'):
+                st['pos'] = [round(float(pos.group(1)), 4), round(float(pos.group(2)), 4)]
             if st.get('date'):
                 e['stages'].append(st)
         if e['stages']:
             out.append(e)
     return out
+
+
+# ---------- położenie imprez (do filtra „w mojej okolicy”) ----------
+PLACES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'miejsca.json')
+
+
+def coords_from(url):
+    """Współrzędne z adresu Map Google (po rozwinięciu skróconego linku)."""
+    u = url
+    for _ in range(3):
+        u = urllib.parse.unquote(u)
+    for pat in (r'!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)', r'[?&](?:q|ll|query|destination)=(-?\d+\.\d+),\s*(-?\d+\.\d+)', r'/@(-?\d+\.\d+),(-?\d+\.\d+)'):
+        m = re.search(pat, u)
+        if m:
+            lat, lon = float(m.group(1)), float(m.group(2))
+            if -90 <= lat <= 90 and -180 <= lon <= 180:
+                return [round(lat, 4), round(lon, 4)]
+    return None
+
+
+def locate(events):
+    """Dopisuje lat/lon; rozwinięte linki pamięta w miejsca.json, żeby nie pytać o nie codziennie."""
+    try:
+        cache = json.load(open(PLACES, encoding='utf-8'))
+    except Exception:
+        cache = {}
+    asked = 0
+    for e in events:
+        pos = None
+        link = e.get('map')
+        if link:
+            if link not in cache and asked < 80:  # najwyżej 80 nowych linków na jedno uruchomienie
+                asked += 1
+                pos = coords_from(link)
+                if not pos:
+                    try:
+                        req = urllib.request.Request(link, headers={'User-Agent': 'Mozilla/5.0'})
+                        pos = coords_from(urllib.request.urlopen(req, timeout=30).geturl())
+                    except Exception as err:
+                        print('mapa: nie udało się rozwinąć', link, '-', err)
+                        continue  # spróbujemy jutro
+                cache[link] = pos
+            pos = cache.get(link)
+        if not pos:
+            for s in e.get('stages') or []:
+                if s.get('pos'):
+                    pos = s['pos']
+                    break
+        if pos:
+            e['lat'], e['lon'] = pos
+    with open(PLACES, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(cache, f, ensure_ascii=False, indent=0, sort_keys=True)
+        f.write('\n')
+    print('położenie: imprez ze współrzędnymi', sum(1 for e in events if 'lat' in e), 'z', len(events), '| nowych linków', asked)
+
+
+# ---------- stan zgłoszeń i terminy z komunikatów orienteering.waw.pl ----------
+def article(page):
+    t = text(re.sub(r'<script[\s\S]*?</script>|<style[\s\S]*?</style>', ' ', page))
+    a, b = t.find('Przejdź do treści'), t.find('Wybierz język')
+    return t[a if a >= 0 else 0:b if b > a else len(t)]
+
+
+def deadline_in(txt, start):
+    """Szuka w komunikacie zdania typu „zapisy do 10 stycznia” / „zgłoszenia do 05.03.2027”. start = pierwszy dzień imprezy."""
+    y0, m0, d0 = [int(x) for x in start.split('-')]
+    first = datetime.date(y0, m0, d0)
+    months = '|'.join(MONTHS)
+    pat = r'(?i)(?:zapis\w*|zgłosze\w*|termin\w*)[^.!?]{0,70}?\bdo\s+(?:dnia\s+)?(\d{1,2})(?:\s+(%s)|\.(\d{1,2}))(?:[ .](\d{4}))?' % months
+    best = None
+    for m in re.finditer(pat, txt):
+        day = int(m.group(1))
+        mon = MONTHS[m.group(2).lower()] if m.group(2) else int(m.group(3))
+        years = [int(m.group(4))] if m.group(4) else [y0, y0 - 1]
+        for y in years:
+            try:
+                d = datetime.date(y, mon, day)
+            except ValueError:
+                continue
+            if d <= first and (first - d).days <= 120:  # termin musi być przed imprezą i niezbyt dawno
+                if best is None or d > best:
+                    best = d
+                break
+    return best.isoformat() if best else None
+
+
+def enrich_waw(events, today):
+    """Dla przyszłych imprez: stan zgłoszeń z systemu orienteering.waw.pl i termin wyczytany z komunikatów."""
+    pages, n_status, n_dead = {}, 0, 0
+
+    def page(url):
+        if url not in pages:
+            try:
+                pages[url] = get(url)
+            except Exception as err:
+                print('komunikat: nie wczytał się', url, '-', err)
+                pages[url] = ''
+        return pages[url]
+
+    for e in events:
+        if e['to'] < today.isoformat():
+            continue
+        if e.get('entry', '').startswith(WAW):
+            m = re.search(r'Zgłoszenia (otwarte|wkrótce będą zamknięte|zamknięte|jeszcze nie[^.]{0,40}|zostały zamknięte)\.', article(page(e['entry'])))
+            if m:
+                e['entryStatus'] = m.group(1)
+                n_status += 1
+        if not e.get('deadline'):
+            for l in e.get('links') or []:
+                if not l['u'].startswith(WAW):
+                    continue
+                d = deadline_in(article(page(l['u'])), e['from'])
+                if d:
+                    e['deadline'], e['deadlineSrc'] = d, l['u']
+                    n_dead += 1
+                    break
+    print('orienteering.waw.pl: stan zgłoszeń dla', n_status, 'imprez, termin z komunikatu dla', n_dead, '| stron', len(pages))
 
 
 def norm(name):
@@ -278,6 +399,14 @@ def main():
         events = old['events']  # zostaje ostatnia dobra lista
     else:
         events = merge(waw, pzos)
+        try:
+            enrich_waw(events, today)
+        except Exception as err:
+            problems.append('stan zgłoszeń: %s' % err)
+        try:
+            locate(events)
+        except Exception as err:
+            problems.append('położenie imprez: %s' % err)
 
     if events != old.get('events') or pzos != (old.get('raw') or {}).get('pzos') or not old:
         data = {'updated': today.isoformat(), 'events': events, 'raw': {'pzos': pzos},
