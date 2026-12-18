@@ -84,6 +84,35 @@
     t.append(thead, body); wrap.append(t);
     return wrap;
   }
+  // Międzyczasy: Twój czas na każdym odcinku na tle innych (tylko odcinki, które ktoś jeszcze przebiegł tak samo jak Ty).
+  function splitsTable(rows, mine) {
+    if (!mine || !Array.isArray(mine.s) || mine.s.length < 2) return null;
+    const legsOf = (r) => { const out = new Map(); const sp = Array.isArray(r.s) ? r.s : []; for (let k = 1; k < sp.length; k++) out.set(sp[k - 1][0] + '-' + sp[k][0], sp[k][1] - sp[k - 1][1]); return out; };
+    const others = rows.filter((r) => !(r.d === mine.d && r.at === mine.at) && r.st !== 'DNF').map((r) => ({ n: r.n, legs: legsOf(r) }));
+    if (!others.length) return null;
+    const last = Math.max(...rows.map((r) => (Array.isArray(r.s) && r.s.length ? r.s[r.s.length - 1][0] : 0)));
+    const lab = (i) => (i === 0 ? 'start' : i === last ? 'meta' : String(i));
+    const wrap = mk('div', null, 'tablewrap'), t = mk('table'), head = mk('tr'), body = mk('tbody');
+    for (const h of ['Odcinek', 'Twój czas', 'Najlepszy', 'Strata', 'Miejsce']) head.append(mk('th', h));
+    const thead = mk('thead'); thead.append(head);
+    let any = false, worst = null, worstLoss = 0;
+    for (let k = 1; k < mine.s.length; k++) {
+      const key = mine.s[k - 1][0] + '-' + mine.s[k][0], my = mine.s[k][1] - mine.s[k - 1][1];
+      const same = others.filter((o) => o.legs.has(key));
+      const tr = mk('tr');
+      if (!same.length) { for (const v of [lab(mine.s[k - 1][0]) + ' → ' + lab(mine.s[k][0]), mmss(my), '—', '—', '—']) tr.append(mk('td', v)); body.append(tr); continue; }
+      any = true;
+      const best = same.reduce((a, b) => (b.legs.get(key) < a.legs.get(key) ? b : a)), bt = best.legs.get(key);
+      const place = 1 + same.filter((o) => o.legs.get(key) < my).length, loss = my - Math.min(my, bt);
+      for (const v of [lab(mine.s[k - 1][0]) + ' → ' + lab(mine.s[k][0]), mmss(my), my <= bt ? 'Ty' : mmss(bt) + ' (' + best.n + ')', loss > 0 ? '+' + mmss(loss) : '—', place + ' / ' + (same.length + 1)]) tr.append(mk('td', v));
+      if (loss > worstLoss) { worstLoss = loss; worst = tr; }
+      body.append(tr);
+    }
+    if (!any) return null;
+    if (worst && worstLoss >= 15000) worst.className = 'worst';
+    t.append(thead, body); wrap.append(t);
+    return wrap;
+  }
   // Tabela wyników zawodów w podanym pudełku (osobno dla każdej trasy, gdy jest ich kilka).
   async function show(box, id) {
     const st = load(id), mine = st && st.state === 'done' ? st.result : null;
@@ -105,6 +134,10 @@
       for (const c of names) {
         if (names.length > 1) box.append(mk('h4', 'Trasa ' + (c || 'bez nazwy')));
         box.append(table(rows.filter((r) => (r.c || '') === c), mine));
+        if (mine && (mine.c || '') === c) {
+          const st = splitsTable(rows.filter((r) => (r.c || '') === c), mine);
+          if (st) { box.append(mk('h4', 'Twoje międzyczasy na tle innych')); box.append(st); box.append(mk('p', 'Czerwony odcinek to ten, na którym straciłeś najwięcej do najlepszego.', 'note')); }
+        }
       }
     } catch (err) {
       info.textContent = 'Nie udało się pobrać wyników. Sprawdź połączenie z internetem i spróbuj ponownie.';
@@ -112,5 +145,5 @@
     }
   }
 
-  window.BnoZawody = { load, save, when, windowText, finish, flush, list, show, online: () => !!base() };
+  window.BnoZawody = { load, save, when, windowText, finish, flush, list, show, splitsTable, online: () => !!base() };
 })();

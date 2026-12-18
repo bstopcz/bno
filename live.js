@@ -20,7 +20,7 @@
   const ALT_COLORS = ['#1565c0', '#ef6c00'];
   const stage = $('lstage'), world = $('lworld'), img = $('limg'), svg = $('lsvg'), video = $('lvideo');
   const el = {};
-  for (const [name, tag] of [['course', 'g'], ['track', 'polyline'], ['alt', 'polyline'], ['alt2', 'polyline'], ['route', 'polyline'], ['feat', 'g'], ['cals', 'g'], ['target', 'circle'],
+  for (const [name, tag] of [['course', 'g'], ['track', 'polyline'], ['speed', 'g'], ['legopt', 'polyline'], ['legrun', 'polyline'], ['alt', 'polyline'], ['alt2', 'polyline'], ['route', 'polyline'], ['feat', 'g'], ['cals', 'g'], ['target', 'circle'],
     ['draw', 'polyline'], ['acc', 'circle'], ['head', 'polygon'], ['dot', 'circle'], ['pend', 'circle']]) {
     el[name] = document.createElementNS(SVG, tag);
     el[name].setAttribute('class', 'l-' + name);
@@ -44,6 +44,7 @@
   let stream = null;
   let rot = 0, viewRot = 0, rotOn = false; // obrót mapy na ekranie [rad]; viewRot = obrót aktualnego widoku (mapa albo minimapa)
   let help = 'full', reveal = false;      // sposób prowadzenia; reveal = po biegu pokazujemy pozycję i ślad także w trybie samej mapy
+  let focus = null, speedFor = null; // analiza po biegu: oglądany odcinek { k, run: [px], opt: [px] } i bieg, dla którego narysowany jest ślad kolorowany tempem
   let run = null, lastPunch = 0, shownRun = null, courseName = ''; // trwający bieg po trasie i oglądany zapisany przebieg
   try { rotOn = localStorage.getItem('bno-rot') === '1'; const h = localStorage.getItem('bno-help'); if (h === 'dir' || h === 'map') help = h; } catch (err) { /* nieistotne */ }
 
@@ -156,8 +157,18 @@
     const pos = hidden() ? null : position();
     for (const k of ['dot', 'acc', 'head']) el[k].style.display = pos ? '' : 'none';
     const showTrack = !!cal && track.length > 1 && !hidden();
-    el.track.style.display = showTrack ? '' : 'none';
-    if (showTrack) { el.track.setAttribute('points', fmt(track.map((t) => toPixel(cal, t.lat, t.lon)))); el.track.setAttribute('stroke-width', 2.5 * u); }
+    const coloured = showTrack && !!shownRun && !run && drawSpeed(shownRun); // po biegu: ślad w kolorach tempa zamiast jednej niebieskiej linii
+    el.speed.style.display = coloured ? '' : 'none';
+    if (coloured) { el.speed.setAttribute('stroke-width', (focus ? 2 : 3.5) * u); el.speed.style.opacity = focus ? 0.35 : 0.9; }
+    el.track.style.display = showTrack && !coloured ? '' : 'none';
+    if (showTrack && !coloured) { el.track.setAttribute('points', fmt(track.map((t) => toPixel(cal, t.lat, t.lon)))); el.track.setAttribute('stroke-width', 2.5 * u); }
+    const showLeg = !!focus && !!shownRun && !run;
+    el.legrun.style.display = showLeg && focus.run.length > 1 ? '' : 'none';
+    el.legopt.style.display = showLeg && focus.opt.length > 1 ? '' : 'none';
+    if (showLeg) {
+      el.legrun.setAttribute('points', fmt(focus.run)); el.legrun.setAttribute('stroke-width', 4.5 * u);
+      el.legopt.setAttribute('points', fmt(focus.opt)); el.legopt.setAttribute('stroke-width', 3.5 * u); el.legopt.setAttribute('stroke-dasharray', `${10 * u} ${7 * u}`);
+    }
     if (!pos) return;
     el.dot.setAttribute('cx', pos.x); el.dot.setAttribute('cy', pos.y);
     el.dot.setAttribute('r', 8 * u); el.dot.setAttribute('stroke-width', 3 * u);
@@ -1257,7 +1268,7 @@
     tickRun();
   }
   function startRun() {
-    reveal = false; shownRun = null; track = [];
+    reveal = false; shownRun = null; focus = null; track = [];
     $('lresult').hidden = true;
     run = { t0: Date.now(), key: mapKey, title: $('ltitle').textContent || mapName, course: courseName, splits: [], track: [] };
     if (comp) { run.comp = comp.id; run.missing = []; }
@@ -1394,6 +1405,74 @@
     } catch (err) { return null; }
   }
   const ll = (p) => ({ lat: p[0], lon: p[1] });
+  // ---------- analiza po biegu ----------
+  // Najszybszy wariant apki między dwoma punktami (piksele mapy): długość w metrach, szacowany czas w sekundach
+  // (tylko gdy apka zna Twoje tempo po ścieżce) i łamana do narysowania. null = nie da się policzyć.
+  function legVariant(p, q) {
+    try {
+      ensureProc();
+      const clamp = (v, m) => Math.min(m - 1, Math.max(0, Math.round(v)));
+      const leg = routeLeg(proc.cost, proc.w, proc.h, { x: clamp(p.x * proc.k, proc.w), y: clamp(p.y * proc.k, proc.h) },
+        { x: clamp(q.x * proc.k, proc.w), y: clamp(q.y * proc.k, proc.h) }, climbCfg());
+      if (!leg.best) return null;
+      const cell = (i) => ({ x: (i % proc.w + 0.5) / proc.k, y: (((i / proc.w) | 0) + 0.5) / proc.k });
+      const pts = [{ x: p.x, y: p.y }].concat(leg.best.line.map(cell), [{ x: q.x, y: q.y }]);
+      let len = 0;
+      for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+      const base = BnoStore.summary().base;
+      return { len: Math.round(len / cal.pxPerM), secs: base ? Math.round(leg.best.cost / proc.k / cal.pxPerM * base) : null, pts };
+    } catch (err) { return null; }
+  }
+  // Ślad w kolorach tempa względem Twojego typowego tempa w tym biegu: zielony = szybko, żółty = normalnie,
+  // pomarańczowy = wolno, czerwony = marsz albo postój. Rysowany raz na oglądany bieg.
+  const SPEED_COLORS = ['#d32f2f', '#f57c00', '#f9c80e', '#2e9e4f'];
+  function drawSpeed(r) {
+    if (!cal || !r.track || r.track.length < 3 || r.track[0].length < 3) return false;
+    if (speedFor === r.id + ':' + r.track.length) return true;
+    const trk = r.track, sp = [];
+    for (let i = 1; i < trk.length; i++) { const dt = trk[i][2] - trk[i - 1][2]; sp.push(dt > 0 && dt <= 30 ? distance(ll(trk[i - 1]), ll(trk[i])) / dt : -1); }
+    for (let i = 0; i < sp.length; i++) { // wygładzenie: średnia z 5 kolejnych pomiarów
+      let sum = 0, n = 0;
+      for (let q = Math.max(0, i - 2); q <= Math.min(sp.length - 1, i + 2); q++) if (sp[q] >= 0) { sum += sp[q]; n++; }
+      sp[i] = n && sp[i] >= 0 ? sum / n : -1;
+    }
+    const moving = sp.filter((v) => v > 0.7).sort((a, b) => a - b), med = moving.length ? moving[moving.length >> 1] : 0;
+    if (!med) return false;
+    const cls = (v) => (v < 0 ? -1 : v < med * 0.45 ? 0 : v < med * 0.8 ? 1 : v < med * 1.15 ? 2 : 3);
+    el.speed.replaceChildren();
+    let cur = -2, pts = [];
+    const flush = () => {
+      if (cur >= 0 && pts.length > 1) { const pl = document.createElementNS(SVG, 'polyline'); pl.setAttribute('points', fmt(pts)); pl.setAttribute('stroke', SPEED_COLORS[cur]); el.speed.append(pl); }
+    };
+    for (let i = 0; i < sp.length; i++) {
+      const c = cls(sp[i]), a = toPixel(cal, trk[i][0], trk[i][1]), b = toPixel(cal, trk[i + 1][0], trk[i + 1][1]);
+      if (c !== cur) { flush(); cur = c; pts = [a]; }
+      pts.push(b);
+    }
+    flush();
+    speedFor = r.id + ':' + r.track.length;
+    return true;
+  }
+  // Pokazuje jeden odcinek zapisanego biegu: Twój ślad (niebieski) i wariant apki (zielony, przerywany), mapa przybliża się do odcinka.
+  function focusLeg(r, k) {
+    const l = r.legs[k];
+    if (!l || !cal || l.t0 == null) return;
+    const runPts = r.track.filter((p) => p[2] >= l.t0 / 1000 && p[2] <= l.t1 / 1000).map((p) => toPixel(cal, p[0], p[1]));
+    const v = l.p && l.q ? legVariant({ x: l.p[0], y: l.p[1] }, { x: l.q[0], y: l.q[1] }) : null;
+    focus = { k, run: runPts, opt: v ? v.pts : [] };
+    const all = runPts.concat(focus.opt, l.p ? [{ x: l.p[0], y: l.p[1] }, { x: l.q[0], y: l.q[1] }] : []);
+    if (all.length) { // dopasowanie widoku do odcinka z zapasem
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const p of all) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+      const box = stage.getBoundingClientRect(), pad = 60 * cal.pxPerM / 10 + 40;
+      setFollow(false);
+      rot = 0;
+      s = Math.min(12, Math.max(0.02, Math.min(box.width / (x1 - x0 + 2 * pad), box.height / (y1 - y0 + 2 * pad))));
+      centerOn({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 });
+    }
+    showRun(r, true);
+    stage.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
   function summarise(r, ctrl) {
     const splits = r.splits.slice(), trk = r.track;
     if (!splits.length || splits[0].type !== 'start') splits.unshift({ i: -1, type: 'start', t: 0, free: true });
@@ -1404,7 +1483,21 @@
       const a = splits[k - 1], b = splits[k];
       let ran = 0;
       for (let q = 1; q < trk.length; q++) if (trk[q - 1][2] >= a.t / 1000 && trk[q][2] <= b.t / 1000) ran += distance(ll(trk[q - 1]), ll(trk[q]));
-      legs.push({ name: label(a) + ' → ' + label(b), time: b.t - a.t, ran: Math.round(ran), opt: a.free ? null : legLength(ctrl[a.i], ctrl[b.i]), auto: !!b.auto });
+      // postoje: czas, w którym przez co najmniej 10 s nie oddaliłeś się o więcej niż 6 m (GPS w miejscu i tak trochę pływa)
+      const seg = trk.filter((p) => p[2] >= a.t / 1000 && p[2] <= b.t / 1000), still = new Uint8Array(seg.length);
+      for (let i = 0, j = 0; i < seg.length; i++) {
+        if (j < i) j = i;
+        while (j < seg.length - 1 && seg[j][2] - seg[i][2] < 10) j++;
+        if (seg[j][2] - seg[i][2] < 10) break;
+        let far = 0;
+        for (let q = i + 1; q <= j; q++) far = Math.max(far, distance(ll(seg[i]), ll(seg[q])));
+        if (far < 6) for (let q = i + 1; q <= j; q++) still[q] = 1;
+      }
+      let stop = 0;
+      for (let q = 1; q < seg.length; q++) if (still[q]) stop += Math.min(30, seg[q][2] - seg[q - 1][2]);
+      const v = a.free || !ctrl[a.i] || !ctrl[b.i] ? null : legVariant(ctrl[a.i], ctrl[b.i]);
+      legs.push({ name: label(a) + ' → ' + label(b), time: b.t - a.t, ran: Math.round(ran), opt: v ? v.len : null, optT: v ? v.secs : null, stop: Math.round(stop), auto: !!b.auto,
+        t0: a.t, t1: b.t, p: a.free || !ctrl[a.i] ? null : [Math.round(ctrl[a.i].x), Math.round(ctrl[a.i].y)], q: ctrl[b.i] ? [Math.round(ctrl[b.i].x), Math.round(ctrl[b.i].y)] : null });
     }
     return legs;
   }
@@ -1569,34 +1662,64 @@
   }
   const mk = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
   const when = (r) => new Date(r.id).toLocaleString('pl-PL', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  function showRun(r) {
+  function showRun(r, keepFocus) {
+    if (!keepFocus) focus = null;
     shownRun = r; reveal = true;
     track = r.track.map(ll);
     const box = $('lresult');
     box.hidden = false; box.replaceChildren();
     box.append(mk('h3', `${r.course ? 'Trasa ' + r.course : 'Bieg'} · ${when(r)} · czas ${mmss(r.total)}` + (r.partial ? ' (przerwany)' : '')));
+    const pace = (ms, m) => (m >= 20 && ms > 0 ? mmss(ms / m * 1000) + '/km' : '—');
+    const timed = r.legs.some((l) => l.optT != null), stops = r.legs.some((l) => l.stop > 0), clickable = r.legs.some((l) => l.t0 != null);
     if (r.legs.length) {
       const wrap = mk('div', null, 'tablewrap'), table = mk('table'), head = mk('tr'), body = mk('tbody');
-      for (const h of ['Odcinek', 'Czas', 'Przebiegłeś', 'Wariant apki', 'Nadłożone']) head.append(mk('th', h));
+      const cols = ['Odcinek', 'Czas', 'Tempo', 'Przebiegłeś', 'Wariant apki', 'Nadłożone'].concat(timed ? ['Czas wg apki', 'Strata'] : [], stops ? ['Postoje'] : []);
+      for (const h of cols) head.append(mk('th', h));
       const thead = mk('thead'); thead.append(head);
-      let ran = 0, opt = 0, known = true;
-      for (const l of r.legs) {
+      // najsłabszy odcinek: największa strata czasu, a gdy apka nie zna tempa – najwięcej nadłożonych metrów
+      const lossOf = (l) => (l.optT != null ? l.time / 1000 - l.optT : l.opt != null ? l.ran - l.opt : -Infinity);
+      let worst = -1, worstV = timed ? 20 : 30;
+      r.legs.forEach((l, k) => { const v = lossOf(l); if (v > worstV) { worstV = v; worst = k; } });
+      let ran = 0, opt = 0, known = true, optT = 0, knownT = true, stop = 0;
+      r.legs.forEach((l, k) => {
         const tr = mk('tr');
         const extra = l.opt == null ? '—' : l.ran > l.opt ? `+${l.ran - l.opt} m` : '0 m';
-        for (const v of [l.name + (l.auto ? '' : ' ✋'), mmss(l.time), l.ran + ' m', l.opt == null ? '—' : l.opt + ' m', extra]) tr.append(mk('td', v));
+        const loss = l.optT == null ? '—' : l.time / 1000 > l.optT ? '+' + mmss(l.time - l.optT * 1000) : '0:00';
+        const cells = [l.name + (l.auto ? '' : ' ✋'), mmss(l.time), pace(l.time, l.ran), l.ran + ' m', l.opt == null ? '—' : l.opt + ' m', extra]
+          .concat(timed ? [l.optT == null ? '—' : mmss(l.optT * 1000), loss] : [], stops ? [l.stop ? mmss(l.stop * 1000) : '—'] : []);
+        for (const v of cells) tr.append(mk('td', v));
+        if (k === worst) tr.classList.add('worst');
+        if (focus && focus.k === k) tr.classList.add('picked');
+        if (l.t0 != null) { tr.classList.add('pick'); tr.addEventListener('click', () => { if (focus && focus.k === k) { focus = null; showRun(r); } else focusLeg(r, k); }); }
         body.append(tr);
         ran += l.ran; if (l.opt == null) known = false; else opt += l.opt;
-      }
+        if (l.optT == null) knownT = false; else optT += l.optT;
+        stop += l.stop || 0;
+      });
       const sum = mk('tr');
-      for (const v of ['Razem', mmss(r.total), ran + ' m', known ? opt + ' m' : '—', known ? (ran > opt ? `+${ran - opt} m` : '0 m') : '—']) sum.append(mk('th', v));
+      const totals = ['Razem', mmss(r.total), pace(r.total, ran), ran + ' m', known ? opt + ' m' : '—', known ? (ran > opt ? `+${ran - opt} m` : '0 m') : '—']
+        .concat(timed ? [knownT ? mmss(optT * 1000) : '—', knownT ? (r.total / 1000 > optT ? '+' + mmss(r.total - optT * 1000) : '0:00') : '—'] : [], stops ? [stop ? mmss(stop * 1000) : '—'] : []);
+      for (const v of totals) sum.append(mk('th', v));
       body.append(sum);
       table.append(thead, body); wrap.append(table); box.append(wrap);
+      if (focus && r.legs[focus.k]) {
+        const l = r.legs[focus.k];
+        box.append(mk('p', `Odcinek ${l.name}: na mapie gruba niebieska linia to Twoja droga (${l.ran} m, ${mmss(l.time)})`
+          + (focus.opt.length > 1 ? `, zielona przerywana to wariant apki (${l.opt} m` + (l.optT != null ? `, ok. ${mmss(l.optT * 1000)}` : '') + ').' : '. Wariantu apki nie udało się policzyć.')
+          + (l.stop >= 10 ? ` Stałeś łącznie ${mmss(l.stop * 1000)}.` : '') + ' Dotknij odcinka jeszcze raz, żeby wrócić do całego biegu.', 'note legnote'));
+      } else if (worst >= 0) {
+        const l = r.legs[worst];
+        box.append(mk('p', `Najwięcej straciłeś na odcinku ${l.name}: ` + (l.optT != null ? `${mmss(l.time - l.optT * 1000)} ponad czas wariantu apki` : `${l.ran - l.opt} m ponad wariant apki`)
+          + (l.stop >= 10 ? `, w tym ${mmss(l.stop * 1000)} postoju` : '') + (clickable ? '. Dotknij go w tabeli, żeby zobaczyć na mapie.' : '.'), 'note legnote'));
+      }
     }
-    box.append(mk('p', 'Niebieska linia na mapie to Twój ślad. „Wariant apki” to długość najszybszej drogi między punktami według założeń; ✋ oznacza punkt zaliczony ręcznie.'
+    box.append(mk('p', 'Ślad na mapie ma kolory tempa: zielony – szybciej niż zwykle, żółty – Twoje zwykłe tempo, pomarańczowy – wolniej, czerwony – marsz albo postój. '
+      + '„Wariant apki” to najszybsza droga między punktami według założeń' + (timed ? ', a „Czas wg apki” to czas tej drogi przy Twoim tempie' : '') + '; ✋ oznacza punkt zaliczony ręcznie.'
+      + (clickable ? ' Dotknij odcinka w tabeli, żeby zobaczyć go na mapie.' : '')
       + (r.learned ? ` Do Twojego tempa doszło ${r.learned} m pomiaru.` : ''), 'note'));
     const row = mk('div', null, 'tools'), g = mk('button', 'Pobierz ślad GPX'), close = mk('button', 'Zamknij podsumowanie');
     g.addEventListener('click', () => saveGpx(r));
-    close.addEventListener('click', () => { box.hidden = true; shownRun = null; track = []; refresh(); });
+    close.addEventListener('click', () => { box.hidden = true; shownRun = null; focus = null; track = []; refresh(); });
     row.append(g, close); box.append(row);
     renderRuns(); refresh();
   }
