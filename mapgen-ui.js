@@ -7,7 +7,7 @@
   const MAX_KM2 = { sprint: 4, forest: 12 }; // większy obszar to tysiące zapytań o wysokości i minuty czekania
 
   let map = null, rect = null, corner = null, area = null; // area: { south, west, north, east }
-  let template = null, templateName = '', busy = false, fileUrl = null;
+  let template = null, templateName = '', busy = false, fileUrl = null, shadeUrls = [];
   let sheets = []; // wczytane arkusze NMT (dokładna rzeźba)
 
   const status = (t) => { $('mstatus').textContent = t; };
@@ -187,12 +187,28 @@
     const t0 = Date.now();
     try {
       const tpl = template || await loadBuiltin(kind());
-      const res = await G.generate(Object.assign({}, area, { scale: +$('mtype').value, interval: parseFloat($('mint').value), step: stepFor(km2), template: tpl, sheets, proxy: proxy(), vegetation: $('mveg').checked, pits: $('mpits').checked, parcels: $('mparc').checked, onStatus: status }));
+      const res = await G.generate(Object.assign({}, area, { scale: +$('mtype').value, interval: parseFloat($('mint').value), step: stepFor(km2), template: tpl, sheets, proxy: proxy(), vegetation: $('mveg').checked, pits: $('mpits').checked, shade: $('mshade').checked, parcels: $('mparc').checked, onStatus: status }));
       const rep = res.report, name = ($('mname').value.trim() || 'mapa').replace(/[^\w\-ąćęłńóśźżĄĆĘŁŃÓŚŹŻ ]+/g, '_');
       if (fileUrl) URL.revokeObjectURL(fileUrl);
       fileUrl = URL.createObjectURL(new Blob([res.buffer], { type: 'application/octet-stream' }));
       const a = $('mlink'); a.href = fileUrl; a.download = name + '.ocd';
       a.textContent = `Pobierz: ${name}.ocd (${(res.buffer.byteLength / 1024).toFixed(0)} kB)`;
+      // podkład spadków: obraz PNG i plik georeferencji o tej samej nazwie (OCAD sam ustawi podkład na miejscu)
+      for (const u of shadeUrls) URL.revokeObjectURL(u);
+      shadeUrls = [];
+      $('mshadebox').hidden = !res.shade;
+      if (res.shade) {
+        const cv = document.createElement('canvas');
+        cv.width = res.shade.w; cv.height = res.shade.h;
+        cv.getContext('2d').putImageData(new ImageData(res.shade.rgba, res.shade.w, res.shade.h), 0, 0);
+        const png = await new Promise((resolve) => cv.toBlob(resolve, 'image/png'));
+        const links = [[png, name + '-spadki.png', 'mshadeimg', 'obraz'], [new Blob([res.shade.world], { type: 'text/plain' }), name + '-spadki.pgw', 'mshadewld', 'plik georeferencji']];
+        for (const [blob, file, id, what] of links) {
+          if (!blob) continue;
+          const url = URL.createObjectURL(blob); shadeUrls.push(url);
+          const l = $(id); l.href = url; l.download = file; l.textContent = `Pobierz: ${file} (${what}, ${blob.size > 1e6 ? (blob.size / 1e6).toFixed(1) + ' MB' : Math.ceil(blob.size / 1024) + ' kB'})`;
+        }
+      }
       const list = $('mreport'); list.replaceChildren();
       const add = (t) => { const li = document.createElement('li'); li.textContent = t; list.append(li); };
       add(`Symbole: ${template ? 'z Twojego pliku ' + templateName : 'wbudowane'}, zestaw ${BnoSymbols.SETS[rep.set] ? BnoSymbols.SETS[rep.set].name : rep.set}; obiektów na mapie: ${rep.objects}.`);
@@ -201,7 +217,8 @@
       if (rep.tooBig && Object.keys(rep.tooBig).length) add('UWAGA: pominięte obiekty, bo miały więcej punktów, niż przyjmuje OCAD: ' + Object.keys(rep.tooBig).map((k) => `${G.KIND_PL[k] || k} ${rep.tooBig[k]}`).join(', ') + '. Zaznacz mniejszy obszar.');
       if (rep.missing.length) add('Pominięte, bo wzorzec nie ma odpowiedniego symbolu: ' + rep.missing.map((k) => G.KIND_PL[k] || k).join(', ') + '.');
       if (rep.relief) add('Rzeźba: ' + rep.relief + '.');
-      if (rep.pits) add('Zagłębienia (próbnie): ' + rep.pits + '. Model co 1 m nie widzi małych dołków – to tylko podpowiedź, gdzie zajrzeć w terenie.');
+      if (rep.shade) add('Podkład: ' + rep.shade + '.');
+      if (rep.pits) add('Zagłębienia (próbnie): ' + rep.pits + '. Automat myli się często – dołki rysuj z podkładu spadków, a to traktuj jako podpowiedź.');
       if (rep.enclosed) add('Sprint: ' + rep.enclosed + ' obszarów zamkniętych ze wszystkich stron (patia, dziedzińce bez przejścia) zamalowanych na oliwkowo.');
       if (rep.parcels) add('Sprint: ' + rep.parcels + '. To przybliżenie: sprawdź w terenie bramy, furtki i posesje bez ogrodzenia.');
       for (const n of rep.notes) add('UWAGA: ' + n);

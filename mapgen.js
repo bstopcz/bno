@@ -175,7 +175,19 @@
   };
   const TILE_CELLS = 500; // tyle pól na bok w jednym zapytaniu (ok. 5 MB tekstu)
   // Siatka wysokości (kind: 'nmt' = grunt, 'nmpt' = grunt z drzewami i budynkami) dla prostokąta w PUWG 1992.
+  // Warstwa NMT w układzie EVRF2007 bywa w geoportalu podana w blokach po 5 m (sprawdzone 2026-12-18: Mazury, Kampinos –
+  // 81% sąsiednich pól identycznych), choć udaje siatkę co 1 m; giną w niej dołki, skarpy i drobna rzeźba. Starsza warstwa
+  // KRON86 ma w tych samych miejscach prawdziwy 1 m. Dlatego kafel, który wygląda na blokowy, pobieramy drugi raz z KRON86
+  // i przesuwamy o medianę różnicy, żeby wysokości pasowały do sąsiednich kafli.
+  const WCS_ALT = { nmt: WCS.nmt.replace('DTM_PL-EVRF2007-NH', 'DTM_PL-KRON86-NH') };
+  function blocky(sheet) { // udział par sąsiednich pól o identycznej wysokości
+    let same = 0, tot = 0;
+    const d = sheet.data, nc = sheet.ncols;
+    for (let y = 0; y < sheet.nrows; y++) for (let x = 1; x < nc; x++) { const a = d[y * nc + x - 1], b = d[y * nc + x]; if (isNaN(a) || isNaN(b)) continue; tot++; if (a === b) same++; }
+    return tot ? same / tot : 0;
+  }
   async function fetchModel(kind, proxy, e0, n0, e1, n1, step, onProgress) {
+    let swapped = 0;
     const w = Math.floor((e1 - e0) / step) + 1, h = Math.floor((n1 - n0) / step) + 1, z = new Float32Array(w * h).fill(NaN);
     const tiles = [];
     for (let ty = 0; ty < h; ty += TILE_CELLS) for (let tx = 0; tx < w; tx += TILE_CELLS) tiles.push([tx, ty, Math.min(TILE_CELLS, w - tx), Math.min(TILE_CELLS, h - ty)]);
@@ -185,16 +197,34 @@
         const [tx, ty, tw, th] = tiles[next++];
         // pole siatki (x, y) ma środek w (e0 + x*step, n0 + y*step); zapytanie obejmuje pola w całości
         const bx0 = e0 + (tx - 0.5) * step, by0 = n0 + (ty - 0.5) * step, bx1 = bx0 + tw * step, by1 = by0 + th * step;
-        const url = `${WCS[kind]}&BBOX=${bx0},${by0},${bx1},${by1}&CRS=EPSG:2180&RESPONSE_CRS=EPSG:2180&WIDTH=${tw}&HEIGHT=${th}`;
-        let sheet = null, last = '';
-        for (let attempt = 0; attempt < 3 && !sheet; attempt++) {
-          try {
-            const r = await fetch(proxy + (proxy.includes('?') ? '&' : '?') + 'url=' + encodeURIComponent(url));
-            if (!r.ok) throw new Error('odpowiedź ' + r.status);
-            sheet = parseAsc(new Uint8Array(await r.arrayBuffer()), 'wycinek ' + kind);
-          } catch (err) { last = err.message; await new Promise((res) => setTimeout(res, 800 * (attempt + 1))); }
-        }
+        const box = `&BBOX=${bx0},${by0},${bx1},${by1}&CRS=EPSG:2180&RESPONSE_CRS=EPSG:2180&WIDTH=${tw}&HEIGHT=${th}`;
+        let last = '';
+        const get = async (base) => {
+          for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+              const r = await fetch(proxy + (proxy.includes('?') ? '&' : '?') + 'url=' + encodeURIComponent(base + box));
+              if (!r.ok) throw new Error('odpowiedź ' + r.status);
+              return parseAsc(new Uint8Array(await r.arrayBuffer()), 'wycinek ' + kind);
+            } catch (err) { last = err.message; await new Promise((res) => setTimeout(res, 800 * (attempt + 1))); }
+          }
+          return null;
+        };
+        let sheet = await get(WCS[kind]);
         if (!sheet) throw new Error('Pośrednik albo geoportal nie oddał modelu terenu (' + last + ').');
+        if (WCS_ALT[kind] && step <= 2) {
+          const b0 = blocky(sheet);
+          if (b0 > 0.4) {
+            const alt = await get(WCS_ALT[kind]);
+            if (alt && alt.ncols === sheet.ncols && alt.nrows === sheet.nrows && blocky(alt) < b0 - 0.2) {
+              const diff = [];
+              for (let i = 0; i < alt.data.length; i += 7) { const d = sheet.data[i] - alt.data[i]; if (!isNaN(d)) diff.push(d); }
+              diff.sort((p, q) => p - q);
+              const off = diff.length ? diff[diff.length >> 1] : 0;
+              for (let i = 0; i < alt.data.length; i++) alt.data[i] += off;
+              sheet = alt; swapped++;
+            }
+          }
+        }
         for (let y = 0; y < th && y < sheet.nrows; y++) for (let x = 0; x < tw && x < sheet.ncols; x++) z[(ty + y) * w + tx + x] = sheet.data[(sheet.nrows - 1 - y) * sheet.ncols + x]; // w pliku wiersz 0 to północ
         if (onProgress) onProgress(++done / tiles.length);
       }
@@ -202,7 +232,7 @@
     await Promise.all(Array.from({ length: 3 }, worker));
     let filled = 0;
     for (const v of z) if (!isNaN(v)) filled++;
-    return { w, h, step, e0, n0, z, cover: filled / (w * h) };
+    return { w, h, step, e0, n0, z, cover: filled / (w * h), swapped, tiles: tiles.length };
   }
 
   // ---------- roślinność z różnicy modeli ----------
@@ -736,10 +766,11 @@
   //   małe zagłębienie (symbol "U") – płytsze albo łagodne, od PIT.shallow głębokości,
   //   większe niż PIT.maxM2      – zostaje dla warstwic (duża niecka nie jest obiektem punktowym).
   // Długie i wąskie zagłębienia to rowy i koleiny, więc je pomijamy.
-  // Sprawdzone 2026-12-18 na mapie Czarny Piec (Mazury Cup 2024, wycinek 1 x 1,5 km, NMT 1 m z geoportalu): kartograf
-  // narysował tam 34 dołki/zagłębienia, automat dał 28 kandydatów i tylko 1 trafienie (do 12 m). W miejscach dołków z mapy
-  // model ma zwykle 0,2-0,5 m różnicy wysokości i żadnego zamkniętego zagłębienia: dołki o średnicy 1-3 m giną w siatce 1 m.
-  // Dlatego opcja jest domyślnie wyłączona i opisana jako próbna.
+  // Sprawdzone 2026-12-18 na mapie Czarny Piec (Mazury Cup 2024, wycinek 1 x 1,5 km, prawdziwy NMT 1 m): kartograf narysował
+  // tam 34 dołki/zagłębienia. Przy progach domyślnych automat daje 23 kandydatów i 3 trafienia (do 12 m); przy bardzo luźnych
+  // (głębokość od 0,15 m, bez wygładzania) 20 trafień, ale aż 342 kandydatów bez pary. Dołki są więc w danych, tylko sama
+  // głębokość ich nie odróżnia od naturalnych nierówności. Dlatego opcja jest próbna i domyślnie wyłączona, a do rysowania
+  // dołków służy podkład spadków (slopeImage), na którym kartograf widzi je jako niebieskie pierścienie.
   const PIT = { wet: 0.2, shallow: 0.5, deep: 1.0, steep: 0.45, minM2: 3, maxM2: 250, long: 3.5, max: 600 };
   function pits(g, cfg) {
     const P = Object.assign({}, PIT, cfg); // cfg: inne progi (do testów i strojenia)
@@ -812,6 +843,40 @@
       }
     }
     return true;
+  }
+
+
+  // ---------- podkład spadków ("niebieski shader") ----------
+  // Obraz taki, jakiego kartografowie używają w OCAD-zie do rysowania rzeźby: teren płaski kremowy, im stromiej, tym
+  // ciemniejszy niebieski, a na to cienkie brązowe warstwice pomocnicze (domyślnie co 0,5 m). Dołek widać jako niebieski
+  // pierścień, skarpę jako ciemną kreskę, drogę jako dwie równoległe smugi. Zwraca piksele RGBA (wiersz 0 = północ)
+  // i treść pliku georeferencji (world file, PUWG 1992), z którym OCAD sam ustawia podkład we właściwym miejscu.
+  function slopeImage(g, o) {
+    const interval = (o && o.interval) || 0.5, w = g.w, h = g.h, z = g.z;
+    const up = w * h <= 4.5e6 ? 2 : 1, W = w * up, H = h * up, ps = g.step / up; // dwa piksele na pole modelu, gdy obraz nie wyjdzie za duży
+    const zz = new Float32Array(W * H);
+    for (let Y = 0; Y < H; Y++) { // wysokości w pikselach obrazu (interpolacja dwuliniowa), wiersz 0 = południe
+      const fy = Math.max(0, Math.min(h - 1.001, (Y + 0.5) / up - 0.5)), y0 = fy | 0, ty = fy - y0;
+      for (let X = 0; X < W; X++) {
+        const fx = Math.max(0, Math.min(w - 1.001, (X + 0.5) / up - 0.5)), x0 = fx | 0, tx = fx - x0, i = y0 * w + x0;
+        zz[Y * W + X] = (z[i] * (1 - tx) + z[i + 1] * tx) * (1 - ty) + (z[i + w] * (1 - tx) + z[i + w + 1] * tx) * ty;
+      }
+    }
+    const rgba = new Uint8ClampedArray(W * H * 4);
+    const C0 = [255, 255, 214], C1 = [150, 200, 228], C2 = [12, 70, 150]; // krem -> jasny niebieski -> granat
+    for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
+      const i = Y * W + X, xl = X > 0 ? i - 1 : i, xr = X < W - 1 ? i + 1 : i, yd = Y > 0 ? i - W : i, yu = Y < H - 1 ? i + W : i;
+      const sx = (zz[xr] - zz[xl]) / ((xr - xl) * ps || 1), sy = (zz[yu] - zz[yd]) / (((yu - yd) / W) * ps || 1);
+      const t = Math.pow(Math.min(1, Math.max(0, Math.hypot(sx, sy) - 0.04) / 0.7), 0.7); // do 4% spadku czysty krem (szum modelu), od ok. 75% najciemniejszy
+      const a = t < 0.5 ? C0 : C1, b = t < 0.5 ? C1 : C2, u = t < 0.5 ? t * 2 : t * 2 - 1;
+      let r = a[0] + (b[0] - a[0]) * u, gg = a[1] + (b[1] - a[1]) * u, bb = a[2] + (b[2] - a[2]) * u;
+      const lv = Math.floor(zz[i] / interval); // warstwica pomocnicza: piksel, którego sąsiad z prawej albo z góry jest po drugiej stronie poziomu
+      if ((X < W - 1 && Math.floor(zz[i + 1] / interval) !== lv) || (Y < H - 1 && Math.floor(zz[i + W] / interval) !== lv)) { r = 140; gg = 70; bb = 20; }
+      const k = ((H - 1 - Y) * W + X) * 4;
+      rgba[k] = r; rgba[k + 1] = gg; rgba[k + 2] = bb; rgba[k + 3] = 255;
+    }
+    const world = [ps, 0, 0, -ps, g.e0 - g.step / 2 + ps / 2, g.n0 + (h - 1) * g.step + g.step / 2 - ps / 2].map((v) => v.toFixed(4)).join('\r\n') + '\r\n';
+    return { w: W, h: H, rgba, world, pixelM: ps, interval };
   }
 
   // ---------- przycinanie do prostokąta ----------
@@ -1119,6 +1184,7 @@
           if (g.cover < 0.7) throw new Error('geoportal ma dane tylko dla ' + Math.round(g.cover * 100) + '% obszaru');
           raw = fillHoles(g); dtm = raw; fine = 'proxy';
           relief = `rzeźba z modelu terenu geoportalu (przez pośrednika), siatka co ${step} m`;
+          if (g.swapped) relief += `; w ${g.swapped} z ${g.tiles} kafli geoportal podał wysokości w blokach po 5 m, więc wzięta jest druga, dokładna warstwa`;
         } catch (err) { notes.push('Model terenu przez pośrednika nie zadziałał (' + err.message + '), więc rzeźba pochodzi z usługi punktowej.'); step = o.step; }
       }
       if (!raw) {
@@ -1145,19 +1211,37 @@
     let osmFail = '';
     try { features.push(...osmFeatures(await fetchOsm(o.south, o.west, o.north, o.east, say), sprint)); }
     catch (err) { osmFail = 'Nie udało się pobrać ścieżek, dróg, budynków ani wód: ' + err.message + '. Mapa ma tylko rzeźbę i roślinność – wygeneruj ją ponownie za kilka minut.'; notes.unshift(osmFail); }
+    // Siatka co 1 m (dla podkładu spadków i zagłębień), nawet gdy warstwice mapy liczone są rzadziej. Pobierana najwyżej raz.
+    let fineCache = null;
+    async function fineGrid() {
+      if (fineCache) return fineCache;
+      fineCache = dtm;
+      if (dtm.step > 1 && (e1 - e0) * (n1 - n0) / 1e6 <= 8) {
+        say('Pobieram model terenu co 1 m…');
+        await new Promise((res) => setTimeout(res, 30));
+        const g1 = fine === 'sheets' ? demFromSheets(o.sheets, e0 - 4, n0 - 4, e1 + 4, n1 + 4, Math.max(1, Math.min(...o.sheets.map((s) => s.cell))))
+          : await fetchModel('nmt', o.proxy, e0 - 4, n0 - 4, e1 + 4, n1 + 4, 1, (v) => say(`Pobieram model terenu co 1 m… ${Math.round(v * 100)}%`));
+        if (g1.cover >= 0.7) { fineCache = fillHoles(g1); fineCache.swapped = g1.swapped; fineCache.tiles = g1.tiles; }
+      }
+      return fineCache;
+    }
+    let shade = null, shadeInfo = '';
+    if (o.shade) { // podkład spadków do OCAD-a
+      if (!dtm) shadeInfo = 'podkładu spadków nie ma – potrzebny jest pełny model terenu (lokalny pośrednik albo wczytane arkusze NMT)';
+      else try {
+        const g = await fineGrid();
+        say('Rysuję podkład spadków…');
+        await new Promise((res) => setTimeout(res, 30));
+        shade = slopeImage(g, { interval: 0.5 });
+        shadeInfo = `podkład spadków z modelu co ${g.step} m: ${shade.w} × ${shade.h} pikseli (1 piksel = ${String(shade.pixelM).replace('.', ',')} m), warstwice pomocnicze co 0,5 m`;
+        if (g.step > 1.5) shadeInfo += '; uwaga: obszar jest za duży na siatkę co 1 m, więc małych dołków na nim nie widać – generuj podkład dla mniejszego fragmentu (do 8 km²)';
+      } catch (err) { notes.push('Bez podkładu spadków: ' + err.message); }
+    }
     let pitInfo = '';
     if (o.pits === true) { // zagłębienia z gęstego modelu terenu – próbne, włączane ręcznie (patrz uwaga przy funkcji pits)
       if (!dtm) pitInfo = 'dołków nie szukałem – potrzebny jest pełny model terenu (lokalny pośrednik albo wczytane arkusze NMT)';
       else try {
-        let g = dtm;
-        const km2 = (e1 - e0) * (n1 - n0) / 1e6;
-        if (dtm.step > 1 && km2 <= 8) { // do dołków bierzemy siatkę co 1 m, nawet gdy warstwice liczone są rzadziej
-          say('Pobieram model terenu co 1 m (dołki)…');
-          await new Promise((res) => setTimeout(res, 30));
-          const g1 = fine === 'sheets' ? demFromSheets(o.sheets, e0 - 4, n0 - 4, e1 + 4, n1 + 4, Math.max(1, Math.min(...o.sheets.map((s) => s.cell))))
-            : await fetchModel('nmt', o.proxy, e0 - 4, n0 - 4, e1 + 4, n1 + 4, 1, (v) => say(`Pobieram model terenu co 1 m (dołki)… ${Math.round(v * 100)}%`));
-          if (g1.cover >= 0.7) g = fillHoles(g1);
-        }
+        const g = await fineGrid();
         say('Szukam dołków i zagłębień…');
         await new Promise((res) => setTimeout(res, 30));
         const found = pits(g.step <= 1.5 ? smoothGrid(g, 1) : g).filter((p) => keepPit(p, features));
@@ -1205,13 +1289,15 @@
     res.report.relief = relief;
     res.report.parcels = parcelInfo;
     res.report.pits = pitInfo;
+    res.report.shade = shadeInfo;
+    res.shade = shade;
     res.report.osmFail = osmFail;
     res.report.enclosed = enclosedCount;
     res.report.sizeM = [e1 - e0, n1 - n0];
     return res;
   }
 
-  const api = { PUWG92, toEN, pits, enclosed, fetchParcels, unionPrivate, bezier, unionPaved, fetchModel, vegetation, regions, parseAsc, demFromSheets, sheetNames, fetchHeights, smoothGrid, contours, fetchOsm, osmFeatures, clipFeatures, writeOcd, generate, WANT, KIND_PL };
+  const api = { PUWG92, toEN, slopeImage, pits, enclosed, fetchParcels, unionPrivate, bezier, unionPaved, fetchModel, vegetation, regions, parseAsc, demFromSheets, sheetNames, fetchHeights, smoothGrid, contours, fetchOsm, osmFeatures, clipFeatures, writeOcd, generate, WANT, KIND_PL };
   if (node) module.exports = api;
   else root.BnoMapGen = api;
 })(typeof self !== 'undefined' ? self : this);
