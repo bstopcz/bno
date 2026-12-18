@@ -13,6 +13,7 @@ import json
 import os
 import re
 import sys
+import time
 import unicodedata
 import urllib.parse
 import urllib.request
@@ -226,67 +227,267 @@ def locate(events):
     print('położenie: imprez ze współrzędnymi', sum(1 for e in events if 'lat' in e), 'z', len(events), '| nowych linków', asked)
 
 
-# ---------- stan zgłoszeń i terminy z komunikatów orienteering.waw.pl ----------
+# ---------- stan zgłoszeń (orienteering.waw.pl) i terminy zgłoszeń wyczytane ze stron imprez ----------
+TERMS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'terminy.json')
+MAX_PAGES = 60        # najwyżej tyle stron organizatorów na jedno uruchomienie
+HOST_PAUSE = 2.0      # sekundy przerwy między zapytaniami do tego samego serwera
+AHEAD_DAYS = 150      # strony imprez dalszych niż tyle dni nie są jeszcze sprawdzane
+WINDOW_DAYS = 120     # termin najwyżej tyle dni przed imprezą
+SKIP_HOSTS = ('facebook.com', 'instagram.com', 'temposim.yq.cz', 'youtube.com', 'youtu.be', 'google.com', 'goo.gl', 'forms.gle', 'office.com')
+SKIP_EXT = ('.pdf', '.doc', '.docx', '.xls', '.xlsx', '.jpg', '.jpeg', '.png', '.zip', '.gpx', '.kmz')
+MONTHS_EN = {'january': 1, 'february': 2, 'march': 3, 'april': 4, 'may': 5, 'june': 6, 'july': 7, 'august': 8,
+             'september': 9, 'october': 10, 'november': 11, 'december': 12}
+_PL = '|'.join(MONTHS)
+_EN = '|'.join(MONTHS_EN)
+_DAYS = r'(?:poniedziałku|wtorku|środy|czwartku|piątku|soboty|niedzieli)'
+# „10 stycznia”, „10 stycznia 2027”, „10.01”, „10.01.2027”
+_DATE_PL = r'(\d{1,2})(?:\s+(%s)\b|\.(\d{1,2})(?!\d))(?:(?:\s+|\.)(20\d{2})\b)?' % _PL
+_DO = r'\bdo\s+(?:dnia\s+|%s,?\s+)?' % _DAYS
+# rzeczowniki i czasowniki o zgłoszeniach; bez przymiotników („formularz zgłoszeniowy”) i bez samego słowa „termin”
+_TRIG = r'\b(?:zapis(?:y|ów|ami|ach)|zapis(?:ać|ywać|ujemy|ują)\w*|zgłosze(?:nia|ń|nie|niami|niach)|zgłasza\w*|rejestracj[aięą])\b'
+RE_PL = re.compile(r'(?i)%s[^.!?]{0,80}?%s%s' % (_TRIG, _DO, _DATE_PL))
+RE_PL_NEXT = re.compile(r'(?i)[^.!?]{0,60}?%s%s' % (_DO, _DATE_PL))
+RE_PL_TERM = re.compile(r'(?i)\btermin\w*\s+(?:zgłoszeń|zapisów|rejestracji)\b[^.!?\d]{0,30}?(?:%s)?%s' % (_DO, _DATE_PL))
+# po angielsku tylko z rokiem: „Registration deadline: February 14, 2027”, „Entry deadlines: … 21 March 2027”
+_DATE_EN = r'(?:(\d{1,2})(?:st|nd|rd|th)?\s+(%s)|(%s)\s+(\d{1,2})(?:st|nd|rd|th)?,?)\s+(20\d{2})\b' % (_EN, _EN)
+RE_EN = re.compile(r'(?i)\b(?:(?:entry|entries|registration)\s+deadlines?|deadline\s+for\s+(?:entries|entry|registration))\b[^.!?\d]{0,40}?%s' % _DATE_EN)
+RE_EN_NEXT = re.compile(r'(?i)[^.!?\d]{0,12}?%s' % _DATE_EN)
+RE_FEE = re.compile(r'(?i)płatno|opłat|wpisow|wpłat|przelew|\bod\s+(?:dnia\s+)?\d')  # terminy opłat i zakresy „od 10 do 12 marca”
+RE_YEAR = re.compile(r'(?<!\d)(20\d{2})(?!\d)')
+TITLE_STOP = {'mistrzostwa', 'mistrzostw', 'polski', 'puchar', 'grand', 'prix', 'bieg', 'biegi', 'rajd', 'zawody', 'trening', 'orientacje',
+              'orientacji', 'orienteering', 'meeting', 'open', 'tour', 'festival', 'festiwal', 'cup', 'race', 'city', 'zima', 'zimowe', 'zimowa',
+              'wiosna', 'jesien', 'lato', 'nocne', 'nocna', 'gorskie', 'warszawy', 'mazowsza', 'days', 'week', 'world', 'championships', 'final',
+              'edycja', 'marsze', 'team', 'klubowe', 'szkolne', 'treningi', 'sprint', 'liga', 'ligi', 'rogaining', 'memorial', 'weekend', 'camp'}
+
+
+def plain(page):
+    """Sam tekst strony; adresy i e-maile zamienione na „§”, żeby ich kropki nie udawały końca zdania."""
+    t = text(re.sub(r'(?i)<script[\s\S]*?</script>|<style[\s\S]*?</style>|<!--[\s\S]*?-->', ' ', page))
+    t = re.sub(r'(?i)\b(?:https?://|www\.)\S+|\S+@\S+', '§', t)
+    return re.sub(r'\(([^()]{0,120})\)', lambda m: '(' + re.sub(r'[!?]', ' ', m.group(1)) + ')', t)  # „(…!)” to nie koniec zdania
+
+
+def page_title(page):
+    parts = re.findall(r'(?is)<title[^>]*>(.*?)</title>', page)[:1] + re.findall(r'(?is)<h1[^>]*>(.*?)</h1>', page)[:1]
+    parts += re.findall(r'(?i)<meta[^>]*property="og:title"[^>]*content="([^"]*)"', page)[:1]
+    return ' | '.join(text(p) for p in parts if text(p))[:300]
+
+
+def _pl_date(g):
+    return [int(g[3]) if g[3] else 0, MONTHS[g[1].lower()] if g[1] else int(g[2]), int(g[0])]
+
+
+def _en_date(g):
+    return [int(g[4]), MONTHS_EN[(g[1] or g[2]).lower()], int(g[0] or g[3])]
+
+
+def date_groups(txt):
+    """Wszystkie zdania o terminie zgłoszeń na stronie. Każda grupa to daty z jednego zdania: [rok albo 0, miesiąc, dzień, najbliższy rok
+    wymieniony przed zdaniem, najbliższy rok po nim] - dwa ostatnie pozwalają odróżnić datę bez roku z tej edycji od zeszłorocznej."""
+    groups = []
+
+    def near(a, b):
+        before = RE_YEAR.findall(txt[max(0, a - 480):a])
+        after = RE_YEAR.search(txt[b:b + 150])
+        return [int(before[-1]) if before else 0, int(after.group(1)) if after else 0]
+
+    def chain(m, conv, nxt, size, strict=False):
+        if RE_FEE.search(m.group(0)) or (strict and re.search(r'(?i)\btermin', m.group(0))):
+            return  # „wpisowe płatne do…”, „w terminie do…” to terminy opłat, nie zgłoszeń
+        found, end = [conv(m.groups()[-size:])], m.end()
+        while len(found) < 6:
+            n = nxt.match(txt, end)
+            if not n or RE_FEE.search(n.group(0)):
+                break
+            found.append(conv(n.groups()))
+            end = n.end()
+        ctx = near(m.end(), end)  # rok mógł paść też w samym zdaniu, przed datą
+        g = [d + ctx for d in found if 1 <= d[1] <= 12 and 1 <= d[2] <= 31]
+        if g and g not in groups:
+            groups.append(g)
+
+    for m in RE_PL.finditer(txt):
+        chain(m, _pl_date, RE_PL_NEXT, 4, True)
+    for m in RE_PL_TERM.finditer(txt):
+        chain(m, _pl_date, RE_PL_NEXT, 4)
+    for m in RE_EN.finditer(txt):
+        chain(m, _en_date, RE_EN_NEXT, 5)
+    return groups[:40]
+
+
+def pick_deadline(groups, start, after=None, loose=False):
+    """Z zapamiętanych zdań wybiera termin dla imprezy zaczynającej się w dniu start. Zwraca (ostateczny, pierwszy albo None) lub None.
+    after = początek poprzedniej imprezy z tej samej strony (termin musi być po niej - tak rozróżniamy rundy cyklu).
+    loose = strona dopięta w kalendarzu wprost do tej imprezy (aktualność z orienteering.waw.pl), więc mniej podejrzliwie."""
+    y0 = int(start[:4])
+    first = datetime.date(y0, int(start[5:7]), int(start[8:10]))
+    best = None
+    for g in groups:
+        ok = []
+        for y, mon, day, before, later in g:
+            for yy in ([y] if y else [y0, y0 - 1]):
+                try:
+                    d = datetime.date(yy, mon, day)
+                except ValueError:
+                    continue
+                if d > first or (first - d).days > WINDOW_DAYS:
+                    continue
+                if not y:  # data bez roku: rok wymieniony tuż przed zdaniem musi być rokiem tej imprezy
+                    allowed = (y0, d.year) if loose else (y0,)
+                    if before not in allowed or (later and later not in (y0, d.year)):
+                        continue
+                if after and d.isoformat() <= after:
+                    continue
+                ok.append(d)
+                break
+        if ok and (best is None or max(ok) > max(best)):
+            best = ok
+    if not best:
+        return None
+    return max(best).isoformat(), (min(best).isoformat() if min(best) < max(best) else None)
+
+
+def title_matches(name, title):
+    """Czy strona jest stroną tej imprezy (a nie np. ogólną stroną klubu z wieloma imprezami)."""
+    a, b = norm(name), norm(title or '')
+    common = a & b
+    return len(common) >= 3 or any(len(w) >= 4 and w not in TITLE_STOP for w in common)
+
+
+def fetch_page(url):
+    """Jedna próba, krótki limit czasu i rozmiaru; tylko strony HTML."""
+    req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (kalendarz imprez, raz dziennie)', 'Accept': 'text/html,*/*;q=0.5',
+                                               'Accept-Language': 'pl,en;q=0.6'})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        ctype = r.headers.get('Content-Type') or ''
+        if ctype and 'html' not in ctype.lower():
+            raise ValueError('to nie strona HTML (%s)' % ctype.split(';')[0])
+        raw = r.read(1500000)
+    m = re.search(r'charset=([\w-]+)', ctype) or re.search(r'charset=["\']?([\w-]+)', raw[:3000].decode('ascii', errors='replace'))
+    try:
+        return raw.decode(m.group(1) if m else 'utf-8', errors='replace')
+    except LookupError:
+        return raw.decode('utf-8', errors='replace')
+
+
+def checkable(url):
+    try:
+        u = urllib.parse.urlparse(url)
+    except ValueError:
+        return False
+    host = (u.hostname or '').lower()
+    if u.scheme not in ('http', 'https') or not host:
+        return False
+    if any(host == h or host.endswith('.' + h) for h in SKIP_HOSTS):
+        return False
+    return not u.path.lower().endswith(SKIP_EXT)
+
+
+def enrich_deadlines(events, today):
+    """Termin zgłoszeń wyczytany ze strony imprezy albo z aktualności dopiętych do niej w kalendarzu.
+    Sprawdzone adresy pamięta w terminy.json (to, co wyczytano, i kiedy), żeby nie pobierać ich codziennie.
+    Kłopot z pojedynczą stroną niczego nie przerywa - najwyżej impreza zostaje bez terminu."""
+    try:
+        cache = json.load(open(TERMS, encoding='utf-8'))
+        if not isinstance(cache, dict):
+            cache = {}
+    except Exception:
+        cache = {}
+    before = json.dumps(cache, sort_keys=True)
+    tod, horizon = today.isoformat(), (today + datetime.timedelta(days=AHEAD_DAYS)).isoformat()
+
+    def sources(e):
+        out = []
+        for l in e.get('links') or []:  # aktualności z orienteering.waw.pl dopięte do tej imprezy
+            if l.get('u', '').startswith(WAW) and checkable(l['u']):
+                out.append((l['u'], True))
+        if e.get('url') and checkable(e['url']):
+            out.append((e['url'], False))
+        for l in e.get('links') or []:
+            if l.get('u') and not l['u'].startswith(WAW) and checkable(l['u']):
+                out.append((l['u'], False))
+        return out
+
+    used = {}  # adres -> daty rozpoczęcia wszystkich imprez, które go podają (także minionych)
+    for e in events:
+        for u, _ in sources(e):
+            used.setdefault(u, set()).add(e['from'])
+    todo = [e for e in events if e['to'] >= tod and e['from'] <= horizon and not e.get('deadline')]
+    todo.sort(key=lambda e: e['from'])
+
+    asked, failed, last, t0 = 0, 0, {}, time.time()
+    for e in todo:
+        soon = (datetime.date.fromisoformat(e['from']) - today).days <= 30
+        for u, _ in sources(e):
+            c = cache.get(u)
+            age = (today - datetime.date.fromisoformat(c['d'])).days if c and c.get('d') else 999
+            if age < (3 if soon or (c and c.get('e')) else 7):
+                continue
+            if asked >= MAX_PAGES or time.time() - t0 > 600:
+                continue  # reszta jutro; na razie zostaje to, co pamiętamy
+            host = urllib.parse.urlparse(u).netloc
+            wait = HOST_PAUSE - (time.time() - last.get(host, 0))
+            if wait > 0:
+                time.sleep(wait)
+            asked += 1
+            try:
+                page = fetch_page(u)
+                cache[u] = {'d': tod, 't': page_title(page), 'g': date_groups(plain(page))}
+            except Exception as err:
+                failed += 1
+                print('termin: nie wczytała się', u, '-', str(err)[:120])
+                cache[u] = dict(c or {}, d=tod, e=1)  # stare odczyty zostają, spróbujemy za kilka dni
+            last[host] = time.time()
+
+    found = 0
+    for e in todo:
+        for u, loose in sources(e):
+            c = cache.get(u) or {}
+            if not c.get('g') or not (loose or title_matches(e['name'], c.get('t'))):
+                continue
+            earlier = [f for f in used.get(u, ()) if f < e['from']]
+            got = pick_deadline(c['g'], e['from'], max(earlier) if earlier else None, loose)
+            if got:
+                e['deadline'], e['deadlineSrc'] = got[0], u
+                if got[1]:
+                    e['first'] = got[1]
+                found += 1
+                break
+
+    old_limit = (today - datetime.timedelta(days=30)).isoformat()
+    cache = {u: c for u, c in cache.items() if u in used or c.get('d', '') >= old_limit}
+    if json.dumps(cache, sort_keys=True) != before:
+        with open(TERMS, 'w', encoding='utf-8', newline='\n') as f:
+            json.dump(cache, f, ensure_ascii=False, indent=0, sort_keys=True)
+            f.write('\n')
+    print('terminy ze stron imprez: znaleziono', found, 'z', len(todo), 'imprez bez terminu | pobrano stron', asked, '| nieudanych', failed)
+
+
 def article(page):
     t = text(re.sub(r'<script[\s\S]*?</script>|<style[\s\S]*?</style>', ' ', page))
     a, b = t.find('Przejdź do treści'), t.find('Wybierz język')
     return t[a if a >= 0 else 0:b if b > a else len(t)]
 
 
-def deadline_in(txt, start):
-    """Szuka w komunikacie zdania typu „zapisy do 10 stycznia” / „zgłoszenia do 05.03.2027”. start = pierwszy dzień imprezy."""
-    y0, m0, d0 = [int(x) for x in start.split('-')]
-    first = datetime.date(y0, m0, d0)
-    months = '|'.join(MONTHS)
-    pat = r'(?i)(?:zapis\w*|zgłosze\w*|termin\w*)[^.!?]{0,70}?\bdo\s+(?:dnia\s+)?(\d{1,2})(?:\s+(%s)|\.(\d{1,2}))(?:[ .](\d{4}))?' % months
-    best = None
-    for m in re.finditer(pat, txt):
-        day = int(m.group(1))
-        mon = MONTHS[m.group(2).lower()] if m.group(2) else int(m.group(3))
-        years = [int(m.group(4))] if m.group(4) else [y0, y0 - 1]
-        for y in years:
-            try:
-                d = datetime.date(y, mon, day)
-            except ValueError:
-                continue
-            if d <= first and (first - d).days <= 120:  # termin musi być przed imprezą i niezbyt dawno
-                if best is None or d > best:
-                    best = d
-                break
-    return best.isoformat() if best else None
-
-
 def enrich_waw(events, today):
-    """Dla przyszłych imprez: stan zgłoszeń z systemu orienteering.waw.pl i termin wyczytany z komunikatów."""
-    pages, n_status, n_dead = {}, 0, 0
-
-    def page(url):
-        if url not in pages:
-            try:
-                pages[url] = get(url)
-            except Exception as err:
-                print('komunikat: nie wczytał się', url, '-', err)
-                pages[url] = ''
-        return pages[url]
-
+    """Dla przyszłych imprez: stan zgłoszeń z systemu zapisów orienteering.waw.pl."""
+    n_status, n_pages = 0, 0
     for e in events:
-        if e['to'] < today.isoformat():
+        if e['to'] < today.isoformat() or not e.get('entry', '').startswith(WAW):
             continue
-        if e.get('entry', '').startswith(WAW):
-            m = re.search(r'Zgłoszenia (otwarte|wkrótce będą zamknięte|zamknięte|jeszcze nie[^.]{0,40}|zostały zamknięte)\.', article(page(e['entry'])))
-            if m:
-                e['entryStatus'] = m.group(1)
-                n_status += 1
-        if not e.get('deadline'):
-            for l in e.get('links') or []:
-                if not l['u'].startswith(WAW):
-                    continue
-                d = deadline_in(article(page(l['u'])), e['from'])
-                if d:
-                    e['deadline'], e['deadlineSrc'] = d, l['u']
-                    n_dead += 1
-                    break
-    print('orienteering.waw.pl: stan zgłoszeń dla', n_status, 'imprez, termin z komunikatu dla', n_dead, '| stron', len(pages))
+        if n_pages:
+            time.sleep(1)  # nie zasypujemy serwera zapytaniami
+        n_pages += 1
+        try:
+            page = get(e['entry'])
+        except Exception as err:
+            print('zgłoszenia: nie wczytała się', e['entry'], '-', err)
+            continue
+        m = re.search(r'Zgłoszenia (otwarte|wkrótce będą zamknięte|zamknięte|jeszcze nie[^.]{0,40}|zostały zamknięte)\.', article(page))
+        if m:
+            e['entryStatus'] = m.group(1)
+            n_status += 1
+    print('orienteering.waw.pl: stan zgłoszeń dla', n_status, 'imprez | stron', n_pages)
 
 
 def norm(name):
@@ -403,6 +604,10 @@ def main():
             enrich_waw(events, today)
         except Exception as err:
             problems.append('stan zgłoszeń: %s' % err)
+        try:
+            enrich_deadlines(events, today)
+        except Exception as err:  # terminy to dodatek: ich brak nie jest awarią źródła
+            print('terminy ze stron imprez: pominięte -', err)
         try:
             locate(events)
         except Exception as err:
