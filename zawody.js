@@ -25,7 +25,7 @@
     const from = parse(z && z.od, false), to = parse(z && z.do, true), now = new Date();
     return { from, to, phase: from && now < from ? 'before' : to && now > to ? 'after' : 'open' };
   }
-  const fmt = (d) => d.toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' }) + (d.getHours() || d.getMinutes() ? ', ' + d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) : '');
+  const fmt = (d) => d.toLocaleDateString('pl-PL', d.getFullYear() === new Date().getFullYear() ? { day: 'numeric', month: 'long' } : { day: 'numeric', month: 'long', year: 'numeric' }) + (d.getHours() || d.getMinutes() ? ', ' + d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) : '');
   function windowText(z) {
     const w = when(z);
     if (w.from && w.to) return `od ${fmt(w.from)} do ${fmt(w.to)}`;

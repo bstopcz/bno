@@ -61,6 +61,7 @@
   });
 
   $('gcomp').addEventListener('change', () => { $('gcompbox').hidden = !$('gcomp').checked; });
+  $('gnolimit').addEventListener('change', () => { $('gdates').hidden = $('gnolimit').checked; });
   $('ggen').addEventListener('click', async () => {
     const out = $('gout'), box = $('gfiles');
     box.replaceChildren();
@@ -75,7 +76,7 @@
     let zawody = null;
     if ($('gcomp').checked) {
       if (!BnoLive.state().courses.length) { out.value = 'Zawody potrzebują trasy. Dołącz plik tras albo ułóż trasę w zakładce „Budowa tras” i dodaj ją do mapy.'; return; }
-      zawody = { od: $('gfrom').value || undefined, do: $('gto').value || undefined };
+      zawody = $('gnolimit').checked ? {} : { od: $('gfrom').value || undefined, do: $('gto').value || undefined }; // {} = zawody stałe, bez terminu
       if (zawody.od && zawody.do && zawody.od > zawody.do) { out.value = 'Koniec zawodów jest przed początkiem. Popraw daty.'; return; }
     }
     out.value = 'Przygotowuję pliki treningu…';

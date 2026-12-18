@@ -1,9 +1,12 @@
-// Zakładka "Treningi": gotowe, skalibrowane mapy z pliku treningi/treningi.json.
+// Zakładki "Treningi" i "Zawody": gotowe, skalibrowane mapy z pliku treningi/treningi.json.
+// Wpis z polem "zawody" i trasą trafia do zakładki Zawody (także po terminie – wtedy z wynikami i mapą do treningu), reszta do Treningów.
 // Lista leży w repozytorium strony, więc zmienić ją może tylko osoba z prawem zapisu do repo (admin).
 (function () {
   'use strict';
   const box = document.getElementById('trainings');
   const note = document.getElementById('trainings-note');
+  const cbox = document.getElementById('comps'), cnote = document.getElementById('comps-note');
+  const isComp = (t) => !!t.zawody && Array.isArray(t.trasy) && t.trasy.length > 0;
 
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
@@ -14,8 +17,9 @@
 
   // Zawody: zamiast "Otwórz mapę" jest zgłoszenie z imieniem. Mapa otwiera się w trybie zawodów (trasa ukryta do startu).
   function competition(c, t, zw, go) {
-    c.insertBefore(el('span', 'badge', 'Zawody'), c.firstChild);
-    c.append(el('p', 'facts', 'Termin: ' + BnoZawody.windowText(t.zawody) + '. Biegniesz, kiedy chcesz; liczy się czas od Twojego startu do mety.'));
+    const open = !zw.from && !zw.to; // zawody stałe
+    c.insertBefore(el('span', 'badge', open ? 'Zawody stałe' : 'Zawody'), c.firstChild);
+    c.append(el('p', 'facts', (open ? 'Bez terminu – biegniesz w dowolnym dniu' : 'Termin: ' + BnoZawody.windowText(t.zawody) + '. Biegniesz, kiedy chcesz') + '; liczy się czas od Twojego startu do mety.'));
     if (zw.phase === 'before') { c.append(el('p', null, 'Zawody jeszcze się nie zaczęły. Mapa i trasa pojawią się w dniu startu.')); return; }
     const st = BnoZawody.load(t.id);
     if (st && st.state === 'done') { c.append(el('p', null, 'Twój bieg jest już zapisany. Wynik znajdziesz w tabeli poniżej.')); return; }
@@ -65,6 +69,7 @@
     const zw = t.zawody && Array.isArray(t.trasy) && t.trasy.length ? BnoZawody.when(t.zawody) : null;
     if (zw && zw.phase !== 'after') competition(c, t, zw, go);
     else {
+      if (zw) { c.insertBefore(el('span', 'badge ended', 'Zawody zakończone'), c.firstChild); c.append(el('p', 'facts', 'Termin minął (' + BnoZawody.windowText(t.zawody) + '). Mapę z trasą możesz otworzyć jako zwykły trening.')); }
       const open = el('button', 'on', 'Otwórz mapę');
       open.addEventListener('click', () => go());
       c.append(open);
@@ -89,12 +94,14 @@
     .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
     .then((list) => {
       const ok = (Array.isArray(list) ? list : []).filter((t) => t && t.plik && Array.isArray(t.kalibracja) && t.kalibracja.length >= 2);
-      const draw = () => box.replaceChildren(...ok.map(card));
+      const draw = () => { box.replaceChildren(...ok.filter((t) => !isComp(t)).map(card)); cbox.replaceChildren(...ok.filter(isComp).map(card)); };
       draw();
       window.addEventListener('bno-zawody', draw); // po mecie karta zawodów pokazuje już wynik zamiast zgłoszenia
-      note.textContent = ok.length ? '' : 'Nie ma jeszcze żadnego treningu. Wróć tu później albo wczytaj własną mapę w zakładce „Na żywo”.';
+      note.textContent = ok.some((t) => !isComp(t)) ? '' : 'Nie ma jeszcze żadnego treningu. Wróć tu później albo wczytaj własną mapę w zakładce „Na żywo”.';
+      cnote.textContent = ok.some(isComp) ? '' : 'Nie ma teraz żadnych zawodów. Zajrzyj tu później.';
     })
     .catch(() => {
       note.textContent = 'Nie udało się pobrać listy treningów. Sprawdź połączenie z internetem i odśwież stronę.';
+      cnote.textContent = 'Nie udało się pobrać listy zawodów. Sprawdź połączenie z internetem i odśwież stronę.';
     });
 })();

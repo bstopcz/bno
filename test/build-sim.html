@@ -191,7 +191,8 @@
   @media (max-width: 560px) { /* na telefonie zostają trzy kolumny, żeby nazwy terenu się mieściły */
     #tab-info th:nth-child(4), #tab-info td:nth-child(4), #tab-info .note { display: none; }
   }
-  #trainings { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); margin-bottom: 4px; }
+  .badge.ended { opacity: 0.6; }
+  #trainings, #comps { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); margin-bottom: 4px; }
   .card { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
   .card h3 { margin: 0; font: 700 26px/1.05 var(--display); letter-spacing: 0.03em; text-wrap: balance; }
   .card p { margin: 0; }
@@ -291,6 +292,7 @@
     </div>
     <nav>
       <button id="tabbtn-open" data-tab="open">Treningi</button>
+      <button id="tabbtn-comp" data-tab="comp">Zawody</button>
       <button id="tabbtn-live" data-tab="live">Na żywo</button>
       <button id="tabbtn-cal" data-tab="cal">Kalendarz</button>
       <button id="tabbtn-routes" data-tab="routes">Warianty</button>
@@ -309,9 +311,23 @@
   <p id="trainings-note" class="status">Pobieram listę treningów…</p>
   <div id="trainings"></div>
   <details>
+    <summary>Kto dodaje treningi</summary>
+    <p>Listę treningów i mapy trzyma repozytorium strony. Zmienić je może tylko administrator, czyli osoba
+       z prawem zapisu do tego repozytorium – nikt inny nie doda ani nie podmieni mapy.</p>
+    <p>Paczkę treningu (jeden plik ZIP) przygotowuje się w zakładce „Generacja danych” i przekazuje administratorowi.</p>
+  </details>
+</main>
+
+<main id="tab-comp" hidden>
+  <h2>Zawody</h2>
+  <p class="lead">Biegi na czas ze wspólną tabelą wyników. Trasa jest ukryta do startu, punkty zalicza GPS,
+     a na mapie nie ma Twojej pozycji ani podpowiedzi.</p>
+  <p id="comps-note" class="status">Pobieram listę zawodów…</p>
+  <div id="comps"></div>
+  <details>
     <summary>Jak działają zawody</summary>
-    <p>Trening oznaczony jako <b>Zawody</b> ma termin i wspólną tabelę wyników. Każdy biegnie, kiedy chce, w czasie trwania zawodów;
-       liczy się czas od własnego startu do mety.</p>
+    <p>Zawody mają wspólną tabelę wyników. Mogą mieć termin (od–do) albo być stałe, bez terminu. Każdy biegnie, kiedy chce,
+       w czasie trwania zawodów; liczy się czas od własnego startu do mety.</p>
     <ol>
       <li>Wpisz imię i nazwisko i naciśnij „Weź udział”. Otworzy się mapa z samym trójkątem startu – trasy jeszcze nie widać.</li>
       <li>Włącz GPS, podejdź do trójkąta i naciśnij „Start zawodów”. Dopiero wtedy pokazuje się trasa i rusza zegar. Start jest tylko jeden.</li>
@@ -324,12 +340,6 @@
     <p>Gdy strona się przypadkiem odświeży w trakcie biegu, wejdź w zawody jeszcze raz („Wróć do biegu”) – zegar liczy od pierwotnego startu.
        Po terminie zawody stają się zwykłym treningiem z widoczną trasą.</p>
     <p class="note">Do tabeli trafia imię i nazwisko, które wpiszesz, czasy na punktach i losowy znacznik telefonu. Ślad GPS zostaje w Twoim telefonie.</p>
-  </details>
-  <details>
-    <summary>Kto dodaje treningi</summary>
-    <p>Listę treningów i mapy trzyma repozytorium strony. Zmienić je może tylko administrator, czyli osoba
-       z prawem zapisu do tego repozytorium – nikt inny nie doda ani nie podmieni mapy.</p>
-    <p>Paczkę treningu (jeden plik ZIP) przygotowuje się w zakładce „Generacja danych” i przekazuje administratorowi.</p>
   </details>
 </main>
 
@@ -1041,8 +1051,11 @@
     </label>
     <label class="mode" style="display:flex;gap:8px;align-items:center"><input id="gcomp" type="checkbox" style="width:auto"> To są zawody (trasa ukryta do startu, wspólna tabela wyników)</label>
     <div id="gcompbox" hidden>
-      <label class="mode">Zawody trwają od (puste = od razu): <input id="gfrom" type="date"></label>
-      <label class="mode">do końca dnia (puste = bez końca): <input id="gto" type="date"></label>
+      <label class="mode" style="display:flex;gap:8px;align-items:center"><input id="gnolimit" type="checkbox" style="width:auto"> Bez terminu – zawody stałe, można biec w dowolnym dniu</label>
+      <div id="gdates">
+        <label class="mode">Zawody trwają od (puste = od razu): <input id="gfrom" type="date"></label>
+        <label class="mode">do końca dnia (puste = bez końca): <input id="gto" type="date"></label>
+      </div>
       <p class="note">Po terminie zawody stają się zwykłym treningiem z widoczną trasą, a tabela wyników zostaje.</p>
     </div>
     <label class="mode">Cięcie warstwicowe mapy:
@@ -1086,7 +1099,7 @@
 
 <script>
   (function () {
-    const TABS = ['open', 'live', 'cal', 'routes', 'info', 'build', 'mapgen', 'gen'];
+    const TABS = ['open', 'comp', 'live', 'cal', 'routes', 'info', 'build', 'mapgen', 'gen'];
     const show = (name) => {
       for (const t of TABS) {
         document.getElementById('tab-' + t).hidden = t !== name;
