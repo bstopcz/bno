@@ -799,7 +799,12 @@
       <option value="5" selected>5 m</option>
     </select>
   </label>
-  <label class="mode" style="display:flex;gap:8px;align-items:center"><input id="mshade" type="checkbox" checked style="width:auto"> Podkład spadków do OCAD-a (kremowo-niebieski, z warstwicami co 0,5 m)</label>
+  <label class="mode">Co ma powstać
+    <select id="mmode">
+      <option value="ready">Gotowa mapa – sam plik OCAD</option>
+      <option value="mapper">Tryb kartografa – plik OCAD + podkład spadków + ortofotomapa (paczka ZIP)</option>
+    </select>
+  </label>
   <label class="mode" style="display:flex;gap:8px;align-items:center"><input id="mpits" type="checkbox" style="width:auto"> Dołki (V) i małe zagłębienia (U) wykryte w modelu terenu – do sprawdzenia</label>
   <label class="mode" style="display:flex;gap:8px;align-items:center"><input id="mparc" type="checkbox" checked style="width:auto"> Sprint: tereny prywatne (oliwkowe) i płoty z działek ewidencyjnych</label>
   <label class="mode">Rzeźba z usługi GUGiK (gdy nie wczytasz arkuszy NMT):
@@ -841,11 +846,12 @@
   <div id="mresult" hidden>
     <p><a id="mlink" class="maplink"></a></p>
     <div id="mshadebox" hidden>
-      <p><a id="mshadeimg" class="maplink"></a></p>
-      <p><a id="mshadewld" class="maplink"></a></p>
-      <p class="note">Podkład spadków: zapisz oba pliki w jednym folderze (nazwy muszą zostać takie same). W OCAD-zie otwórz mapę,
-         wybierz Mapa podkładowa → Otwórz i wskaż plik PNG – ustawi się sam we właściwym miejscu. Teren płaski jest kremowy,
-         im stromiej, tym ciemniejszy niebieski; dołek widać jako niebieski pierścień, skarpę jako ciemną kreskę.</p>
+      <p><a id="mziplink" class="maplink"></a></p>
+      <p id="mzipinfo" class="note"></p>
+      <p class="note">Rozpakuj paczkę do jednego folderu i nie zmieniaj nazw plików. W OCAD-zie otwórz mapę, potem dwa razy
+         Mapa podkładowa → Otwórz: raz plik „-spadki.png”, raz „-orto.jpg”. Oba ustawią się same pod mapą (pliki .pgw i .jgw mówią
+         OCAD-owi, gdzie leżą). Na podkładzie spadków teren płaski jest kremowy, im stromiej, tym ciemniejszy niebieski;
+         dołek widać jako niebieski pierścień, skarpę jako ciemną kreskę.</p>
     </div>
     <ul id="mreport" class="note"></ul>
     <canvas id="mpreview" hidden></canvas>
@@ -869,7 +875,13 @@
           Dla każdego domu jednorodzinnego (albo małego budynku bez podanego rodzaju) pyta ewidencję gruntów GUGiK o działkę, na której stoi.
           Sąsiednie działki skleja w oliwkowy teren prywatny, a po jego obrysie rysuje płot. Tak samo traktuje szkoły, przedszkola, ogródki działkowe
           i zakłady oznaczone w OpenStreetMap. Dobrze działa na osiedlach domów, słabiej w centrum. Bram, furtek i posesji bez ogrodzenia stąd nie widać.</li>
-      <li><b>Podkład spadków</b> (opcja do odznaczenia) – obraz, z którego kartografowie rysują drobną rzeźbę: teren płaski kremowy,
+      <li><b>Tryb kartografa</b> – oprócz pliku OCAD dostajesz paczkę ZIP z dwoma podkładami do rysowania: podkładem spadków
+          i ortofotomapą (zdjęciem lotniczym z geoportalu), każdy z plikiem georeferencji. Sama mapa jest taka sama jak w trybie
+          „Gotowa mapa”: apka nigdy nie zamalowuje terenu, którego nie rozpoznała – las i wszystko nieznane zostaje puste,
+          więc w OCAD-zie widać tam podkład. Podkład zasłaniają tylko obiekty powierzchniowe (woda, teren otwarty, zarośla,
+          budynki, tereny prywatne); w OCAD-zie możesz je chwilowo ukryć albo włączyć widok szkicowy.
+          Ortofotomapa nie wymaga pośrednika, podkład spadków tak.</li>
+      <li><b>Podkład spadków</b> (w trybie kartografa) – obraz, z którego kartografowie rysują drobną rzeźbę: teren płaski kremowy,
           im stromiej, tym ciemniejszy niebieski, plus cienkie warstwice pomocnicze co 0,5 m. Apka liczy go z modelu terenu co 1 m
           i daje do pobrania razem z plikiem georeferencji, żeby OCAD ustawił go dokładnie pod mapą. Dołki, kopczyki, skarpy i rowy
           rysujesz na nim ręcznie. Działa tylko z pełnym modelem terenu (lokalny pośrednik albo arkusze NMT).</li>

@@ -856,6 +856,49 @@
     return { w: W, h: H, rgba, world, pixelM: ps, interval };
   }
 
+  // ---------- ortofotomapa jako podkład do OCAD-a ----------
+  // Zdjęcie lotnicze z geoportalu (usługa WMS, dostępna bez pośrednika) dla prostokąta mapy, sklejone z kafli w jeden obraz JPEG,
+  // plus plik georeferencji (PUWG 1992). Wielkość piksela dobierana tak, żeby dłuższy bok nie przekroczył 8000 pikseli.
+  const ORTO_WMS = 'https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolution?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=Raster&STYLES=&SRS=EPSG:2180&FORMAT=image/jpeg';
+  async function fetchOrtho(e0, n0, e1, n1, onProgress) {
+    const side = Math.max(e1 - e0, n1 - n0), ps = [0.25, 0.5, 1, 2, 4].find((p) => side / p <= 8000) || 4;
+    const W = Math.round((e1 - e0) / ps), H = Math.round((n1 - n0) / ps), T = 2000;
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d');
+    if (!ctx) throw new Error('przeglądarka nie udźwignęła obrazu ' + W + ' × ' + H);
+    const tiles = [];
+    for (let ty = 0; ty < H; ty += T) for (let tx = 0; tx < W; tx += T) tiles.push([tx, ty, Math.min(T, W - tx), Math.min(T, H - ty)]);
+    let next = 0, done = 0;
+    async function worker() {
+      while (next < tiles.length) {
+        const [tx, ty, tw, th] = tiles[next++];
+        // wiersz 0 obrazu to północ
+        const bx0 = e0 + tx * ps, bx1 = bx0 + tw * ps, by1 = n1 - ty * ps, by0 = by1 - th * ps;
+        const url = `${ORTO_WMS}&BBOX=${bx0},${by0},${bx1},${by1}&WIDTH=${tw}&HEIGHT=${th}`;
+        let img = null, last = '';
+        for (let attempt = 0; attempt < 3 && !img; attempt++) {
+          try {
+            const r = await fetch(url);
+            if (!r.ok) throw new Error('odpowiedź ' + r.status);
+            const b = await r.blob();
+            if (!/^image\//.test(b.type)) throw new Error('geoportal nie oddał obrazu');
+            img = await createImageBitmap(b);
+          } catch (err) { last = err.message; await new Promise((res) => setTimeout(res, 1000 * (attempt + 1))); }
+        }
+        if (!img) throw new Error('geoportal nie oddał ortofotomapy (' + last + ')');
+        ctx.drawImage(img, tx, ty);
+        if (img.close) img.close();
+        if (onProgress) onProgress(++done / tiles.length);
+      }
+    }
+    await Promise.all(Array.from({ length: 2 }, worker));
+    const blob = await new Promise((resolve) => cv.toBlob(resolve, 'image/jpeg', 0.88));
+    if (!blob) throw new Error('nie udało się zapisać obrazu ' + W + ' × ' + H);
+    const world = [ps, 0, 0, -ps, e0 + ps / 2, n1 - ps / 2].map((v) => v.toFixed(4)).join('\r\n') + '\r\n';
+    return { w: W, h: H, blob, world, pixelM: ps };
+  }
+
   // ---------- przycinanie do prostokąta ----------
   function clipLine(r, e0, n0, e1, n1) { // łamana -> kawałki leżące w prostokącie
     const inside = (x, y) => x >= e0 && x <= e1 && y >= n0 && y <= n1, parts = [];
@@ -1214,6 +1257,14 @@
         if (g.step > 1.5) shadeInfo += '; uwaga: obszar jest za duży na siatkę co 1 m, więc małych dołków na nim nie widać – generuj podkład dla mniejszego fragmentu (do 8 km²)';
       } catch (err) { notes.push('Bez podkładu spadków: ' + err.message); }
     }
+    let orto = null, ortoInfo = '';
+    if (o.orto) { // ortofotomapa do OCAD-a
+      try {
+        say('Pobieram ortofotomapę…');
+        orto = await fetchOrtho(e0, n0, e1, n1, (v) => say(`Pobieram ortofotomapę… ${Math.round(v * 100)}%`));
+        ortoInfo = `ortofotomapa z geoportalu: ${orto.w} × ${orto.h} pikseli (1 piksel = ${String(orto.pixelM).replace('.', ',')} m)`;
+      } catch (err) { notes.push('Bez ortofotomapy: ' + err.message + '.'); }
+    }
     let pitInfo = '';
     if (o.pits === true) { // zagłębienia z gęstego modelu terenu – próbne, włączane ręcznie (patrz uwaga przy funkcji pits)
       if (!dtm) pitInfo = 'dołków nie szukałem – potrzebny jest pełny model terenu (lokalny pośrednik albo wczytane arkusze NMT)';
@@ -1268,13 +1319,15 @@
     res.report.pits = pitInfo;
     res.report.shade = shadeInfo;
     res.shade = shade;
+    res.report.orto = ortoInfo;
+    res.orto = orto;
     res.report.osmFail = osmFail;
     res.report.enclosed = enclosedCount;
     res.report.sizeM = [e1 - e0, n1 - n0];
     return res;
   }
 
-  const api = { PUWG92, toEN, slopeImage, pits, enclosed, fetchParcels, unionPrivate, bezier, unionPaved, fetchModel, vegetation, regions, parseAsc, demFromSheets, sheetNames, fetchHeights, smoothGrid, contours, fetchOsm, osmFeatures, clipFeatures, writeOcd, generate, WANT, KIND_PL };
+  const api = { PUWG92, toEN, slopeImage, fetchOrtho, pits, enclosed, fetchParcels, unionPrivate, bezier, unionPaved, fetchModel, vegetation, regions, parseAsc, demFromSheets, sheetNames, fetchHeights, smoothGrid, contours, fetchOsm, osmFeatures, clipFeatures, writeOcd, generate, WANT, KIND_PL };
   if (node) module.exports = api;
   else root.BnoMapGen = api;
 })(typeof self !== 'undefined' ? self : this);
