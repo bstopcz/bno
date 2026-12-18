@@ -218,7 +218,7 @@
       if (rep.missing.length) add('Pominięte, bo wzorzec nie ma odpowiedniego symbolu: ' + rep.missing.map((k) => G.KIND_PL[k] || k).join(', ') + '.');
       if (rep.relief) add('Rzeźba: ' + rep.relief + '.');
       if (rep.shade) add('Podkład: ' + rep.shade + '.');
-      if (rep.pits) add('Zagłębienia (próbnie): ' + rep.pits + '. Automat myli się często – dołki rysuj z podkładu spadków, a to traktuj jako podpowiedź.');
+      if (rep.pits) add('Dołki: ' + rep.pits + '. Automat znajduje mniej więcej co trzeci dołek i część wskazań jest błędna – sprawdź je na podkładzie spadków.');
       if (rep.enclosed) add('Sprint: ' + rep.enclosed + ' obszarów zamkniętych ze wszystkich stron (patia, dziedzińce bez przejścia) zamalowanych na oliwkowo.');
       if (rep.parcels) add('Sprint: ' + rep.parcels + '. To przybliżenie: sprawdź w terenie bramy, furtki i posesje bez ogrodzenia.');
       for (const n of rep.notes) add('UWAGA: ' + n);

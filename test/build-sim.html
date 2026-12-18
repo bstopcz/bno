@@ -800,7 +800,7 @@
     </select>
   </label>
   <label class="mode" style="display:flex;gap:8px;align-items:center"><input id="mshade" type="checkbox" checked style="width:auto"> Podkład spadków do OCAD-a (kremowo-niebieski, z warstwicami co 0,5 m)</label>
-  <label class="mode" style="display:flex;gap:8px;align-items:center"><input id="mpits" type="checkbox" style="width:auto"> Próbnie: zagłębienia terenu z modelu 1 m jako symbole U i V (nie zastępują dołków z terenu)</label>
+  <label class="mode" style="display:flex;gap:8px;align-items:center"><input id="mpits" type="checkbox" style="width:auto"> Dołki (V) i małe zagłębienia (U) wykryte w modelu terenu – do sprawdzenia</label>
   <label class="mode" style="display:flex;gap:8px;align-items:center"><input id="mparc" type="checkbox" checked style="width:auto"> Sprint: tereny prywatne (oliwkowe) i płoty z działek ewidencyjnych</label>
   <label class="mode">Rzeźba z usługi GUGiK (gdy nie wczytasz arkuszy NMT):
     <select id="mrelief">
@@ -877,8 +877,9 @@
           Głębokie od 1 m i o stromych ścianach stawia jako dołek (V), płytsze od 0,5 m albo łagodne jako małe zagłębienie (U).
           Niecki większe niż 250 m² zostają dla warstwic, a rowy, koleiny i zagłębienia przy drogach, w wodzie i na bagnach są pomijane.
           Działa tylko z pełnym modelem terenu (lokalny pośrednik albo arkusze NMT) i jest domyślnie wyłączone.
-          <b>Uwaga:</b> na mapie Czarny Piec (Mazury Cup) z 34 dołków narysowanych przez kartografa automat trafił w 3 i dodał 20 miejsc,
-          których kartograf nie oznaczył. Dołki lepiej rysować ręcznie z podkładu spadków – tam widać je wyraźnie.</li>
+          <b>Jak dobrze to działa:</b> sprawdzone na dwóch mapach Mazury Cup z dołkami narysowanymi przez kartografów. Automat znajduje
+          mniej więcej co trzeci dołek z mapy, a z jego wskazań od jednej czwartej do połowy to dołki z mapy – reszta to miejsca,
+          których kartograf nie oznaczył. Każde wskazanie sprawdź na podkładzie spadków albo w terenie.</li>
       <li><b>Obszary zamknięte w sprincie</b> – miejsce odcięte ze wszystkich stron budynkami, płotami, murami albo terenem prywatnym
           (patio, dziedziniec bez przejścia), do którego nie prowadzi żadna ulica, chodnik ani ścieżka, apka maluje na oliwkowo.
           Jeśli w OpenStreetMap brakuje bramy albo przejścia, obszar wyjdzie zamknięty, choć w terenie da się wejść – sprawdź to.</li>

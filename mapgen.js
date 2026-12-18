@@ -758,76 +758,53 @@
   }
 
 
-  // ---------- dołki i małe zagłębienia z modelu terenu ----------
-  // Zagłębienie bez odpływu znajdujemy "zalewaniem": od brzegu modelu podnosimy wodę tak, żeby z każdego pola dało się
-  // spłynąć na zewnątrz (algorytm priority-flood). Tam, gdzie woda stoi nad terenem, jest zagłębienie, a różnica to
-  // jego głębokość. Każde osobne zagłębienie oceniamy po głębokości, powierzchni i stromości ścian:
-  //   dołek (symbol "V")         – głęboki co najmniej PIT.deep i o stromych ścianach,
-  //   małe zagłębienie (symbol "U") – płytsze albo łagodne, od PIT.shallow głębokości,
-  //   większe niż PIT.maxM2      – zostaje dla warstwic (duża niecka nie jest obiektem punktowym).
-  // Długie i wąskie zagłębienia to rowy i koleiny, więc je pomijamy.
-  // Sprawdzone 2026-12-18 na mapie Czarny Piec (Mazury Cup 2024, wycinek 1 x 1,5 km, prawdziwy NMT 1 m): kartograf narysował
-  // tam 34 dołki/zagłębienia. Przy progach domyślnych automat daje 23 kandydatów i 3 trafienia (do 12 m); przy bardzo luźnych
-  // (głębokość od 0,15 m, bez wygładzania) 20 trafień, ale aż 342 kandydatów bez pary. Dołki są więc w danych, tylko sama
-  // głębokość ich nie odróżnia od naturalnych nierówności. Dlatego opcja jest próbna i domyślnie wyłączona, a do rysowania
-  // dołków służy podkład spadków (slopeImage), na którym kartograf widzi je jako niebieskie pierścienie.
-  const PIT = { wet: 0.2, shallow: 0.5, deep: 1.0, steep: 0.45, minM2: 3, maxM2: 250, long: 3.5, max: 600 };
+  // ---------- dołki (V) i małe zagłębienia (U) z modelu terenu co 1 m ----------
+  // Dołek rozpoznajemy po kształcie, tak jak kartograf na podkładzie spadków: punkt, od którego teren podnosi się
+  // prawie we wszystkie strony już w promieniu 4 m. Z punktu puszczamy 16 promieni i na każdym mierzymy, o ile teren
+  // wznosi się do 4 m i do 8 m od środka:
+  //   min4 – najmniejsze wzniesienie do 4 m (czy dołek jest zamknięty ze wszystkich stron),
+  //   q4   – czwarte najmniejsze (czy jest zamknięty przynajmniej z 3/4 stron),
+  //   med4, med8 – mediany do 4 i 8 m (med8 dużo większe od med4 = szeroka niecka albo dno doliny, nie dołek).
+  // Wcześniejsza metoda (zalewanie terenu wodą) gubiła dołki leżące w większych nieckach.
+  // Sprawdzone 2026-12-18 na mapach Mazury Cup, wycinki 1 x 1,5 km, dołki narysowane przez kartografów:
+  //   Czarny Piec: 34 dołki na mapie, automat wskazuje 30 miejsc, z tego 15 to dołki z mapy (połowa);
+  //   Jeleniowo:   43 dołki na mapie, automat wskazuje 31 miejsc, z tego 8 to dołki z mapy (jedna czwarta).
+  // Znajduje więc mniej więcej co trzeci dołek z mapy, a co drugie-czwarte wskazanie to coś, czego kartograf nie oznaczył.
+  // Dlatego opcja jest do włączenia ręcznie, a wynik trzeba sprawdzić na podkładzie spadków albo w terenie.
+  const PIT = { min4: 0.3, q4: 0.3, wide: 0.3, asym: 0.6, pit: 0.4, apart: 6, max: 600 };
   function pits(g, cfg) {
     const P = Object.assign({}, PIT, cfg); // cfg: inne progi (do testów i strojenia)
-    const w = g.w, h = g.h, n = w * h, z = g.z, fill = new Float32Array(z), seen = new Uint8Array(n);
-    // kopiec binarny pól według poziomu wody
-    const heap = new Int32Array(n);
-    let size = 0;
-    const push = (i) => { let c = size++; heap[c] = i; while (c > 0) { const p = (c - 1) >> 1; if (fill[heap[p]] <= fill[heap[c]]) break; const t = heap[p]; heap[p] = heap[c]; heap[c] = t; c = p; } };
-    const pop = () => {
-      const top = heap[0]; heap[0] = heap[--size];
-      for (let c = 0; ;) { const l = 2 * c + 1, r = l + 1; let m = c; if (l < size && fill[heap[l]] < fill[heap[m]]) m = l; if (r < size && fill[heap[r]] < fill[heap[m]]) m = r; if (m === c) break; const t = heap[m]; heap[m] = heap[c]; heap[c] = t; c = m; }
-      return top;
-    };
-    for (let x = 0; x < w; x++) { for (const i of [x, (h - 1) * w + x]) if (!seen[i]) { seen[i] = 1; push(i); } }
-    for (let y = 0; y < h; y++) { for (const i of [y * w, y * w + w - 1]) if (!seen[i]) { seen[i] = 1; push(i); } }
-    while (size) {
-      const i = pop(), x = i % w, y = (i / w) | 0;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        const xx = x + dx, yy = y + dy;
-        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
-        const j = yy * w + xx;
-        if (seen[j]) continue;
-        seen[j] = 1;
-        if (fill[j] < fill[i]) fill[j] = fill[i];
-        push(j);
+    if (g.step > 1.5) return []; // na rzadszej siatce dołków nie widać
+    const w = g.w, h = g.h, z = g.z, k = 1 / g.step, pad = Math.ceil(8 * k) + 2, found = [];
+    const DIRS = [];
+    for (let a = 0; a < 16; a++) DIRS.push([Math.cos(a * Math.PI / 8) * k, Math.sin(a * Math.PI / 8) * k]);
+    const r4 = new Float32Array(16), r8 = new Float32Array(16);
+    for (let y = pad; y < h - pad; y++) for (let x = pad; x < w - pad; x++) {
+      const i = y * w + x, v = z[i];
+      let low = true; // najniższy punkt w kwadracie 5 x 5 (przy remisie wygrywa pierwszy)
+      for (let dy = -2; dy <= 2 && low; dy++) for (let dx = -2; dx <= 2; dx++) {
+        if (!dx && !dy) continue;
+        const u = z[i + dy * w + dx];
+        if (u < v || (u === v && (dy < 0 || (dy === 0 && dx < 0)))) { low = false; break; }
       }
-    }
-    // osobne zagłębienia: pola, gdzie woda stoi co najmniej P.wet nad terenem
-    const out = [], mark = new Uint8Array(n), cellM2 = g.step * g.step;
-    for (let s = 0; s < n; s++) {
-      if (mark[s] || fill[s] - z[s] < P.wet) continue;
-      const stack = [s];
-      mark[s] = 1;
-      let cells = 0, deep = 0, at = s, x0 = w, x1 = 0, y0 = h, y1 = 0, sxx = 0, syy = 0, sxy = 0, sx = 0, sy = 0;
-      while (stack.length) {
-        const i = stack.pop(), x = i % w, y = (i / w) | 0, d = fill[i] - z[i];
-        cells++; sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y;
-        if (d > deep) { deep = d; at = i; }
-        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-          const xx = x + dx, yy = y + dy;
-          if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
-          const j = yy * w + xx;
-          if (!mark[j] && fill[j] - z[j] >= P.wet) { mark[j] = 1; stack.push(j); }
+      if (!low) continue;
+      for (let a = 0; a < 16; a++) {
+        let m4 = -1e9, m8 = -1e9;
+        for (let r = 1; r <= 8; r += 0.5) {
+          const u = z[Math.round(y + DIRS[a][1] * r) * w + Math.round(x + DIRS[a][0] * r)];
+          if (u > m8) m8 = u;
+          if (r <= 4 && u > m4) m4 = u;
         }
+        r4[a] = m4 - v; r8[a] = m8 - v;
       }
-      const area = cells * cellM2;
-      if (deep < P.shallow || area < P.minM2 || area > P.maxM2) continue;
-      if (x0 <= 1 || y0 <= 1 || x1 >= w - 2 || y1 >= h - 2) continue; // ucięte brzegiem modelu
-      // wydłużenie z momentów bezwładności: stosunek dłuższej osi do krótszej
-      const mx = sx / cells, my = sy / cells, a = sxx / cells - mx * mx, b = syy / cells - my * my, c = sxy / cells - mx * my;
-      const t = Math.sqrt(Math.max(0, (a - b) * (a - b) / 4 + c * c)), l1 = (a + b) / 2 + t, l2 = Math.max(0.08, (a + b) / 2 - t);
-      if (cells > 6 && Math.sqrt(l1 / l2) > P.long) continue; // rów albo koleina
-      const radius = Math.sqrt(area / Math.PI);
-      out.push({ long: cells > 6 ? Math.sqrt(l1 / l2) : 1, kind: deep >= P.deep && deep / radius >= P.steep ? 'pit' : 'depression', depth: deep, area, e: g.e0 + (at % w) * g.step, n: g.n0 + ((at / w) | 0) * g.step });
+      r4.sort(); r8.sort();
+      const min4 = r4[0], q4 = r4[3], med4 = r4[8], med8 = r8[8];
+      if (!(min4 >= P.min4 && q4 >= P.q4 && med8 - med4 <= P.wide && med4 - min4 <= P.asym)) continue;
+      found.push({ kind: min4 >= P.pit ? 'pit' : 'depression', depth: min4, q4, e: g.e0 + x * g.step, n: g.n0 + y * g.step });
     }
-    out.sort((p, q) => q.depth - p.depth);
+    found.sort((p, q) => q.q4 - p.q4); // z sąsiadów bliższych niż P.apart zostaje wyraźniejszy
+    const out = [];
+    for (const p of found) if (!out.some((o) => Math.hypot(o.e - p.e, o.n - p.n) <= P.apart)) out.push(p);
     return out.slice(0, P.max);
   }
   // Dołki, które są czymś innym: w wodzie, na bagnie, w budynku, na terenie prywatnym albo przy drodze (rowy przydrożne, przepusty).
@@ -1244,7 +1221,7 @@
         const g = await fineGrid();
         say('Szukam dołków i zagłębień…');
         await new Promise((res) => setTimeout(res, 30));
-        const found = pits(g.step <= 1.5 ? smoothGrid(g, 1) : g).filter((p) => keepPit(p, features));
+        const found = pits(g).filter((p) => keepPit(p, features));
         for (const p of found) features.push({ kind: p.kind, type: 'point', rings: [[p.e, p.n]] });
         const nv = found.filter((p) => p.kind === 'pit').length;
         pitInfo = `z modelu terenu co ${g.step} m: dołków (V) ${nv}, małych zagłębień (U) ${found.length - nv}`;
