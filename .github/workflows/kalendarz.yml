@@ -1,0 +1,40 @@
+# Raz dziennie pobiera kalendarze zawodów i zapisuje kalendarz.json (zakładka „Kalendarz”).
+# Ręczne uruchomienie: GitHub -> Actions -> Kalendarz zawodów -> Run workflow.
+name: Kalendarz zawodów
+on:
+  schedule:
+    - cron: '17 3 * * *'   # codziennie ok. 4:17-5:17 czasu polskiego
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: kalendarz
+  cancel-in-progress: false
+jobs:
+  kalendarz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Pobierz kalendarze
+        id: pobierz
+        run: python narzedzia/kalendarz.py
+        continue-on-error: true
+      - name: Zapisz zmiany
+        run: |
+          if [ -n "$(git status --porcelain kalendarz.json)" ]; then
+            git config user.name "automat kalendarza"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add kalendarz.json
+            git commit -m "Kalendarz zawodow: aktualizacja $(date +%F)"
+            git push
+          else
+            echo "Bez zmian."
+          fi
+      - name: Zgłoś problem ze źródłem
+        if: steps.pobierz.outcome == 'failure'
+        run: |
+          echo "Jedno ze źródeł kalendarza nie odpowiedziało albo zmieniło wygląd - zobacz krok Pobierz kalendarze."
+          exit 1

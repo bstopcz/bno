@@ -1,0 +1,201 @@
+// Zakładka „Kalendarz”: siatka miesiąca z zawodami z pliku kalendarz.json (plik odświeża codziennie automat GitHuba,
+// patrz narzedzia/kalendarz.py). Filtry po rodzaju imprezy, zasięgu i województwie zapamiętują się w telefonie.
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const TYPES = { // skrót: [pełna nazwa, kolor]
+    BnO: ['bieg na orientację', '#8cc63f'], NBnO: ['narciarski bieg na orientację', '#7fd6e8'], RJnO: ['rowerowa jazda na orientację', '#5aa2f0'],
+    OP: ['orientacja precyzyjna', '#f0d24a'], InO: ['marsze na orientację', '#f09a4a'], PMO: ['pieszy maraton na orientację', '#c58af0'],
+    RMO: ['rowerowy maraton na orientację', '#6f7ff0'], Cross: ['biegi przełajowe i górskie', '#e87f9c'], Rajd: ['rajdy przygodowe', '#d9b38c'],
+    Ultra: ['ultra', '#d06a6a'], Kajak: ['kajaki', '#58c7a8'], Nauka: ['szkolenia', '#b8c2bb'],
+  };
+  const MONTHS = ['Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec', 'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień'];
+  const DAYS = ['pon.', 'wt.', 'śr.', 'czw.', 'pt.', 'sob.', 'niedz.'];
+  const DAYS_FULL = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'];
+  const pad = (n) => String(n).padStart(2, '0');
+  const iso = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const parse = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const dow = (d) => (d.getDay() + 6) % 7; // poniedziałek = 0
+  const nice = (s) => { const d = parse(s); return d.getDate() + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear(); };
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const link = (txt, url, cls) => { const a = el('a', cls || 'maplink', txt); a.href = url; a.target = '_blank'; a.rel = 'noopener'; return a; };
+  const today = iso(new Date());
+
+  let data = null, month = new Date(new Date().getFullYear(), new Date().getMonth(), 1), picked = null, loading = false;
+  let filter = { types: [], scope: '', region: '' };
+  try { Object.assign(filter, JSON.parse(localStorage.getItem('bno-kalendarz') || '{}')); } catch (e) { /* nieistotne */ }
+  if (!Array.isArray(filter.types)) filter.types = [];
+  const save = () => { try { localStorage.setItem('bno-kalendarz', JSON.stringify(filter)); } catch (e) { /* jw. */ } };
+
+  const color = (e) => { for (const t of e.types || []) if (TYPES[t]) return TYPES[t][1]; return '#93a398'; };
+  const abroad = (e) => e.scope === 'zagraniczne';
+  function pass(e) {
+    if (filter.types.length && !(e.types || []).some((t) => filter.types.includes(t))) return false;
+    if (filter.scope && e.scope !== filter.scope) return false;
+    if (filter.region === '(zagranica)') { if (!abroad(e)) return false; } else if (filter.region && e.region !== filter.region) return false;
+    return true;
+  }
+  const visible = () => (data ? data.events.filter(pass) : []);
+
+  // ---------- filtry ----------
+  function buildFilters() {
+    const box = $('ktypes'); box.replaceChildren();
+    const present = new Set(); for (const e of data.events) for (const t of e.types || []) present.add(t);
+    for (const t of Object.keys(TYPES).filter((k) => present.has(k)).concat([...present].filter((k) => !TYPES[k]))) {
+      const b = el('button', 'kchip' + (filter.types.includes(t) ? ' on' : ''), t);
+      b.type = 'button'; b.title = TYPES[t] ? TYPES[t][0] : t; b.style.setProperty('--k', TYPES[t] ? TYPES[t][1] : '#93a398');
+      b.addEventListener('click', () => { filter.types = filter.types.includes(t) ? filter.types.filter((x) => x !== t) : filter.types.concat(t); save(); buildFilters(); render(); });
+      box.append(b);
+    }
+    const regions = new Map();
+    for (const e of data.events) if (e.region && !abroad(e)) regions.set(e.region, (regions.get(e.region) || 0) + 1);
+    const sel = $('kregion'); sel.replaceChildren();
+    const opt = (v, t) => { const o = el('option', null, t); o.value = v; sel.append(o); };
+    opt('', 'wszystkie województwa i kraje');
+    for (const r of [...regions.keys()].sort((a, b) => a.localeCompare(b, 'pl'))) opt(r, r);
+    opt('(zagranica)', 'tylko zagranica');
+    sel.value = [...sel.options].some((o) => o.value === filter.region) ? filter.region : '';
+    $('kscope').value = filter.scope;
+    $('kclear').hidden = !(filter.types.length || filter.scope || filter.region);
+  }
+
+  // ---------- siatka miesiąca ----------
+  function render() {
+    if (!data) return;
+    const y = month.getFullYear(), m = month.getMonth();
+    $('kmonth').textContent = MONTHS[m] + ' ' + y;
+    const first = new Date(y, m, 1), start = new Date(y, m, 1 - dow(first)), last = new Date(y, m + 1, 0);
+    const end = new Date(y, m + 1, 6 - dow(last));
+    const from = iso(start), to = iso(end), events = visible().filter((e) => e.from <= to && e.to >= from);
+    const byDay = new Map(), deadlines = new Map();
+    for (const e of events) {
+      for (let d = parse(e.from < from ? from : e.from); iso(d) <= e.to && iso(d) <= to; d.setDate(d.getDate() + 1)) { const k = iso(d); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(e); }
+    }
+    for (const e of visible()) for (const k of [e.deadline, e.first]) if (k && k >= from && k <= to) { if (!deadlines.has(k)) deadlines.set(k, []); if (!deadlines.get(k).includes(e)) deadlines.get(k).push(e); }
+    const grid = $('kgrid'); grid.replaceChildren();
+    for (const d of DAYS) grid.append(el('div', 'khead', d));
+    for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+      const k = iso(d), list = byDay.get(k) || [], dl = deadlines.get(k) || [];
+      const cell = el('button', 'kday' + (d.getMonth() !== m ? ' out' : '') + (k === today ? ' today' : '') + (k === picked ? ' picked' : '') + (dow(d) >= 5 ? ' weekend' : ''));
+      cell.type = 'button';
+      const top = el('span', 'knum', String(d.getDate()));
+      if (dl.length) { const z = el('span', 'kdl', 'zapisy'); z.title = 'Tego dnia mija termin zgłoszeń: ' + dl.map((e) => e.name).join(', '); top.append(z); }
+      cell.append(top);
+      const bars = el('span', 'kbars');
+      for (const e of list.slice(0, 3)) { const b = el('span', 'kbar', e.name); b.style.setProperty('--k', color(e)); bars.append(b); }
+      if (list.length > 3) bars.append(el('span', 'kmore', '+' + (list.length - 3)));
+      cell.append(bars);
+      const dots = el('span', 'kdots'); // na wąskim ekranie zamiast nazw
+      for (const e of list.slice(0, 6)) { const o = el('i'); o.style.background = color(e); dots.append(o); }
+      if (list.length > 6) dots.append(el('b', null, '+'));
+      cell.append(dots);
+      cell.setAttribute('aria-label', d.getDate() + ' ' + MONTHS[d.getMonth()] + ': imprez ' + list.length + (dl.length ? ', termin zgłoszeń' : ''));
+      cell.addEventListener('click', () => { picked = picked === k ? null : k; render(); if (picked) $('klisthead').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+      grid.append(cell);
+    }
+    renderList(iso(first), iso(last), byDay, deadlines);
+    renderDeadlines();
+  }
+
+  function card(e) {
+    const c = el('div', 'card kcard');
+    c.style.setProperty('--k', color(e));
+    const when = e.from === e.to ? nice(e.from) + ' (' + DAYS_FULL[dow(parse(e.from))] + ')' : nice(e.from) + ' – ' + nice(e.to);
+    c.append(el('div', 'kwhen', when));
+    c.append(el('h3', null, e.name));
+    const where = [e.place, e.region].filter(Boolean).join(', ');
+    if (where) { const p = el('p', 'kwhere'); if (e.map) p.append(link(where, e.map)); else p.textContent = where; c.append(p); }
+    const tags = el('div', 'ktags');
+    for (const t of e.types || []) { const s = el('span', 'ktag', t + (TYPES[t] ? ' – ' + TYPES[t][0] : '')); s.style.setProperty('--k', TYPES[t] ? TYPES[t][1] : '#93a398'); tags.append(s); }
+    if (e.scope) tags.append(el('span', 'ktag plain', e.scope));
+    c.append(tags);
+    if (e.desc) c.append(el('p', 'kdesc', e.desc));
+    if (e.org) c.append(el('p', 'note', 'Organizator: ' + e.org));
+    if (e.deadline) {
+      const left = Math.round((parse(e.deadline) - parse(today)) / 864e5);
+      const p = el('p', 'kdeadline' + (left < 0 ? ' past' : left <= 7 ? ' soon' : ''));
+      p.append(el('b', null, 'Zgłoszenia do ' + nice(e.deadline)));
+      p.append(document.createTextNode(left < 0 ? ' – termin minął' : left === 0 ? ' – to dziś' : left === 1 ? ' – został 1 dzień' : ' – zostało ' + left + ' dni'));
+      if (e.first) p.append(document.createTextNode('; pierwszy termin: ' + nice(e.first)));
+      c.append(p);
+    }
+    if (e.stages && e.stages.length > 1) {
+      const ul = el('ul', 'note kstages');
+      for (const s of e.stages) ul.append(el('li', null, [s.name, s.date ? nice(s.date) : '', s.place, s.form].filter(Boolean).join(' · ')));
+      c.append(ul);
+    } else if (e.stages && e.stages[0] && e.stages[0].form) c.append(el('p', 'note', e.stages[0].form));
+    const links = el('p', 'klinks');
+    if (e.url) links.append(link('Strona zawodów', e.url));
+    if (e.entry) links.append(link(e.deadline ? 'Zgłoszenia' : 'Zgłoszenia (termin na stronie)', e.entry));
+    for (const l of e.links || []) links.append(link(l.t, l.u));
+    if (e.pzos && e.pzos !== e.entry) links.append(link('Karta w PZOS', e.pzos));
+    if (links.childNodes.length) c.append(links);
+    return c;
+  }
+
+  function renderList(mFrom, mTo, byDay, deadlines) {
+    const box = $('klist'); box.replaceChildren();
+    let list, title;
+    if (picked) {
+      const d = parse(picked);
+      list = (byDay.get(picked) || []).slice();
+      title = d.getDate() + ' ' + MONTHS[d.getMonth()].toLowerCase() + ' ' + d.getFullYear() + ' (' + DAYS_FULL[dow(d)] + ') – imprez: ' + list.length;
+      const dl = deadlines.get(picked) || [];
+      if (dl.length) { const p = el('p', 'kdeadline soon'); p.append(el('b', null, 'Tego dnia mija termin zgłoszeń: ')); p.append(document.createTextNode(dl.map((e) => e.name + ' (' + nice(e.from) + ')').join(', '))); box.append(p); }
+    } else {
+      list = visible().filter((e) => e.from <= mTo && e.to >= mFrom);
+      title = MONTHS[month.getMonth()] + ' ' + month.getFullYear() + ' – imprez: ' + list.length;
+    }
+    $('klisthead').textContent = title;
+    $('kall').hidden = !picked;
+    if (!list.length) box.append(el('p', 'note', picked ? 'Tego dnia nie ma imprez pasujących do filtrów.' : 'W tym miesiącu nie ma imprez pasujących do filtrów.'));
+    for (const e of list) box.append(card(e));
+  }
+
+  function renderDeadlines() {
+    const horizon = iso(new Date(Date.now() + 45 * 864e5));
+    const list = visible().filter((e) => e.deadline && e.deadline >= today && e.deadline <= horizon).sort((a, b) => a.deadline.localeCompare(b.deadline));
+    const box = $('ksoon'); box.replaceChildren(); box.hidden = !list.length;
+    if (!list.length) return;
+    box.append(el('h3', null, 'Najbliższe terminy zgłoszeń'));
+    const ul = el('ul');
+    for (const e of list) {
+      const li = el('li'), b = el('button', 'klink', nice(e.deadline) + ' – ' + e.name + ' (' + nice(e.from) + ')');
+      b.type = 'button';
+      b.addEventListener('click', () => { month = new Date(parse(e.from).getFullYear(), parse(e.from).getMonth(), 1); picked = e.from; render(); $('klisthead').scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+      li.append(b); ul.append(li);
+    }
+    box.append(ul);
+  }
+
+  // ---------- wczytanie ----------
+  async function load() {
+    if (data || loading) return;
+    loading = true;
+    $('kstatus').textContent = 'Wczytuję kalendarz…';
+    try {
+      const r = await fetch('kalendarz.json', { cache: 'no-cache' });
+      if (!r.ok) throw new Error('odpowiedź ' + r.status);
+      data = await r.json();
+      const st = $('kstatus'); st.replaceChildren();
+      st.append(document.createTextNode('Imprez w kalendarzu: ' + data.events.length + '. Lista zmieniona ostatnio ' + nice(data.updated) + '. Źródła: '));
+      (data.sources || []).forEach((s, i) => { if (i) st.append(document.createTextNode(', ')); st.append(link(s.name, s.url)); });
+      st.append(document.createTextNode('.'));
+      $('kbody').hidden = false;
+      buildFilters(); render();
+    } catch (err) {
+      $('kstatus').textContent = 'Nie udało się wczytać kalendarza (' + err.message + '). Sprawdź internet i otwórz zakładkę jeszcze raz.';
+    }
+    loading = false;
+  }
+
+  $('kprev').addEventListener('click', () => { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); picked = null; render(); });
+  $('knext').addEventListener('click', () => { month = new Date(month.getFullYear(), month.getMonth() + 1, 1); picked = null; render(); });
+  $('ktoday').addEventListener('click', () => { const n = new Date(); month = new Date(n.getFullYear(), n.getMonth(), 1); picked = today; render(); });
+  $('kall').addEventListener('click', () => { picked = null; render(); });
+  $('kscope').addEventListener('change', (e) => { filter.scope = e.target.value; save(); buildFilters(); render(); });
+  $('kregion').addEventListener('change', (e) => { filter.region = e.target.value; save(); buildFilters(); render(); });
+  $('kclear').addEventListener('click', () => { filter = { types: [], scope: '', region: '' }; save(); buildFilters(); render(); });
+  $('tabbtn-cal').addEventListener('click', load);
+  if (!$('tab-cal').hidden) load();
+  window.BnoKalendarz = { load, state: () => ({ loaded: !!data, month: iso(month), picked, filter, shown: visible().length }) };
+})();

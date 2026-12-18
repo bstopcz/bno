@@ -203,6 +203,61 @@
   #tab-mapgen .leaflet-container { font: inherit; }
   #bsummary { margin: 10px 0; padding-left: 20px; }
   #tab-build td.good { color: #2e7d32; font-weight: 600; } #tab-build td.weak { color: #c62828; }
+
+  /* ---------- kalendarz zawodów ---------- */
+  #kfilters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+  #ktypes { display: flex; flex-wrap: wrap; gap: 6px; }
+  .kchip { min-height: 36px; padding: 6px 12px; border-radius: 999px; border-color: var(--k); color: var(--fg); font-weight: 600; }
+  .kchip.on { background: var(--k); border-color: var(--k); color: #000; }
+  #kfilters select { min-height: 36px; padding: 6px 10px; max-width: 100%; }
+  #knav { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+  #knav h3 { flex: 1; margin: 0; text-align: center; font: 700 26px/1.1 var(--display); letter-spacing: 0.03em; }
+  #kgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin-top: 10px; }
+  .khead { padding: 4px 2px; text-align: center; color: var(--muted); font: 600 13px/1.2 var(--display); letter-spacing: 0.06em; text-transform: uppercase; }
+  .kday { display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-height: 92px; padding: 5px; border-radius: 8px; text-align: left;
+          background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
+  .kday.weekend { background: var(--raised); }
+  .kday.out { opacity: 0.4; }
+  .kday.today { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .kday.picked { border-color: var(--fg); box-shadow: inset 0 0 0 2px var(--fg); }
+  .knum { display: flex; justify-content: space-between; align-items: center; gap: 4px; font: 700 15px/1 var(--display); }
+  .kdl { padding: 2px 5px; border-radius: 4px; background: #e5484d; color: #fff; font: 700 10px/1.1 var(--body); letter-spacing: 0.03em; text-transform: uppercase; }
+  .kbars { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .kbar { display: block; padding: 2px 5px; border-radius: 4px; background: var(--k); color: #000; font: 600 11px/1.25 var(--body);
+          white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kmore { color: var(--muted); font-size: 11px; }
+  .kdots { display: none; flex-wrap: wrap; gap: 3px; align-items: center; }
+  .kdots i { width: 8px; height: 8px; border-radius: 50%; }
+  .kdots b { color: var(--muted); font-size: 11px; line-height: 8px; }
+  #klistbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 20px; }
+  #klistbar h3 { flex: 1; margin: 0; font: 700 22px/1.1 var(--display); letter-spacing: 0.03em; }
+  #klist { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; margin-top: 12px; }
+  #klist > p { grid-column: 1 / -1; margin: 0; }
+  .kcard { border-left: 5px solid var(--k); gap: 8px; }
+  .kcard h3 { font-size: 22px; }
+  .kcard p { margin: 0; }
+  .kwhen { color: var(--accent); font: 700 15px/1.2 var(--display); letter-spacing: 0.05em; text-transform: uppercase; }
+  .kwhere { color: var(--fg); }
+  .kdesc { color: var(--muted); font-size: 14px; }
+  .ktags { display: flex; flex-wrap: wrap; gap: 5px; }
+  .ktag { padding: 2px 8px; border-radius: 999px; background: var(--k); color: #000; font: 600 12px/1.4 var(--body); }
+  .ktag.plain { background: none; border: 1px solid var(--line); color: var(--muted); }
+  .kdeadline { padding: 8px 10px; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); font-size: 14px; }
+  .kdeadline.soon { border-color: #e5484d; }
+  .kdeadline.past { color: var(--muted); }
+  .kstages { margin: 0; padding-left: 18px; }
+  .klinks { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; }
+  #ksoon { margin-top: 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+  #ksoon h3 { margin: 0 0 6px; font: 700 20px/1.1 var(--display); letter-spacing: 0.03em; }
+  #ksoon ul { margin: 0; padding-left: 18px; }
+  .klink { min-height: 0; padding: 4px 0; border: 0; background: none; color: var(--accent); font-weight: 600; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+  @media (max-width: 720px) {
+    .kday { min-height: 54px; padding: 4px; }
+    .kbars { display: none; }
+    .kdots { display: flex; }
+    .kdl { font-size: 0; padding: 0; width: 9px; height: 9px; border-radius: 2px; }
+    .khead { font-size: 11px; }
+  }
   .maplink { color: var(--accent); font-weight: 600; text-underline-offset: 3px; }
   .card button { align-self: flex-start; margin-top: 2px; }
   #ltitle { margin-top: 12px; font: 700 24px/1.1 var(--display); letter-spacing: 0.03em; }
@@ -225,6 +280,7 @@
     <nav>
       <button id="tabbtn-open" data-tab="open">Treningi</button>
       <button id="tabbtn-live" data-tab="live">Na żywo</button>
+      <button id="tabbtn-cal" data-tab="cal">Kalendarz</button>
       <button id="tabbtn-routes" data-tab="routes">Warianty</button>
       <button id="tabbtn-info" data-tab="info">Założenia</button>
       <button id="tabbtn-build" data-tab="build">Budowa tras</button>
@@ -837,6 +893,51 @@
   </details>
 </main>
 
+<main id="tab-cal" hidden>
+  <h2>Kalendarz zawodów</h2>
+  <p class="lead">Terminy imprez na orientację w Polsce i za granicą, zebrane z kalendarzy orienteering.waw.pl i PZOS.
+     Kliknij dzień, żeby zobaczyć szczegóły i link do zgłoszeń.</p>
+  <p id="kstatus" class="note"></p>
+  <div id="kbody" hidden>
+    <div id="kfilters">
+      <div id="ktypes"></div>
+      <select id="kscope" aria-label="Zasięg imprezy">
+        <option value="">każdy zasięg</option>
+        <option value="regionalne">regionalne</option>
+        <option value="krajowe">krajowe</option>
+        <option value="zagraniczne">zagraniczne</option>
+      </select>
+      <select id="kregion" aria-label="Województwo"></select>
+      <button id="kclear" type="button" hidden>Wyczyść filtry</button>
+    </div>
+    <div id="ksoon" hidden></div>
+    <div id="knav">
+      <button id="kprev" type="button" aria-label="Poprzedni miesiąc">‹</button>
+      <h3 id="kmonth"></h3>
+      <button id="ktoday" type="button">Dziś</button>
+      <button id="knext" type="button" aria-label="Następny miesiąc">›</button>
+    </div>
+    <div id="kgrid"></div>
+    <div id="klistbar">
+      <h3 id="klisthead"></h3>
+      <button id="kall" type="button" hidden>Pokaż cały miesiąc</button>
+    </div>
+    <div id="klist"></div>
+    <details class="help">
+      <summary>Skąd są dane i co znaczą oznaczenia</summary>
+      <ul class="note">
+        <li>Listę odświeża raz dziennie automat, który czyta kalendarz orienteering.waw.pl oraz stronę zawodów PZOS.
+            Przy każdej imprezie jest link do źródła – tam są zawsze aktualne informacje.</li>
+        <li><b>Termin zgłoszeń</b> znamy tylko dla zawodów wpisanych do systemu PZOS (czerwony znacznik „zapisy” w siatce).
+            Przy pozostałych jest link „Zgłoszenia” albo strona zawodów, gdzie termin trzeba sprawdzić samemu.</li>
+        <li>Kolory: BnO – bieg na orientację, NBnO – narciarski, RJnO – rowerowa jazda, OP – orientacja precyzyjna,
+            InO – marsze, PMO i RMO – maratony pieszy i rowerowy, Cross – biegi przełajowe i górskie.</li>
+        <li>Filtry zapamiętują się w tym telefonie.</li>
+      </ul>
+    </details>
+  </div>
+</main>
+
 <main id="tab-gen" hidden>
   <h2>Generacja danych treningu</h2>
   <p class="lead">Tu administrator zamienia mapę z OCAD-a na komplet plików do zakładki „Treningi”. Wszystko liczy się
@@ -942,7 +1043,7 @@
 
 <script>
   (function () {
-    const TABS = ['open', 'live', 'routes', 'info', 'build', 'mapgen', 'gen'];
+    const TABS = ['open', 'live', 'cal', 'routes', 'info', 'build', 'mapgen', 'gen'];
     const show = (name) => {
       for (const t of TABS) {
         document.getElementById('tab-' + t).hidden = t !== name;
@@ -981,6 +1082,7 @@
 <script src="mapgen-wzorce.js"></script>
 <script src="mapgen-config.js"></script>
 <script src="mapgen-ui.js"></script>
+<script src="kalendarz.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
