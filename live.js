@@ -554,7 +554,7 @@
       courseInfo: courses.map((c) => `${c.name} (${c.points.filter((p) => p.type === 'punkt').length} pkt)`) }),
     openTraining(t, o) {
       say('Pobieram mapę treningu…');
-      loadMap(t.plik, { comp: o && o.comp ? { id: t.id, title: t.nazwa, name: o.name, z: t.zawody || {} } : null, key: 'trening:' + t.id, name: t.plik, title: t.nazwa, preset: t.kalibracja, mode: t.rodzaj, contour: t.ciecie, grid: t.siatka, scale: t.skala, objects: t.obiekty, corners: t.rogi, ocad: t.zrodlo === 'OCAD',
+      loadMap(t.plik, { comp: o && o.comp ? { id: t.id, title: t.nazwa, name: o.name, share: o.share !== false, z: t.zawody || {} } : null, key: 'trening:' + t.id, name: t.plik, title: t.nazwa, preset: t.kalibracja, mode: t.rodzaj, contour: t.ciecie, grid: t.siatka, scale: t.skala, objects: t.obiekty, corners: t.rogi, ocad: t.zrodlo === 'OCAD',
         courses: Array.isArray(t.trasy) ? t.trasy.map((c) => ({ name: c.nazwa, points: (c.punkty || []).map((p) => ({ x: +p.px, y: +p.py, type: p.typ, code: p.kod })) })) : [] });
     },
   };
@@ -1679,7 +1679,7 @@
     if (cz) { // wynik zawodów: do telefonu i do wspólnej tabeli
       const missing = r.missing || [];
       sent = BnoZawody.finish(cz.id, { n: cz.name, c: r.course || '', t: Math.round(total), st: partial ? 'DNF' : missing.length ? 'NKL' : 'OK', m: missing.length,
-        s: r.splits.map((sp) => [sp.i, Math.round(sp.t)]), at: Date.now() }).catch(() => false);
+        s: r.splits.map((sp) => [sp.i, Math.round(sp.t)]), at: Date.now() }, r.track, cz.share).catch(() => false);
       compNote = partial ? 'Bieg zakończony przed metą – wynik zapisany jako nieukończony.' : missing.length ? 'Meta! Wynik zapisany jako NKL (pominięte punkty).' : 'Meta! Wynik zapisany.';
     }
     showNext(); refresh();
@@ -1744,7 +1744,7 @@
   function resumeComp() {
     const st = BnoZawody.load(comp.id);
     if (!st) return;
-    if (st.state === 'done') { compNote = 'Masz już wynik w tych zawodach. Tabela wyników jest w zakładce „Treningi”.'; describe(); return; }
+    if (st.state === 'done') { compNote = 'Masz już wynik w tych zawodach. Tabela wyników jest w zakładce „Zawody”.'; describe(); return; }
     const i = courses.findIndex((c) => c.name === st.course);
     if (st.state !== 'run' || i < 0) return;
     $('lcourse').value = String(i);

@@ -47,18 +47,93 @@
     const data = await r.json();
     return data ? Object.values(data).filter((v) => v && typeof v.n === 'string' && isFinite(v.t)) : [];
   }
-  // Zapisany wynik, który jeszcze nie doszedł do bazy (brak zasięgu na mecie): próbujemy ponownie.
+  // ---------- ślady GPS ----------
+  // Ślad w bazie to napis z liczb po przecinku: szerokość i długość × 1e5 oraz czas w sekundach od startu, każdy kolejny
+  // punkt jako różnica do poprzedniego. Punkty co najmniej 2 s od siebie – półgodzinny bieg to kilka kilobajtów.
+  function encode(track) { // track: [[lat, lon, sekundy od startu]]
+    const out = [];
+    let pa = 0, po = 0, pt = 0, lastT = -Infinity;
+    track.forEach((p, i) => {
+      if (!isFinite(p[0]) || !isFinite(p[1]) || !isFinite(p[2])) return;
+      if (p[2] - lastT < 2 && i !== track.length - 1) return;
+      const a = Math.round(p[0] * 1e5), o = Math.round(p[1] * 1e5), t = Math.round(p[2]);
+      out.push(a - pa, o - po, t - pt);
+      pa = a; po = o; pt = t; lastT = p[2];
+    });
+    return out.join(',');
+  }
+  function decode(text) {
+    const v = String(text || '').split(',').map(Number), out = [];
+    let a = 0, o = 0, t = 0;
+    for (let i = 0; i + 2 < v.length; i += 3) {
+      if (!isFinite(v[i]) || !isFinite(v[i + 1]) || !isFinite(v[i + 2])) break;
+      a += v[i]; o += v[i + 1]; t += v[i + 2];
+      out.push([a / 1e5, o / 1e5, t]);
+    }
+    return out;
+  }
+  async function sendTrack(id, rec) {
+    if (!base()) throw new Error('brak bazy');
+    const r = await fetch(`${base()}/slady/${safe(id)}.json`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+  }
+  async function tracks(id) {
+    if (!base()) return null;
+    const r = await fetch(`${base()}/slady/${safe(id)}.json`, { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const data = await r.json();
+    return data ? Object.values(data).filter((v) => v && typeof v.p === 'string' && isFinite(v.at)) : [];
+  }
+  const trackRec = (st, p, src) => ({ n: st.result.n, c: st.result.c || '', d: st.result.d, at: st.result.at, t0: st.result.at - st.result.t, src, up: Date.now(), p });
+  // Plik GPX (np. z zegarka) -> [{ lat, lon, ms }] z czasem zegarowym; punkty bez czasu są pomijane.
+  function parseGpx(text) {
+    const doc = new DOMParser().parseFromString(text, 'application/xml'), out = [];
+    for (const p of doc.getElementsByTagName('trkpt')) {
+      const tm = p.getElementsByTagName('time')[0], ms = tm ? Date.parse(tm.textContent.trim()) : NaN;
+      const lat = parseFloat(p.getAttribute('lat')), lon = parseFloat(p.getAttribute('lon'));
+      if (isFinite(ms) && isFinite(lat) && isFinite(lon)) out.push({ lat, lon, ms });
+    }
+    return out.sort((a, b) => a.ms - b.ms);
+  }
+  // Ślad z zegarka przycięty do Twojego biegu w zawodach (zegarek i telefon mają ten sam czas z GPS). Wysyła go do bazy.
+  async function shareGpx(id, text) {
+    const st = load(id);
+    if (!st || st.state !== 'done') throw new Error('Najpierw ukończ bieg w tych zawodach.');
+    const pts = parseGpx(text);
+    if (pts.length < 2) throw new Error('W tym pliku nie ma śladu z czasami. Wyeksportuj z zegarka plik GPX całej aktywności.');
+    const t0 = st.result.at - st.result.t, cut = pts.filter((p) => p.ms >= t0 - 20000 && p.ms <= st.result.at + 20000);
+    if (cut.length < 5 || cut[cut.length - 1].ms - cut[0].ms < Math.min(60000, st.result.t * 0.5)) {
+      const day = (ms) => new Date(ms).toLocaleString('pl-PL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+      throw new Error(`Ten ślad nie pokrywa się z Twoim biegiem. Bieg: ${day(t0)}–${day(st.result.at)}, plik: ${day(pts[0].ms)}–${day(pts[pts.length - 1].ms)}.`);
+    }
+    const p = encode(cut.map((q) => [q.lat, q.lon, (q.ms - t0) / 1000]));
+    await sendTrack(id, trackRec(st, p, 'zegarek'));
+    st.share = true; st.watch = true; save(id, st);
+    return cut.length;
+  }
+  // Zgoda na pokazanie śladu z apki udzielona po biegu
+  async function shareOwn(id) {
+    const st = load(id);
+    if (!st || st.state !== 'done' || !st.track) throw new Error('W telefonie nie ma śladu z tego biegu.');
+    st.share = true; st.trackSent = false; save(id, st);
+    await flush(id);
+  }
+  // Zapisany wynik (i ślad), który jeszcze nie doszedł do bazy (brak zasięgu na mecie): próbujemy ponownie.
   async function flush(id) {
     const st = load(id);
-    if (!st || st.state !== 'done' || st.sent || !base()) return !!(st && st.sent);
-    await send(id, st.result);
-    st.sent = true; save(id, st);
+    if (!st || st.state !== 'done' || !base()) return !!(st && st.sent);
+    if (!st.sent) { await send(id, st.result); st.sent = true; save(id, st); }
+    if (st.share && st.track && !st.trackSent) {
+      try { await sendTrack(id, trackRec(st, st.track, 'apka')); st.trackSent = true; save(id, st); } catch (err) { /* ślad wyśle się przy następnej okazji; wynik już jest */ }
+    }
     return true;
   }
   // Koniec biegu: wynik do telefonu, potem do bazy.
-  async function finish(id, result) {
+  // track: [[lat, lon, sekundy od startu]] z apki; share: czy zawodnik zgodził się pokazać ślad innym
+  async function finish(id, result, track, share) {
     result.d = device();
-    save(id, { state: 'done', result, sent: false });
+    const p = track && track.length > 1 ? encode(track) : '';
+    save(id, { state: 'done', result, sent: false, track: p.length <= 180000 ? p : '', share: !!share, trackSent: false });
     return flush(id);
   }
 
@@ -145,5 +220,5 @@
     }
   }
 
-  window.BnoZawody = { load, save, when, windowText, finish, flush, list, show, splitsTable, online: () => !!base() };
+  window.BnoZawody = { load, save, when, windowText, finish, flush, list, show, splitsTable, encode, decode, tracks, parseGpx, shareGpx, shareOwn, online: () => !!base() };
 })();

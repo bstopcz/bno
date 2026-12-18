@@ -29,19 +29,67 @@
     try { name.value = (st && st.name) || localStorage.getItem('bno-imie') || ''; } catch (err) { /* nieistotne */ }
     const join = el('button', 'on', st && st.state === 'run' ? 'Wróć do biegu' : 'Weź udział');
     const warn = el('p', 'note', 'Na mapie nie będzie Twojej pozycji ani podpowiedzi. Trasa pokaże się po naciśnięciu „Start zawodów” przy trójkącie startu. Punkty zalicza GPS, po kolei. Start jest tylko jeden.');
+    const shareBox = el('label', 'sharebox'), share = el('input');
+    share.type = 'checkbox';
+    try { share.checked = localStorage.getItem('bno-slad') !== 'nie'; } catch (err) { share.checked = true; }
+    shareBox.append(share, document.createTextNode(' Pokaż mój ślad GPS innym po biegu (odtwarzanie biegów)'));
     join.addEventListener('click', () => {
       const n = name.value.trim().replace(/\s+/g, ' ');
       if (n.length < 3) { warn.textContent = 'Wpisz imię i nazwisko – pod nim Twój wynik trafi do tabeli.'; name.focus(); return; }
       try { localStorage.setItem('bno-imie', n); } catch (err) { /* nieistotne */ }
-      go({ comp: true, name: n });
+      try { localStorage.setItem('bno-slad', share.checked ? 'tak' : 'nie'); } catch (err) { /* nieistotne */ }
+      go({ comp: true, name: n, share: share.checked });
     });
-    c.append(name, join, warn);
+    c.append(name, shareBox, join, warn);
   }
   function results(c, t) {
     const btn = el('button', null, 'Pokaż wyniki'), box = el('div', 'board');
     btn.addEventListener('click', () => { btn.textContent = 'Odśwież wyniki'; BnoZawody.show(box, t.id); });
     c.append(btn, box);
     BnoZawody.flush(t.id).catch(() => {}); // wynik, który nie wysłał się na mecie
+    replay(c, t);
+  }
+  // Odtwarzanie biegów: dostępne po własnym biegu albo po zakończeniu zawodów, żeby nikt nie podejrzał wariantów przed startem.
+  function replay(c, t) {
+    const st = BnoZawody.load(t.id), done = !!st && st.state === 'done', over = BnoZawody.when(t.zawody).phase === 'after';
+    const btn = el('button', null, 'Odtwórz biegi'), box = el('div', 'replay'), note = el('p', 'note', '');
+    if (!done && !over) { btn.disabled = true; note.textContent = 'Odtwarzanie biegów innych zawodników odblokuje się po Twoim biegu' + (t.zawody && t.zawody.do ? ' albo po zakończeniu zawodów.' : '.'); }
+    btn.addEventListener('click', async () => {
+      btn.textContent = 'Odśwież odtwarzanie';
+      box.replaceChildren(el('p', 'note', 'Pobieram ślady…'));
+      try {
+        await BnoZawody.flush(t.id).catch(() => {});
+        const [rows, tracks] = await Promise.all([BnoZawody.list(t.id), BnoZawody.tracks(t.id)]);
+        if (rows == null || tracks == null) { box.replaceChildren(el('p', 'note', 'Wspólna baza nie jest podłączona, więc nie ma skąd pobrać śladów.')); return; }
+        BnoReplay.mount(box, t, rows, tracks);
+      } catch (err) { box.replaceChildren(el('p', 'note', 'Nie udało się pobrać śladów. Sprawdź połączenie z internetem i spróbuj ponownie.')); }
+    });
+    c.append(btn, note);
+    if (done) { // własny ślad: z apki (jeśli nie było zgody przy zgłoszeniu) albo dokładniejszy z zegarka
+      const tools = el('div', 'tools'), file = el('input');
+      file.type = 'file'; file.accept = '.gpx,application/gpx+xml'; file.hidden = true;
+      const watch = el('button', null, st.watch ? 'Podmień ślad z zegarka (GPX)' : 'Wgraj ślad z zegarka (GPX)');
+      watch.addEventListener('click', () => file.click());
+      file.addEventListener('change', async () => {
+        const f = file.files[0];
+        if (!f) return;
+        note.textContent = 'Wysyłam ślad…';
+        try { const n = await BnoZawody.shareGpx(t.id, await f.text()); note.textContent = `Ślad z zegarka wysłany (${n} punktów z czasu Twojego biegu). W odtwarzaniu zastąpi ślad z telefonu.`; watch.textContent = 'Podmień ślad z zegarka (GPX)'; }
+        catch (err) { note.textContent = /^HTTP|fetch|brak bazy/i.test(err.message) ? 'Nie udało się wysłać śladu. Sprawdź połączenie z internetem i spróbuj ponownie.' : err.message; }
+        file.value = '';
+      });
+      tools.append(watch, file);
+      if (!st.share && st.track) {
+        const own = el('button', null, 'Udostępnij mój ślad z telefonu');
+        own.addEventListener('click', async () => {
+          try { await BnoZawody.shareOwn(t.id); const now = BnoZawody.load(t.id); note.textContent = now && now.trackSent ? 'Ślad z telefonu udostępniony.' : 'Ślad wyśle się, gdy będzie połączenie z internetem.'; own.remove(); }
+          catch (err) { note.textContent = err.message; }
+        });
+        tools.append(own);
+      }
+      c.append(tools);
+    }
+    c.append(box);
   }
 
   function card(t) {

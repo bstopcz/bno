@@ -192,6 +192,17 @@
     #tab-info th:nth-child(4), #tab-info td:nth-child(4), #tab-info .note { display: none; }
   }
   .badge.ended { opacity: 0.6; }
+  .sharebox { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--muted); } .sharebox input { width: auto; margin: 0; }
+  .replay { display: flex; flex-direction: column; gap: 8px; min-width: 0; } .replay:empty { display: none; }
+  .rp-bar { margin: 0; align-items: center; } .rp-bar select { width: auto; } .card .replay button { margin-top: 0; }
+  .rp-slider { width: 100%; margin: 0; padding: 0; accent-color: var(--accent); }
+  .rp-clock { font: 700 15px/1 var(--display); letter-spacing: 0.04em; color: var(--muted); }
+  .rp-canvas { width: 100%; border-radius: 10px; border: 1px solid var(--line); background: #fff; touch-action: none; cursor: grab; display: block; }
+  .rp-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .rp-run { display: flex; align-items: center; gap: 6px; padding: 2px 4px 2px 8px; border: 1px solid var(--line); border-radius: 999px; opacity: 0.45; }
+  .rp-run.on { opacity: 1; } .rp-run.off { text-decoration: line-through; }
+  .rp-sw { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  .rp-run button { border: 0; background: none; padding: 6px 4px; min-height: 0; font-size: 14px; color: var(--fg); } .rp-run .rp-solo { color: var(--accent); font-weight: 700; padding-right: 8px; }
   .card.linked { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
   .orgrow { padding: 12px 0; border-top: 1px solid var(--line); } .orgrow:first-child { border-top: 0; } .orgrow .tools { margin: 8px 0 6px; } .orgrow .note { margin: 0; min-height: 1em; }
   #trainings, #comps { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); margin-bottom: 4px; }
@@ -341,7 +352,11 @@
     </ol>
     <p>Gdy strona się przypadkiem odświeży w trakcie biegu, wejdź w zawody jeszcze raz („Wróć do biegu”) – zegar liczy od pierwotnego startu.
        Po terminie zawody stają się zwykłym treningiem z widoczną trasą.</p>
-    <p class="note">Do tabeli trafia imię i nazwisko, które wpiszesz, czasy na punktach i losowy znacznik telefonu. Ślad GPS zostaje w Twoim telefonie.</p>
+    <p><b>Odtwarzanie biegów.</b> Po swoim biegu (albo po zakończeniu zawodów) „Odtwórz biegi” pokazuje na mapie, którędy kto biegł: wszyscy razem od startu,
+       razem od wybranego punktu albo każdy o swojej godzinie. Zawodników włączasz i wyłączasz; „sam” zostawia jednego.
+       Swój ślad możesz podmienić na dokładniejszy z zegarka – plik GPX całej aktywności, apka sama wytnie z niego czas biegu.</p>
+    <p class="note">Do tabeli trafia imię i nazwisko, które wpiszesz, czasy na punktach i losowy znacznik telefonu. Ślad GPS trafia do wspólnej bazy tylko wtedy,
+       gdy przy zgłoszeniu zostawisz zaznaczone „Pokaż mój ślad GPS innym po biegu” albo sam wgrasz ślad z zegarka; inaczej zostaje w Twoim telefonie.</p>
   </details>
   <details id="korg">
     <summary>Dla organizatora</summary>
@@ -1151,6 +1166,7 @@
 <script src="../zawody.js"></script>
 <script src="../live.js"></script>
 <script src="../organizator.js"></script>
+<script src="../odtwarzacz.js"></script>
 <script src="../treningi.js"></script>
 <script src="../budowa.js"></script>
 <script src="../gen.js"></script>
