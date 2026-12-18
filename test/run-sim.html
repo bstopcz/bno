@@ -192,6 +192,8 @@
     #tab-info th:nth-child(4), #tab-info td:nth-child(4), #tab-info .note { display: none; }
   }
   .badge.ended { opacity: 0.6; }
+  .card.linked { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+  .orgrow { padding: 12px 0; border-top: 1px solid var(--line); } .orgrow:first-child { border-top: 0; } .orgrow .tools { margin: 8px 0 6px; } .orgrow .note { margin: 0; min-height: 1em; }
   #trainings, #comps { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); margin-bottom: 4px; }
   .card { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
   .card h3 { margin: 0; font: 700 26px/1.05 var(--display); letter-spacing: 0.03em; text-wrap: balance; }
@@ -340,6 +342,22 @@
     <p>Gdy strona się przypadkiem odświeży w trakcie biegu, wejdź w zawody jeszcze raz („Wróć do biegu”) – zegar liczy od pierwotnego startu.
        Po terminie zawody stają się zwykłym treningiem z widoczną trasą.</p>
     <p class="note">Do tabeli trafia imię i nazwisko, które wpiszesz, czasy na punktach i losowy znacznik telefonu. Ślad GPS zostaje w Twoim telefonie.</p>
+  </details>
+  <details id="korg">
+    <summary>Dla organizatora</summary>
+    <p>Narzędzia do zawodów z tej zakładki. Wyniki są pobierane ze wspólnej tabeli w chwili kliknięcia.</p>
+    <div id="korgbox"></div>
+    <ul>
+      <li><b>Kopiuj link do zawodów</b> – adres, który otwiera od razu te zawody; wklej go na grupę klubu.</li>
+      <li><b>Wyniki do CSV</b> – tabela z międzyczasami do otwarcia w Excelu.</li>
+      <li><b>Paczka do Liveloxa</b> – ZIP z mapą ułożoną na terenie (KMZ oraz JPG z plikiem georeferencji), trasami i wynikami
+          w formacie IOF XML 3.0. W Liveloxie zakładasz wydarzenie i wgrywasz po kolei mapę, trasy i wyniki; ślady GPX każdy zawodnik wgrywa sam
+          (plik pobiera w „Na żywo” → Moje biegi).</li>
+      <li><b>Ranking cyklu</b> – zawody, którym w „Generacji danych” wpisano tę samą nazwę cyklu, mają na górze zakładki wspólny ranking:
+          1000 punktów za wygraną trasę, reszta proporcjonalnie do czasu.</li>
+    </ul>
+    <p class="note">Wyników nie da się zmienić ani usunąć ze strony – robi się to w konsoli bazy (Firebase → Realtime Database → wyniki → identyfikator zawodów).
+       Nowe zawody dodaje administrator strony z paczki przygotowanej w „Generacji danych”.</p>
   </details>
 </main>
 
@@ -1056,6 +1074,8 @@
         <label class="mode">Zawody trwają od (puste = od razu): <input id="gfrom" type="date"></label>
         <label class="mode">do końca dnia (puste = bez końca): <input id="gto" type="date"></label>
       </div>
+      <label class="mode">Cykl / liga (puste = pojedyncze zawody): <input id="gcycle" type="text" maxlength="40" placeholder="np. Zimowa Liga Watahy 2027"></label>
+      <p class="note">Zawody z tą samą nazwą cyklu dostają wspólny ranking z sumą punktów. Wpisuj nazwę za każdym razem identycznie.</p>
       <p class="note">Po terminie zawody stają się zwykłym treningiem z widoczną trasą, a tabela wyników zostaje.</p>
     </div>
     <label class="mode">Cięcie warstwicowe mapy:
@@ -1130,6 +1150,7 @@
 <script src="../zawody-config.js"></script>
 <script src="../zawody.js"></script>
 <script src="../live.js"></script>
+<script src="../organizator.js"></script>
 <script src="../treningi.js"></script>
 <script src="../budowa.js"></script>
 <script src="../gen.js"></script>
@@ -1208,6 +1229,9 @@ const out = () => { let p = document.getElementById('simlog'); if (!p) { p = doc
   const rows = [mine, { n: 'Ala', t: 250000, st: 'OK', d: 'y', at: 2, s: [[0, 0], [1, 70000], [2, 160000], [3, 250000]] }, { n: 'Olek', t: 400000, st: 'NKL', d: 'z', at: 3, s: [[0, 0], [2, 200000], [3, 400000]] }];
   const st = BnoZawody.splitsTable(rows, mine);
   for (const tr of st.querySelectorAll('tr')) log.push('  ZAW: ' + [...tr.children].map((c) => c.textContent).join(' | ') + (tr.className ? ' [' + tr.className + ']' : ''));
+  try { const last = JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /run/i.test(k)))); const rr = Array.isArray(last) ? last[last.length - 1] : last;
+    const cv = BnoLive.runImage(rr); log.push('obrazek: ' + (cv ? cv.width + 'x' + cv.height : 'brak') + ' przyciski: ' + [...$('lresult').querySelectorAll('.tools button')].map((b) => b.textContent).join(' / '));
+    if (cv && location.hash.includes('i')) { const z = document.createElement('pre'); z.id = 'imgb64'; z.hidden = true; z.textContent = cv.toDataURL('image/png').split(',')[1]; document.body.append(z); } } catch (e) { log.push('obrazek FAIL ' + e.message); }
   log.push('KONIEC'); out();
 })().catch((e) => { log.push('FAIL ' + e.message + ' ' + (e.stack || '').slice(0, 300)); out(); });
 </script>

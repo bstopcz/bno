@@ -82,7 +82,7 @@
     out.value = 'Przygotowuję pliki treningu…';
     await new Promise((resolve) => setTimeout(resolve, 30));
     try {
-      const pack = await BnoLive.exportPackage({ nazwa, opis: $('gdesc').value.trim(), miejsce: $('gplace').value.trim(), dojazd, ciecie: parseFloat($('gcontour').value), zawody });
+      const pack = await BnoLive.exportPackage({ nazwa, opis: $('gdesc').value.trim(), miejsce: $('gplace').value.trim(), dojazd, ciecie: parseFloat($('gcontour').value), zawody, cykl: $('gcycle').value.trim().replace(/\s+/g, ' ') });
       // jeden plik ZIP: obraz mapy, siatka terenu i wpis treningu
       const json = JSON.stringify(pack.entry, null, 2);
       const entries = [];

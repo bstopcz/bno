@@ -526,6 +526,7 @@
     },
     exportPackage,
     // dla zakładki "Budowa tras": teren wczytanej mapy. pxPerM = 0, gdy nie znamy skali obrazu (brak kalibracji i pliku OCAD).
+    runImage: (r) => runImage(r), // do testów: obrazek biegu do udostępnienia
     canReach: (c, p, reachM) => canReach(c, p, reachM), // do testów: czy od punktu c da się dojść do pozycji p (piksele obrazu)
     terrain() {
       if (!W) return null;
@@ -608,6 +609,7 @@
       ciecie: meta.ciecie != null ? meta.ciecie : parseFloat($('lcontour').value),
       zrodlo: ocadCtx ? 'OCAD' : 'obraz',
       zawody: meta.zawody || undefined,
+      cykl: (meta.zawody && meta.cykl) || undefined,
       trasy: courses.length ? courses.map((c) => ({ nazwa: c.name, punkty: c.points.map((p) => ({ px: r(p.x * es, 10), py: r(p.y * es, 10), typ: p.type, kod: p.code })) })) : undefined,
       obiekty: objects.length ? objects.map((q) => [q.kind, Math.round(q.x * es), Math.round(q.y * es)]) : undefined,
       rogi: ((list) => (list.length ? list.map((q) => [q.kind, q.end ? 1 : 0, Math.round(q.x * es), Math.round(q.y * es)]) : undefined))(ocadCorners()),
@@ -1426,9 +1428,9 @@
   // Ślad w kolorach tempa względem Twojego typowego tempa w tym biegu: zielony = szybko, żółty = normalnie,
   // pomarańczowy = wolno, czerwony = marsz albo postój. Rysowany raz na oglądany bieg.
   const SPEED_COLORS = ['#d32f2f', '#f57c00', '#f9c80e', '#2e9e4f'];
-  function drawSpeed(r) {
-    if (!cal || !r.track || r.track.length < 3 || r.track[0].length < 3) return false;
-    if (speedFor === r.id + ':' + r.track.length) return true;
+  // Ślad pocięty na kawałki o jednym kolorze tempa: [{ c: 0..3, pts: [piksele mapy] }]; null, gdy ślad jest za krótki.
+  function speedSegs(r) {
+    if (!cal || !r.track || r.track.length < 3 || r.track[0].length < 3) return null;
     const trk = r.track, sp = [];
     for (let i = 1; i < trk.length; i++) { const dt = trk[i][2] - trk[i - 1][2]; sp.push(dt > 0 && dt <= 30 ? distance(ll(trk[i - 1]), ll(trk[i])) / dt : -1); }
     for (let i = 0; i < sp.length; i++) { // wygładzenie: średnia z 5 kolejnych pomiarów
@@ -1437,21 +1439,138 @@
       sp[i] = n && sp[i] >= 0 ? sum / n : -1;
     }
     const moving = sp.filter((v) => v > 0.7).sort((a, b) => a - b), med = moving.length ? moving[moving.length >> 1] : 0;
-    if (!med) return false;
+    if (!med) return null;
     const cls = (v) => (v < 0 ? -1 : v < med * 0.45 ? 0 : v < med * 0.8 ? 1 : v < med * 1.15 ? 2 : 3);
-    el.speed.replaceChildren();
+    const out = [];
     let cur = -2, pts = [];
-    const flush = () => {
-      if (cur >= 0 && pts.length > 1) { const pl = document.createElementNS(SVG, 'polyline'); pl.setAttribute('points', fmt(pts)); pl.setAttribute('stroke', SPEED_COLORS[cur]); el.speed.append(pl); }
-    };
+    const flush = () => { if (cur >= 0 && pts.length > 1) out.push({ c: cur, pts }); };
     for (let i = 0; i < sp.length; i++) {
-      const c = cls(sp[i]), a = toPixel(cal, trk[i][0], trk[i][1]), b = toPixel(cal, trk[i + 1][0], trk[i + 1][1]);
-      if (c !== cur) { flush(); cur = c; pts = [a]; }
-      pts.push(b);
+      const c = cls(sp[i]), p = toPixel(cal, trk[i][0], trk[i][1]), q = toPixel(cal, trk[i + 1][0], trk[i + 1][1]);
+      if (c !== cur) { flush(); cur = c; pts = [p]; }
+      pts.push(q);
     }
     flush();
+    return out;
+  }
+  function drawSpeed(r) {
+    if (speedFor === r.id + ':' + r.track.length) return true;
+    const segs = speedSegs(r);
+    if (!segs) return false;
+    el.speed.replaceChildren();
+    for (const sg of segs) { const pl = document.createElementNS(SVG, 'polyline'); pl.setAttribute('points', fmt(sg.pts)); pl.setAttribute('stroke', SPEED_COLORS[sg.c]); el.speed.append(pl); }
     speedFor = r.id + ':' + r.track.length;
     return true;
+  }
+  // ---------- obrazek biegu do udostępnienia ----------
+  // Wycinek mapy ze śladem w kolorach tempa i trasą, nad nim czas i dystans, pod nim tabela odcinków. Zwraca canvas.
+  function runImage(r) {
+    if (!cal || !W || !r.track || r.track.length < 2) return null;
+    const CW = 1080, PAD = 40, HEAD = 190, ROW = 44, FOOT = 64;
+    const pts = r.track.map((p) => toPixel(cal, p[0], p[1]));
+    const ctrl = []; // punkty trasy po kolei (z zapisanych odcinków)
+    r.legs.forEach((l, k) => { if (!k && l.p) ctrl.push({ x: l.p[0], y: l.p[1], start: true }); if (l.q) ctrl.push({ x: l.q[0], y: l.q[1] }); });
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of pts.concat(ctrl)) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+    const m = 35 * cal.pxPerM;
+    x0 -= m; y0 -= m; x1 += m; y1 += m;
+    // proporcje wycinka między 4:3 a 3:4 – węższy wymiar dostaje zapas
+    let bw = x1 - x0, bh = y1 - y0;
+    if (bh < bw * 0.7) { const add = (bw * 0.7 - bh) / 2; y0 -= add; y1 += add; } else if (bh > bw * 1.3) { const add = (bh / 1.3 - bw) / 2; x0 -= add; x1 += add; }
+    x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(W, x1); y1 = Math.min(H, y1);
+    bw = x1 - x0; bh = y1 - y0;
+    if (bw < 2 || bh < 2) return null;
+    const sc = CW / bw, MH = Math.round(bh * sc);
+    const legs = r.legs.slice(0, 16), TH = legs.length ? ROW * (legs.length + 1) + 24 : 0;
+    const cv = document.createElement('canvas');
+    cv.width = CW; cv.height = HEAD + MH + TH + FOOT;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#10150f'; g.fillRect(0, 0, cv.width, cv.height);
+    // nagłówek
+    let ran = 0; for (const l of r.legs) ran += l.ran;
+    if (!r.legs.length) for (let i = 1; i < r.track.length; i++) ran += distance(ll(r.track[i - 1]), ll(r.track[i]));
+    ran = Math.round(ran);
+    g.textBaseline = 'alphabetic';
+    g.fillStyle = '#8bc34a'; g.font = '700 30px system-ui, sans-serif';
+    const title = ((String(r.title || '').replace(/\.(png|jpe?g|pdf|gif|webp)$/i, '') || 'Bieg na orientację') + (r.course ? ' · trasa ' + r.course : '')).slice(0, 60);
+    g.fillText(title, PAD, 56);
+    g.fillStyle = '#9aa69a'; g.font = '400 24px system-ui, sans-serif';
+    g.fillText(when(r) + (r.partial ? ' · bieg przerwany' : ''), PAD, 92);
+    g.fillStyle = '#f2f5ee'; g.font = '700 64px system-ui, sans-serif';
+    g.fillText(mmss(r.total), PAD, 164);
+    const tw = g.measureText(mmss(r.total)).width;
+    g.font = '600 34px system-ui, sans-serif';
+    g.fillText((ran >= 1000 ? (ran / 1000).toFixed(2).replace('.', ',') + ' km' : ran + ' m') + (ran >= 20 ? '   ·   ' + mmss(r.total / ran * 1000) + '/km' : ''), PAD + tw + 36, 160);
+    // mapa
+    g.fillStyle = '#fff'; g.fillRect(0, HEAD, CW, MH);
+    g.drawImage(img, x0, y0, bw, bh, 0, HEAD, CW, MH);
+    g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(0, HEAD, CW, MH); // lekko rozjaśniona, żeby ślad był czytelny
+    g.save();
+    g.beginPath(); g.rect(0, HEAD, CW, MH); g.clip();
+    const X = (p) => (p.x - x0) * sc, Y = (p) => HEAD + (p.y - y0) * sc;
+    const line = (list, colour, width, dash) => { g.beginPath(); list.forEach((p, i) => (i ? g.lineTo(X(p), Y(p)) : g.moveTo(X(p), Y(p)))); g.strokeStyle = colour; g.lineWidth = width; g.setLineDash(dash || []); g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke(); };
+    const RC = Math.max(14, Math.min(30, 7.5 * cal.pxPerM * sc)); // kółko punktu: ok. 15 m średnicy w terenie
+    if (ctrl.length > 1) {
+      g.globalAlpha = 0.85;
+      for (let i = 1; i < ctrl.length; i++) { // linie między punktami, z przerwą na kółka
+        const a = ctrl[i - 1], b = ctrl[i], d = Math.hypot(X(b) - X(a), Y(b) - Y(a));
+        if (d <= 2.2 * RC) continue;
+        const ux = (X(b) - X(a)) / d, uy = (Y(b) - Y(a)) / d;
+        g.beginPath(); g.moveTo(X(a) + ux * RC, Y(a) + uy * RC); g.lineTo(X(b) - ux * RC, Y(b) - uy * RC);
+        g.strokeStyle = '#c2189b'; g.lineWidth = 3; g.setLineDash([]); g.stroke();
+      }
+      ctrl.forEach((c, i) => {
+        g.strokeStyle = '#c2189b'; g.lineWidth = 3.5; g.beginPath();
+        if (c.start) { for (let k = 0; k < 3; k++) { const an = -Math.PI / 2 + k * 2 * Math.PI / 3, px = X(c) + RC * 1.15 * Math.cos(an), py = Y(c) + RC * 1.15 * Math.sin(an); if (k) g.lineTo(px, py); else g.moveTo(px, py); } g.closePath(); }
+        else g.arc(X(c), Y(c), RC, 0, 2 * Math.PI);
+        g.stroke();
+        if (i === ctrl.length - 1 && !r.partial) { g.beginPath(); g.arc(X(c), Y(c), RC * 0.7, 0, 2 * Math.PI); g.stroke(); }
+        else if (!c.start) { g.fillStyle = '#c2189b'; g.font = '700 ' + Math.round(RC * 1.3) + 'px system-ui, sans-serif'; g.fillText(String(ctrl[0].start ? i : i + 1), X(c) + RC * 1.1, Y(c) - RC * 0.7); }
+      });
+      g.globalAlpha = 1;
+    }
+    const segs = speedSegs(r);
+    line(pts, 'rgba(255,255,255,0.85)', 9);
+    if (segs) for (const sg of segs) line(sg.pts, SPEED_COLORS[sg.c], 5.5); else line(pts, '#1565c0', 5.5);
+    g.restore();
+    // tabela odcinków
+    if (legs.length) {
+      const cols = [[PAD, 'Odcinek'], [400, 'Czas'], [550, 'Tempo'], [740, 'Dystans'], [900, 'Nadłożone']];
+      let y = HEAD + MH + 44;
+      g.font = '600 22px system-ui, sans-serif'; g.fillStyle = '#9aa69a';
+      for (const [x, h] of cols) g.fillText(h, x, y);
+      g.font = '400 26px system-ui, sans-serif';
+      for (const l of legs) {
+        y += ROW;
+        g.fillStyle = '#f2f5ee';
+        const vals = [l.name, mmss(l.time), l.ran >= 20 && l.time > 0 ? mmss(l.time / l.ran * 1000) + '/km' : '—', l.ran + ' m', l.opt == null ? '—' : l.ran > l.opt ? '+' + (l.ran - l.opt) + ' m' : '0 m'];
+        vals.forEach((v, i) => g.fillText(v, cols[i][0], y));
+      }
+    }
+    // stopka: legenda kolorów i podpis
+    const fy = cv.height - 24;
+    g.font = '400 20px system-ui, sans-serif';
+    let fx = PAD;
+    [['szybko', 3], ['normalnie', 2], ['wolno', 1], ['marsz / postój', 0]].forEach(([name, c]) => {
+      g.fillStyle = SPEED_COLORS[c]; g.fillRect(fx, fy - 15, 26, 8);
+      g.fillStyle = '#9aa69a'; g.fillText(name, fx + 34, fy - 4);
+      fx += 34 + g.measureText(name).width + 26;
+    });
+    g.fillStyle = '#8bc34a'; g.font = '700 22px system-ui, sans-serif';
+    const sign = 'BKS Wataha · BnO';
+    g.fillText(sign, CW - PAD - g.measureText(sign).width, fy - 4);
+    return cv;
+  }
+  async function shareRun(r, say) {
+    const cv = runImage(r);
+    if (!cv) { say('Nie udało się zrobić obrazka – bieg nie ma śladu GPS.'); return; }
+    const blob = await new Promise((resolve) => cv.toBlob(resolve, 'image/png'));
+    if (!blob) { say('Nie udało się zrobić obrazka.'); return; }
+    const name = `bno-${new Date(r.id).toISOString().slice(0, 10)}.png`, file = new File([blob], name, { type: 'image/png' });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: r.title || 'Bieg na orientację' }); say(''); return; }
+    } catch (err) { if (err && err.name === 'AbortError') return; /* inny błąd: zapisujemy plik */ }
+    download(name, blob, 'image/png');
+    say('Obrazek zapisany w pobranych plikach.');
   }
   // Pokazuje jeden odcinek zapisanego biegu: Twój ślad (niebieski) i wariant apki (zielony, przerywany), mapa przybliża się do odcinka.
   function focusLeg(r, k) {
@@ -1717,10 +1836,12 @@
       + '„Wariant apki” to najszybsza droga między punktami według założeń' + (timed ? ', a „Czas wg apki” to czas tej drogi przy Twoim tempie' : '') + '; ✋ oznacza punkt zaliczony ręcznie.'
       + (clickable ? ' Dotknij odcinka w tabeli, żeby zobaczyć go na mapie.' : '')
       + (r.learned ? ` Do Twojego tempa doszło ${r.learned} m pomiaru.` : ''), 'note'));
-    const row = mk('div', null, 'tools'), g = mk('button', 'Pobierz ślad GPX'), close = mk('button', 'Zamknij podsumowanie');
+    const row = mk('div', null, 'tools'), g = mk('button', 'Pobierz ślad GPX'), sh = mk('button', 'Udostępnij obrazek'), close = mk('button', 'Zamknij podsumowanie');
+    const shNote = mk('p', 'Plik GPX ma czasy, więc można go wgrać do Liveloxa („Dodaj trasę” → „Wgraj z pliku”) albo do Stravy.', 'note');
     g.addEventListener('click', () => saveGpx(r));
+    sh.addEventListener('click', () => shareRun(r, (t) => { if (t) shNote.textContent = t; }).catch(() => { shNote.textContent = 'Nie udało się zrobić obrazka.'; }));
     close.addEventListener('click', () => { box.hidden = true; shownRun = null; focus = null; track = []; refresh(); });
-    row.append(g, close); box.append(row);
+    row.append(g, sh, close); box.append(row, shNote);
     renderRuns(); refresh();
   }
   function renderRuns() {

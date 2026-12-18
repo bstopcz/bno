@@ -1,0 +1,298 @@
+// Zawody od strony organizatora: liczba startów, wyniki do CSV, paczka do Liveloxa (mapa, trasy, wyniki),
+// link do udostępnienia konkretnych zawodów oraz ranking cyklu (kilka zawodów z sumą punktów).
+// Korzysta z BnoZawody (wyniki z bazy), BnoGeo (kalibracja mapy) i BnoMapGenUi.zipStore (paczka ZIP).
+(function () {
+  'use strict';
+  const RAD = Math.PI / 180;
+  const mk = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+  const esc = (t) => String(t == null ? '' : t).replace(/[<>&"]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[ch]));
+  const mmss = (ms) => { const t = Math.max(0, Math.round(ms / 1000)), m = Math.floor(t / 60); return (m >= 60 ? Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') : m) + ':' + String(t % 60).padStart(2, '0'); };
+  const RANK = { OK: 0, NKL: 1, DNF: 2 };
+  const sorted = (rows) => rows.slice().sort((a, b) => (RANK[a.st] ?? 3) - (RANK[b.st] ?? 3) || a.t - b.t);
+  const fileId = (t) => String(t.id || 'zawody').replace(/[^a-zA-Z0-9_-]/g, '_');
+  function download(name, blob) {
+    const a = document.createElement('a'), url = URL.createObjectURL(blob);
+    a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  const courseOf = (t, name) => (t.trasy || []).find((c) => (c.nazwa || '') === (name || '')) || (t.trasy && t.trasy.length === 1 ? t.trasy[0] : null);
+  const linkTo = (t) => location.origin + location.pathname + '#zawody=' + encodeURIComponent(t.id);
+
+  // ---------- wyniki jako CSV (średniki i znacznik BOM: otwiera się poprawnie w polskim Excelu) ----------
+  function csv(t, rows) {
+    const q = (v) => { const s = String(v == null ? '' : v); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const out = [];
+    const names = [...new Set(rows.map((r) => r.c || ''))].sort();
+    for (const cn of names) {
+      const c = courseOf(t, cn), list = sorted(rows.filter((r) => (r.c || '') === cn));
+      const idx = c ? c.punkty.map((p, i) => i).filter((i) => c.punkty[i].typ !== 'start') : [];
+      const lab = (i) => (c.punkty[i].typ === 'meta' ? 'meta' : String(c.punkty.slice(0, i + 1).filter((p) => p.typ === 'punkt').length) + (c.punkty[i].kod ? ' (' + c.punkty[i].kod + ')' : ''));
+      out.push(['Miejsce', 'Zawodnik', 'Trasa', 'Czas', 'Sekundy', 'Status', 'Pominięte punkty', 'Meta (data i godzina)'].concat(idx.map(lab)).map(q).join(';'));
+      let place = 0, shown = 0, prev = null;
+      for (const r of list) {
+        let pos = '';
+        if (r.st === 'OK') { shown++; if (r.t !== prev) place = shown; prev = r.t; pos = place; }
+        const at = new Map((Array.isArray(r.s) ? r.s : []).map((s) => [s[0], s[1]]));
+        out.push([pos, r.n, cn, r.st === 'DNF' ? '' : mmss(r.t), r.st === 'DNF' ? '' : Math.round(r.t / 1000), r.st, r.m || 0,
+          r.at ? new Date(r.at).toLocaleString('pl-PL') : ''].concat(idx.map((i) => (at.has(i) ? mmss(at.get(i)) : ''))).map(q).join(';'));
+      }
+      out.push('');
+    }
+    return '\ufeff' + out.join('\r\n');
+  }
+
+  // ---------- IOF XML 3.0 ----------
+  const IOF = 'xmlns="http://www.orienteering.org/datastandard/3.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" iofVersion="3.0"';
+  // Identyfikatory punktów: kod z trasy; start i meta dostają S1, F1...; ten sam kod w dwóch różnych miejscach dostaje dopisek.
+  function controlIds(t, cal) {
+    const seen = new Map(), out = new Map(); // "id" -> pozycja, "trasa|indeks" -> id
+    let ns = 0, nf = 0;
+    (t.trasy || []).forEach((c, ci) => c.punkty.forEach((p, i) => {
+      const key = Math.round(p.px) + ',' + Math.round(p.py);
+      let id = null;
+      for (const [k, v] of seen) if (v.key === key && v.typ === p.typ) { id = k; break; }
+      if (!id) {
+        id = p.typ === 'start' ? 'S' + (++ns) : p.typ === 'meta' ? 'F' + (++nf) : String(p.kod || 30 + seen.size + 1);
+        while (seen.has(id)) id += 'b';
+        seen.set(id, { key, typ: p.typ, pos: BnoGeo.toLatLon(cal, p.px, p.py), px: p.px, py: p.py });
+      }
+      out.set(ci + '|' + i, id);
+    }));
+    return { seen, at: (ci, i) => out.get(ci + '|' + i) };
+  }
+  function iofCourses(t) {
+    const cal = BnoGeo.fit(t.kalibracja), ids = controlIds(t, cal), now = new Date().toISOString();
+    const type = { start: 'Start', meta: 'Finish', punkt: 'Control' };
+    let x = `<?xml version="1.0" encoding="UTF-8"?>\n<CourseData ${IOF} createTime="${now}" creator="BKS Wataha BnO">\n<Event><Name>${esc(t.nazwa)}</Name></Event>\n<RaceCourseData>\n`;
+    for (const [id, v] of ids.seen) x += `<Control type="${type[v.typ] || 'Control'}"><Id>${esc(id)}</Id><Position lng="${v.pos.lon.toFixed(7)}" lat="${v.pos.lat.toFixed(7)}"/></Control>\n`;
+    (t.trasy || []).forEach((c, ci) => {
+      let len = 0;
+      const legs = c.punkty.map((p, i) => { if (!i) return 0; const d = Math.hypot(p.px - c.punkty[i - 1].px, p.py - c.punkty[i - 1].py) / cal.pxPerM; len += d; return d; });
+      x += `<Course><Name>${esc(c.nazwa || 'Trasa')}</Name><Length>${Math.round(len)}</Length>\n`;
+      c.punkty.forEach((p, i) => { x += `<CourseControl type="${type[p.typ] || 'Control'}"><Control>${esc(ids.at(ci, i))}</Control>${i ? `<LegLength>${Math.round(legs[i])}</LegLength>` : ''}</CourseControl>\n`; });
+      x += '</Course>\n';
+    });
+    for (const c of t.trasy || []) x += `<ClassCourseAssignment><ClassName>${esc(c.nazwa || 'Trasa')}</ClassName><CourseName>${esc(c.nazwa || 'Trasa')}</CourseName></ClassCourseAssignment>\n`;
+    return x + '</RaceCourseData>\n</CourseData>\n';
+  }
+  function iofResults(t, rows) {
+    const cal = BnoGeo.fit(t.kalibracja), ids = controlIds(t, cal), now = new Date().toISOString();
+    const status = { OK: 'OK', NKL: 'MissingPunch', DNF: 'DidNotFinish' };
+    let x = `<?xml version="1.0" encoding="UTF-8"?>\n<ResultList ${IOF} createTime="${now}" creator="BKS Wataha BnO" status="Complete">\n<Event><Name>${esc(t.nazwa)}</Name></Event>\n`;
+    const names = [...new Set(rows.map((r) => r.c || ''))].sort();
+    for (const cn of names) {
+      const c = courseOf(t, cn), ci = c ? t.trasy.indexOf(c) : -1;
+      x += `<ClassResult><Class><Name>${esc((c && c.nazwa) || cn || 'Trasa')}</Name></Class>\n`;
+      let place = 0, shown = 0, prev = null;
+      for (const r of sorted(rows.filter((q) => (q.c || '') === cn))) {
+        const parts = String(r.n).trim().split(/\s+/), family = parts.length > 1 ? parts.pop() : '', given = parts.join(' ');
+        const fin = r.at ? new Date(r.at) : null, st = fin ? new Date(r.at - r.t) : null;
+        x += `<PersonResult><Person><Name><Family>${esc(family)}</Family><Given>${esc(given)}</Given></Name></Person><Result>`;
+        if (st) x += `<StartTime>${st.toISOString()}</StartTime>`;
+        if (fin && r.st !== 'DNF') x += `<FinishTime>${fin.toISOString()}</FinishTime>`;
+        if (r.st !== 'DNF') x += `<Time>${Math.round(r.t / 1000)}</Time>`;
+        if (r.st === 'OK') { shown++; if (r.t !== prev) place = shown; prev = r.t; x += `<Position>${place}</Position>`; }
+        x += `<Status>${status[r.st] || 'OK'}</Status>`;
+        const at = new Map((Array.isArray(r.s) ? r.s : []).map((s) => [s[0], s[1]]));
+        if (c) c.punkty.forEach((p, i) => {
+          if (p.typ !== 'punkt') return;
+          x += at.has(i) ? `<SplitTime><ControlCode>${esc(ids.at(ci, i))}</ControlCode><Time>${Math.round(at.get(i) / 1000)}</Time></SplitTime>`
+            : `<SplitTime status="Missing"><ControlCode>${esc(ids.at(ci, i))}</ControlCode></SplitTime>`;
+        });
+        x += '</Result></PersonResult>\n';
+      }
+      x += '</ClassResult>\n';
+    }
+    return x + '</ResultList>\n';
+  }
+
+  // ---------- georeferencja obrazu mapy ----------
+  // WGS84 -> UTM (szereg Krügera, dokładność milimetrowa w obrębie strefy)
+  function utm(lat, lon, zone) {
+    const a = 6378137, f = 1 / 298.257223563, n = f / (2 - f), A = a / (1 + n) * (1 + n * n / 4 + n ** 4 / 64);
+    const al = [n / 2 - 2 / 3 * n * n + 5 / 16 * n ** 3, 13 / 48 * n * n - 3 / 5 * n ** 3, 61 / 240 * n ** 3];
+    const phi = lat * RAD, lam = (lon - (zone * 6 - 183)) * RAD, e = 2 * Math.sqrt(n) / (1 + n);
+    const tt = Math.sinh(Math.atanh(Math.sin(phi)) - e * Math.atanh(e * Math.sin(phi)));
+    const xi = Math.atan2(tt, Math.cos(lam)), eta = Math.atanh(Math.sin(lam) / Math.sqrt(1 + tt * tt));
+    let N = xi, E = eta;
+    for (let j = 1; j <= 3; j++) { N += al[j - 1] * Math.sin(2 * j * xi) * Math.cosh(2 * j * eta); E += al[j - 1] * Math.cos(2 * j * xi) * Math.sinh(2 * j * eta); }
+    return { e: 500000 + 0.9996 * A * E, n: 0.9996 * A * N };
+  }
+  // Plik georeferencji (world file) obrazu w układzie UTM: 6 liczb, środek lewego górnego piksela.
+  function worldFile(t, W, H) {
+    const cal = BnoGeo.fit(t.kalibracja), mid = BnoGeo.toLatLon(cal, W / 2, H / 2), zone = Math.floor((mid.lon + 180) / 6) + 1;
+    const at = (x, y) => { const p = BnoGeo.toLatLon(cal, x, y); return utm(p.lat, p.lon, zone); };
+    const o = at(0.5, 0.5), px = at(1000.5, 0.5), py = at(0.5, 1000.5);
+    const v = [(px.e - o.e) / 1000, (px.n - o.n) / 1000, (py.e - o.e) / 1000, (py.n - o.n) / 1000, o.e, o.n];
+    return { text: v.map((n, i) => n.toFixed(i < 4 ? 10 : 3)).join('\r\n') + '\r\n', zone, epsg: 32600 + zone };
+  }
+  // KML z obrazem mapy rozpiętym na terenie (do pliku KMZ)
+  function kml(t, W, H, href) {
+    const cal = BnoGeo.fit(t.kalibracja), c = BnoGeo.toLatLon(cal, W / 2, H / 2), up = BnoGeo.toLatLon(cal, W / 2, 0), right = BnoGeo.toLatLon(cal, W, H / 2);
+    const u = BnoGeo.toLocal(c, up.lat, up.lon), hm = Math.hypot(u.x, u.y), wm = BnoGeo.distance(c, right);
+    const bearing = Math.atan2(u.x, -u.y) / RAD; // kierunek "góry" obrazu, zgodnie z zegarem od północy
+    const dLat = hm / (6371000 * RAD), dLon = wm / (6371000 * RAD * Math.cos(c.lat * RAD));
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2">\n<Folder><name>${esc(t.nazwa)}</name>\n<GroundOverlay><name>${esc(t.nazwa)}</name><Icon><href>${href}</href></Icon>`
+      + `<LatLonBox><north>${(c.lat + dLat).toFixed(8)}</north><south>${(c.lat - dLat).toFixed(8)}</south><east>${(c.lon + dLon).toFixed(8)}</east><west>${(c.lon - dLon).toFixed(8)}</west><rotation>${(-bearing).toFixed(5)}</rotation></LatLonBox>`
+      + '</GroundOverlay>\n</Folder>\n</kml>\n';
+  }
+  // Wymiary obrazu prosto z nagłówka pliku (JPG albo PNG), bez dekodowania całej mapy.
+  function headerSize(buf) {
+    const d = new DataView(buf);
+    if (d.byteLength > 24 && d.getUint32(0) === 0x89504e47) return { W: d.getUint32(16), H: d.getUint32(20) };
+    if (d.byteLength > 4 && d.getUint16(0) === 0xffd8) {
+      let o = 2;
+      while (o + 9 < d.byteLength) {
+        if (d.getUint8(o) !== 0xff) { o++; continue; }
+        const m = d.getUint8(o + 1);
+        if (m === 0xff) { o++; continue; }
+        if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { W: d.getUint16(o + 7), H: d.getUint16(o + 5) };
+        if (m === 0xd8 || m === 0x01 || (m >= 0xd0 && m <= 0xd7)) { o += 2; continue; }
+        o += 2 + d.getUint16(o + 2);
+      }
+    }
+    return null;
+  }
+  const imageSize = async (blob) => {
+    try { const hs = headerSize(await blob.arrayBuffer()); if (hs && hs.W > 0 && hs.H > 0) return hs; } catch (err) { /* nietypowy plik: dekodujemy */ }
+    if (window.createImageBitmap) { try { const bm = await createImageBitmap(blob), out = { W: bm.width, H: bm.height }; if (bm.close) bm.close(); return out; } catch (err) { /* próbujemy przez <img> */ } }
+    return imageSizeTag(blob);
+  };
+  const imageSizeTag = (blob) => new Promise((resolve, reject) => {
+    const im = new Image(), url = URL.createObjectURL(blob);
+    im.onload = () => { URL.revokeObjectURL(url); resolve({ W: im.naturalWidth, H: im.naturalHeight }); };
+    im.onerror = () => { URL.revokeObjectURL(url); reject(new Error('obraz mapy')); };
+    im.src = url;
+  });
+
+  // ---------- paczka do Liveloxa ----------
+  async function liveloxPack(t, rows) {
+    const r = await fetch(t.plik);
+    if (!r.ok) throw new Error('Nie udało się pobrać obrazu mapy.');
+    const jpg = await r.blob(), { W, H } = await imageSize(jpg), id = fileId(t), wf = worldFile(t, W, H);
+    const png = /\.png$/i.test(t.plik), ext = png ? 'png' : 'jpg', wext = png ? 'pgw' : 'jgw';
+    const text = (s) => new Blob([s], { type: 'text/plain' });
+    const kmz = await BnoMapGenUi.zipStore([['doc.kml', text(kml(t, W, H, 'files/mapa.' + ext))], ['files/mapa.' + ext, jpg]]);
+    const info = [
+      'Paczka do Liveloxa: ' + (t.nazwa || id), '',
+      '1. Mapa: ' + id + '-mapa.kmz (mapa od razu ułożona na terenie).',
+      '   Gdyby Livelox nie przyjął pliku KMZ, wgraj ' + id + '-mapa.' + ext + ', a na pytanie o plik georeferencji podaj ' + id + '-mapa.' + wext,
+      '   i wybierz układ współrzędnych WGS 84 / UTM strefa ' + wf.zone + 'N (EPSG:' + wf.epsg + ').',
+      '   Po wgraniu sprawdź na zdjęciu satelitarnym, czy mapa leży równo.',
+      '2. Trasy: ' + id + '-trasy.xml (IOF XML 3.0, punkty we współrzędnych geograficznych).',
+      rows && rows.length ? '3. Wyniki z międzyczasami: ' + id + '-wyniki.xml (IOF XML 3.0). Stan na ' + new Date().toLocaleString('pl-PL') + ', wyników: ' + rows.length + '.'
+        : '3. Wyników jeszcze nie ma – po zawodach pobierz paczkę ponownie i dograj plik wyników.',
+      '4. Ślady: każdy zawodnik wgrywa swój plik GPX sam. W apce: Na żywo -> Moje biegi -> bieg -> "Pobierz ślad GPX".',
+      '   W Liveloxie: wydarzenie -> "Dodaj trasę" -> "Wgraj z pliku".', '',
+      'W wynikach klasa ma taką samą nazwę jak trasa.',
+    ].join('\r\n');
+    const files = [[id + '-mapa.kmz', kmz], [id + '-mapa.' + ext, jpg], [id + '-mapa.' + wext, text(wf.text)], [id + '-trasy.xml', text(iofCourses(t))]];
+    if (rows && rows.length) files.push([id + '-wyniki.xml', text(iofResults(t, rows))]);
+    files.push(['CZYTAJ.txt', text(info)]);
+    return { name: id + '-livelox.zip', blob: await BnoMapGenUi.zipStore(files), files: files.map((f) => f[0]) };
+  }
+
+  // ---------- ranking cyklu ----------
+  // Punkty za etap: 1000 × czas zwycięzcy trasy / Twój czas (tylko biegi ukończone ze wszystkimi punktami).
+  // Zawodnika rozpoznajemy po imieniu i nazwisku (bez rozróżniania wielkości liter i polskich znaków).
+  const person = (n) => String(n || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+  function ranking(stages) { // stages: [{ t, rows }]
+    const people = new Map();
+    stages.forEach((sg, k) => {
+      const best = new Map();
+      for (const r of sg.rows) if (r.st === 'OK' && r.t > 0) { const c = r.c || ''; if (!best.has(c) || r.t < best.get(c)) best.set(c, r.t); }
+      for (const r of sg.rows) {
+        const key = person(r.n);
+        if (!key) continue;
+        if (!people.has(key)) people.set(key, { n: r.n, pts: stages.map(() => null), sum: 0, starts: 0 });
+        const p = people.get(key), v = r.st === 'OK' && r.t > 0 ? Math.round(1000 * best.get(r.c || '') / r.t) : 0;
+        if (p.pts[k] == null || v > p.pts[k]) p.pts[k] = v; // dwa wpisy tej samej osoby w etapie: liczy się lepszy
+      }
+    });
+    const out = [...people.values()];
+    for (const p of out) { p.sum = p.pts.reduce((a, b) => a + (b || 0), 0); p.starts = p.pts.filter((v) => v != null).length; }
+    out.sort((a, b) => b.sum - a.sum || b.starts - a.starts || a.n.localeCompare(b.n, 'pl'));
+    return out;
+  }
+  function rankingTable(stages) {
+    const rows = ranking(stages), wrap = mk('div', null, 'tablewrap'), t = mk('table'), head = mk('tr'), body = mk('tbody');
+    for (const h of ['Miejsce', 'Zawodnik'].concat(stages.map((s, i) => 'E' + (i + 1)), ['Suma'])) head.append(mk('th', h));
+    const thead = mk('thead'); thead.append(head);
+    let place = 0, prev = null;
+    rows.forEach((p, i) => {
+      const tr = mk('tr');
+      if (p.sum !== prev) place = i + 1;
+      prev = p.sum;
+      for (const v of [p.sum > 0 ? String(place) : '—', p.n].concat(p.pts.map((v) => (v == null ? '—' : String(v))), [String(p.sum)])) tr.append(mk('td', v));
+      body.append(tr);
+    });
+    t.append(thead, body); wrap.append(t);
+    return { wrap, count: rows.length };
+  }
+  const stageOrder = (a, b) => String((a.zawody && a.zawody.od) || '9999').localeCompare(String((b.zawody && b.zawody.od) || '9999'));
+  function cycleCard(name, list) {
+    const c = mk('article', null, 'card'), stages = list.slice().sort(stageOrder);
+    c.append(mk('span', 'Cykl', 'badge'), mk('h3', name));
+    c.append(mk('p', `${stages.length} ${stages.length === 1 ? 'etap' : stages.length < 5 ? 'etapy' : 'etapów'}: ` + stages.map((t, i) => `E${i + 1} – ${t.nazwa}`).join(', ') + '.', 'facts'));
+    const btn = mk('button', 'Pokaż ranking cyklu'), box = mk('div', null, 'board');
+    btn.addEventListener('click', async () => {
+      btn.textContent = 'Odśwież ranking';
+      box.replaceChildren(mk('p', 'Pobieram wyniki etapów…', 'note'));
+      try {
+        const data = await Promise.all(stages.map(async (t) => ({ t, rows: (await BnoZawody.list(t.id)) || [] })));
+        const { wrap, count } = rankingTable(data);
+        box.replaceChildren();
+        if (!count) { box.append(mk('p', 'W tym cyklu nikt jeszcze nie ukończył biegu.', 'note')); return; }
+        box.append(wrap, mk('p', 'Punkty za etap: 1000 × czas zwycięzcy Twojej trasy ÷ Twój czas. Bieg nieukończony albo z pominiętym punktem daje 0 punktów; „—” to brak startu. '
+          + 'Zawodnicy są łączeni po imieniu i nazwisku, więc w każdym etapie wpisuj je tak samo.', 'note'));
+      } catch (err) { box.replaceChildren(mk('p', BnoZawody.online() ? 'Nie udało się pobrać wyników. Sprawdź połączenie z internetem i spróbuj ponownie.' : 'Wspólna tabela wyników nie jest podłączona.', 'note')); }
+    });
+    c.append(btn, box);
+    return c;
+  }
+
+  // ---------- panel organizatora ----------
+  function panel(box, comps) {
+    box.replaceChildren();
+    if (!comps.length) { box.append(mk('p', 'Nie ma jeszcze żadnych zawodów.', 'note')); return; }
+    for (const t of comps) {
+      const c = mk('div', null, 'orgrow'), info = mk('p', '', 'note'), row = mk('div', null, 'tools');
+      c.append(mk('b', t.nazwa + (t.cykl ? ' · cykl ' + t.cykl : '')));
+      const count = mk('button', 'Policz starty'), link = mk('button', 'Kopiuj link do zawodów'), cs = mk('button', 'Wyniki do CSV'), lx = mk('button', 'Paczka do Liveloxa');
+      const fetchRows = async () => { const rows = await BnoZawody.list(t.id); if (rows == null) throw new Error('Wspólna tabela wyników nie jest podłączona.'); return rows; };
+      const guard = (btn, fn) => btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        try { await fn(); } catch (err) { info.textContent = err && /podłączona|obrazu/.test(err.message) ? err.message : 'Nie udało się. Sprawdź połączenie z internetem i spróbuj ponownie.'; }
+        btn.disabled = false;
+      });
+      guard(count, async () => {
+        const rows = await fetchRows(), n = (s) => rows.filter((r) => r.st === s).length;
+        info.textContent = rows.length ? `Startów: ${rows.length} (ukończone: ${n('OK')}, z pominiętym punktem: ${n('NKL')}, nieukończone: ${n('DNF')}).` : 'Nikt jeszcze nie wystartował.';
+      });
+      guard(link, async () => {
+        const url = linkTo(t);
+        info.textContent = 'Link do zawodów: ' + url;
+        try { navigator.clipboard.writeText(url).then(() => { info.textContent = 'Skopiowano: ' + url; }, () => {}); } catch (err) { /* stara przeglądarka: link jest widoczny do ręcznego skopiowania */ }
+      });
+      guard(cs, async () => {
+        const rows = await fetchRows();
+        if (!rows.length) { info.textContent = 'Nie ma jeszcze wyników do pobrania.'; return; }
+        download(fileId(t) + '-wyniki.csv', new Blob([csv(t, rows)], { type: 'text/csv' }));
+        info.textContent = `Pobrano ${rows.length} wyników.`;
+      });
+      guard(lx, async () => {
+        info.textContent = 'Przygotowuję paczkę…';
+        let rows = [];
+        try { rows = (await BnoZawody.list(t.id)) || []; } catch (err) { /* bez internetu do bazy: paczka bez wyników */ }
+        const p = await liveloxPack(t, rows);
+        download(p.name, p.blob);
+        info.textContent = `Pobrano ${p.name}: mapa, trasy${rows.length ? ` i ${rows.length} wyników` : ' (wyników jeszcze nie ma)'}. Instrukcja jest w pliku CZYTAJ.txt w paczce.`;
+      });
+      row.append(count, link, cs, lx);
+      c.append(row, info);
+      box.append(c);
+    }
+  }
+
+  window.BnoOrg = { headerSize, csv, iofCourses, iofResults, worldFile, kml, utm, liveloxPack, ranking, rankingTable, cycleCard, panel, linkTo };
+})();

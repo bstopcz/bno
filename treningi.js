@@ -19,6 +19,7 @@
   function competition(c, t, zw, go) {
     const open = !zw.from && !zw.to; // zawody stałe
     c.insertBefore(el('span', 'badge', open ? 'Zawody stałe' : 'Zawody'), c.firstChild);
+    if (t.cykl) c.append(el('p', 'facts', 'Etap cyklu „' + t.cykl + '” – ranking cyklu jest na górze tej zakładki.'));
     c.append(el('p', 'facts', (open ? 'Bez terminu – biegniesz w dowolnym dniu' : 'Termin: ' + BnoZawody.windowText(t.zawody) + '. Biegniesz, kiedy chcesz') + '; liczy się czas od Twojego startu do mety.'));
     if (zw.phase === 'before') { c.append(el('p', null, 'Zawody jeszcze się nie zaczęły. Mapa i trasa pojawią się w dniu startu.')); return; }
     const st = BnoZawody.load(t.id);
@@ -45,6 +46,7 @@
 
   function card(t) {
     const c = el('article', 'card');
+    if (isComp(t)) c.id = 'zaw-' + t.id;
     c.append(el('h3', null, t.nazwa || 'Trening bez nazwy'));
     const facts = [];
     if (t.skala) facts.push('skala 1:' + String(t.skala).replace(/\B(?=(\d{3})+(?!\d))/g, ' '));
@@ -94,8 +96,21 @@
     .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
     .then((list) => {
       const ok = (Array.isArray(list) ? list : []).filter((t) => t && t.plik && Array.isArray(t.kalibracja) && t.kalibracja.length >= 2);
-      const draw = () => { box.replaceChildren(...ok.filter((t) => !isComp(t)).map(card)); cbox.replaceChildren(...ok.filter(isComp).map(card)); };
+      const comps = ok.filter(isComp), cycles = new Map();
+      for (const t of comps) if (t.cykl) cycles.set(t.cykl, (cycles.get(t.cykl) || []).concat([t]));
+      const draw = () => {
+        box.replaceChildren(...ok.filter((t) => !isComp(t)).map(card));
+        cbox.replaceChildren(...[...cycles].map(([name, list]) => BnoOrg.cycleCard(name, list)), ...comps.map(card));
+      };
       draw();
+      BnoOrg.panel(document.getElementById('korgbox'), comps);
+      // link do konkretnych zawodów (…#zawody=identyfikator): otwiera zakładkę Zawody i przewija do karty
+      const want = /[#&]zawody=([^&]+)/.exec(location.hash);
+      if (want) {
+        document.getElementById('tabbtn-comp').click();
+        const target = document.getElementById('zaw-' + decodeURIComponent(want[1]));
+        if (target) { target.classList.add('linked'); setTimeout(() => target.scrollIntoView({ block: 'start' }), 100); }
+      }
       window.addEventListener('bno-zawody', draw); // po mecie karta zawodów pokazuje już wynik zamiast zgłoszenia
       note.textContent = ok.some((t) => !isComp(t)) ? '' : 'Nie ma jeszcze żadnego treningu. Wróć tu później albo wczytaj własną mapę w zakładce „Na żywo”.';
       cnote.textContent = ok.some(isComp) ? '' : 'Nie ma teraz żadnych zawodów. Zajrzyj tu później.';
