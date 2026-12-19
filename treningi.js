@@ -24,7 +24,9 @@
     if (zw.phase === 'before') { c.append(el('p', null, 'Zawody jeszcze się nie zaczęły. Mapa i trasa pojawią się w dniu startu.')); return; }
     const st = BnoZawody.load(t.id);
     // organizator skasował start (np. po awarii telefonu): w bazie startu nie ma, więc stan z telefonu też znika i można pobiec ponownie
-    if (st && st.state && window.BnoTajne && (st.state !== 'done' || st.sent)) BnoTajne.myStart(t.id).then((s) => { if (s === null && st.state === 'run' && !st.stamped) return; if (s === null) { BnoZawody.save(t.id, null); window.dispatchEvent(new Event('bno-zawody')); } });
+    // (tylko dla biegu zapisanego na tym samym koncie i ze startem w bazie – starsze wyniki i biegi innych osób zostają)
+    const meNow = window.BnoKonto && BnoKonto.user();
+    if (st && st.state && st.stamped && meNow && st.uid === meNow.uid && window.BnoTajne && (st.state !== 'done' || st.sent)) BnoTajne.myStart(t.id).then((s) => { if (s === null) { BnoZawody.save(t.id, null); window.dispatchEvent(new Event('bno-zawody')); } });
     if (st && st.state === 'done') { c.append(el('p', null, 'Twój bieg jest już zapisany. Wynik znajdziesz w tabeli poniżej.')); return; }
     if (window.BnoKonto && BnoKonto.available() && !BnoKonto.user()) { // zawody tylko z kontem: jeden start na osobę, wynik przypisany do konta
       const lb = el('button', 'on', 'Zaloguj się przez Google'), ln = el('p', 'note', 'Zawody wymagają konta: start zapisuje się w bazie raz na osobę, a wynik trafia do Twojego profilu.');
@@ -129,7 +131,7 @@
 
     const go = (o) => { BnoLive.openTraining(t, o); document.getElementById('tabbtn-live').click(); window.scrollTo(0, 0); };
     const zw = t.zawody && Array.isArray(t.trasy) && t.trasy.length ? BnoZawody.when(t.zawody) : null;
-    if (zw && zw.phase !== 'after') competition(c, t, zw, go);
+    if (zw && (zw.phase !== 'after' || (BnoZawody.load(t.id) || {}).state === 'run')) competition(c, t, zw, go); // bieg w toku da się dokończyć także po terminie
     else {
       if (zw) { c.insertBefore(el('span', 'badge ended', 'Zawody zakończone'), c.firstChild); c.append(el('p', 'facts', 'Termin minął (' + BnoZawody.windowText(t.zawody) + '). Mapę z trasą możesz otworzyć jako zwykły trening.')); }
       const open = el('button', 'on', 'Otwórz mapę');
@@ -161,34 +163,47 @@
 
   fetch('treningi/treningi.json', { cache: 'no-cache' })
     .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-    .then(async (list) => {
-      // pozycje opublikowane z apki leżą w bazie; bez internetu bierzemy ich ostatnią znaną listę
-      let extra = [];
-      try { extra = await BnoTajne.list(); try { localStorage.setItem('bno-lista', JSON.stringify(extra)); } catch (err) { /* nieistotne */ } }
-      catch (err) { try { extra = JSON.parse(localStorage.getItem('bno-lista')) || []; } catch (e2) { extra = []; } }
-      list = (Array.isArray(list) ? list : []).concat(extra.filter((e) => !(Array.isArray(list) ? list : []).some((t) => t && t.id === e.id)));
-      const ok = (Array.isArray(list) ? list : []).filter((t) => t && t.plik && Array.isArray(t.kalibracja) && t.kalibracja.length >= 2);
-      const comps = ok.filter(isComp), cycles = new Map();
-      for (const t of comps) if (t.cykl) cycles.set(t.cykl, (cycles.get(t.cykl) || []).concat([t]));
+    .then((fixed) => {
+      fixed = Array.isArray(fixed) ? fixed : [];
+      // pozycje opublikowane z apki leżą w bazie: najpierw rysujemy to, co już jest w telefonie (lista ze strony + ostatnia znana lista z bazy),
+      // a świeża lista z bazy dochodzi, gdy przyjdzie – słaby zasięg nie blokuje kart ani powrotu do biegu
+      let ok = [], comps = [], cycles = new Map(), linked = '';
       const draw = () => {
         box.replaceChildren(...ok.filter((t) => !isComp(t)).map(card));
         cbox.replaceChildren(...[...cycles].map(([name, list]) => BnoOrg.cycleCard(name, list)), ...comps.map(card));
+        const mark = linked && document.getElementById('zaw-' + linked);
+        if (mark) mark.classList.add('linked'); // karta z linku zostaje podświetlona po każdym przerysowaniu
       };
-      draw();
-      BnoOrg.panel(document.getElementById('korgbox'), comps);
-      // link do konkretnych zawodów (…#zawody=identyfikator): otwiera zakładkę Zawody i przewija do karty
-      const want = /[#&]zawody=([^&]+)/.exec(location.hash);
-      if (want) {
-        document.getElementById('tabbtn-comp').click();
-        let wanted = want[1];
-        try { wanted = decodeURIComponent(wanted); } catch (err) { /* zepsuty znak % w linku: szukamy po surowym tekście */ }
-        const target = document.getElementById('zaw-' + wanted);
-        if (target) { target.classList.add('linked'); setTimeout(() => target.scrollIntoView({ block: 'start' }), 100); }
-      }
+      const build = (extra) => {
+        const list = fixed.concat((extra || []).filter((e) => e && !fixed.some((t) => t && t.id === e.id)));
+        ok = list.filter((t) => t && t.plik && Array.isArray(t.kalibracja) && t.kalibracja.length >= 2);
+        comps = ok.filter(isComp); cycles = new Map();
+        for (const t of comps) if (t.cykl) cycles.set(t.cykl, (cycles.get(t.cykl) || []).concat([t]));
+        draw();
+        BnoOrg.panel(document.getElementById('korgbox'), comps);
+        note.textContent = ok.some((t) => !isComp(t)) ? '' : 'Nie ma jeszcze żadnego treningu. Wróć tu później albo wczytaj własną mapę w zakładce „Na żywo”.';
+        cnote.textContent = ok.some(isComp) ? '' : 'Nie ma teraz żadnych zawodów. Zajrzyj tu później.';
+        // link do konkretnych zawodów (…#zawody=identyfikator): otwiera zakładkę Zawody i przewija do karty
+        const want = /[#&]zawody=([^&]+)/.exec(location.hash);
+        if (want && !linked) {
+          let wanted = want[1];
+          try { wanted = decodeURIComponent(wanted); } catch (err) { /* zepsuty znak % w linku: szukamy po surowym tekście */ }
+          const target = document.getElementById('zaw-' + wanted);
+          if (!cbox.dataset.tab) { cbox.dataset.tab = '1'; document.getElementById('tabbtn-comp').click(); }
+          if (target) { linked = wanted; target.classList.add('linked'); setTimeout(() => target.scrollIntoView({ block: 'start' }), 100); }
+        }
+      };
+      let known = [], knownText = '';
+      try { knownText = localStorage.getItem('bno-lista') || ''; known = JSON.parse(knownText) || []; } catch (err) { known = []; }
+      build(known);
+      BnoTajne.list().then((extra) => {
+        const text = JSON.stringify(extra);
+        if (text === knownText) return;
+        try { localStorage.setItem('bno-lista', text); } catch (err) { /* nieistotne */ }
+        build(extra);
+      }).catch(() => {});
       window.addEventListener('bno-zawody', draw);
-      if (window.BnoKonto) { let uid = BnoKonto.user() ? BnoKonto.user().uid : null; BnoKonto.onChange((u) => { const now = u ? u.uid : null; if (now !== uid) { uid = now; draw(); } }); } // po zalogowaniu karta zawodów pokazuje zgłoszenie // po mecie karta zawodów pokazuje już wynik zamiast zgłoszenia
-      note.textContent = ok.some((t) => !isComp(t)) ? '' : 'Nie ma jeszcze żadnego treningu. Wróć tu później albo wczytaj własną mapę w zakładce „Na żywo”.';
-      cnote.textContent = ok.some(isComp) ? '' : 'Nie ma teraz żadnych zawodów. Zajrzyj tu później.';
+      if (window.BnoKonto) { let uid = BnoKonto.user() ? BnoKonto.user().uid : null; BnoKonto.onChange((u) => { const now = u ? u.uid : null; if (now !== uid) { uid = now; draw(); } }); } // po zalogowaniu karta zawodów pokazuje zgłoszenie
     })
     .catch(() => {
       note.textContent = 'Nie udało się pobrać listy treningów. Sprawdź połączenie z internetem i odśwież stronę.';

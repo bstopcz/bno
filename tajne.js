@@ -11,17 +11,27 @@
   const safe = (id) => String(id).replace(/[^a-zA-Z0-9_-]/g, '_');
   const K = () => window.BnoKonto;
   const me = () => (K() && K().user()) || null;
-  async function call(path, method, body, needAuth) {
+  // needAuth: true = wymaga konta, false = z kontem, jeśli jest, 'anon' = zawsze bez konta (dane publiczne; nie czeka na logowanie)
+  // o: { ms: limit czasu (domyślnie 20 s), q: dodatkowe parametry zapytania }
+  async function call(path, method, body, needAuth, o) {
     if (!base()) throw new Error('Baza zawodów nie jest podłączona.');
-    const tok = me() ? await K().token() : null;
-    if (needAuth && !tok) throw new Error('Zaloguj się, żeby wziąć udział w zawodach.');
+    const ms = (o && o.ms) || 20000;
+    const late = () => { const e = new Error('Brak połączenia z internetem albo bardzo słaby zasięg.'); e.offline = true; return e; };
+    let tok = null;
+    if (needAuth !== 'anon' && me()) tok = await Promise.race([K().token().catch(() => null), new Promise((res) => setTimeout(() => res(undefined), 15000))]);
+    if (needAuth === true && tok === undefined) throw late();
+    if (needAuth === true && !tok) throw navigator.onLine === false ? late() : new Error('Zaloguj się, żeby wziąć udział w zawodach.');
     const opt = method === 'GET' ? { cache: 'no-store' } : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
-    let r;
-    try { r = await fetch(`${base()}/${path}.json${tok ? '?auth=' + encodeURIComponent(tok) : ''}`, opt); }
-    catch (err) { const e = new Error('Brak połączenia z internetem.'); e.offline = true; throw e; }
+    const ac = window.AbortController ? new AbortController() : null, timer = setTimeout(() => { if (ac) ac.abort(); }, ms);
+    if (ac) opt.signal = ac.signal;
+    const qs = [tok ? 'auth=' + encodeURIComponent(tok) : '', (o && o.q) || ''].filter(Boolean).join('&');
+    let r, data;
+    try { r = await fetch(`${base()}/${path}.json${qs ? '?' + qs : ''}`, opt); if (r.ok) data = await r.json(); } // treść też pod limitem czasu (duża mapa na słabym zasięgu)
+    catch (err) { throw late(); }
+    finally { clearTimeout(timer); }
     if (r.status === 401 || r.status === 403) { const e = new Error('Baza odmówiła dostępu.'); e.denied = true; throw e; }
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    return r.json();
+    if (!r.ok) { const e = new Error(r.status === 413 || r.status === 400 ? 'Baza nie przyjęła danych (HTTP ' + r.status + ') – możliwe, że mapa jest za duża.' : 'HTTP ' + r.status); e.status = r.status; throw e; }
+    return data;
   }
 
   // ---------- start: jeden na osobę, czas z serwera ----------
@@ -30,17 +40,40 @@
     const u = me();
     if (!u) throw new Error('Zaloguj się, żeby wziąć udział w zawodach.');
     const path = `starty/${safe(id)}/${u.uid}`;
+    const pkey = 'bno-start:' + safe(id);
+    let s;
     try {
       const sent = Date.now();
       const res = await call(path, 'PUT', { t: { '.sv': 'timestamp' }, n: String(rec.n || '').slice(0, 40), c: String(rec.c || '').slice(0, 60) }, true);
       const back = Date.now();
-      return { t: res.t, off: Math.round(res.t - (sent + back) / 2), fresh: true };
+      let t = res && res.t;
+      if (!(typeof t === 'number' && t > 0)) t = ((await call(path, 'GET', null, true)) || {}).t; // odpowiedź bez gotowej liczby: czytamy zapisany start
+      if (!(t > 0)) throw new Error('Baza nie potwierdziła startu. Spróbuj ponownie.');
+      s = { t, off: Math.round(t - (sent + back) / 2), fresh: true };
+      // start zapisany, bieg jeszcze nie ruszył (np. mapa się pobiera): gdyby pobieranie się nie udało, ponowna próba nadal jest pierwszym startem
+      try { localStorage.setItem(pkey, JSON.stringify({ t: s.t, off: s.off, uid: u.uid })); } catch (err) { /* nieistotne */ }
     } catch (err) {
       if (!err.denied) throw err;
-      const old = await call(path, 'GET', null, true); // start już był (inne urządzenie albo wcześniejsza próba): zegar liczy od tamtej chwili
-      if (!old || !(old.t > 0)) throw new Error('Baza nie przyjęła startu. Sprawdź, czy jesteś zalogowany.');
-      return { t: old.t, off: 0, fresh: false, c: old.c || '' };
+      const old = await call(path, 'GET', null, true); // start już był (inne urządzenie albo wcześniejsza próba)
+      if (!old || !(old.t > 0)) throw new Error('Baza nie przyjęła startu. Sprawdź, czy jesteś zalogowany i czy zawody trwają.');
+      let pend = null;
+      try { pend = JSON.parse(localStorage.getItem(pkey)); } catch (e2) { /* brak */ }
+      // ten sam start, tylko mapa nie doszła za pierwszym razem: zegar rusza teraz (do 9 minut od zapisu startu – tyle przyjmuje baza)
+      if (pend && pend.t === old.t && pend.uid === u.uid && Date.now() + pend.off - old.t < 540000) s = { t: old.t, off: pend.off, fresh: true };
+      else s = { t: old.t, off: await clockOff(u.uid), fresh: false, c: old.c || '' }; // zegar liczy od tamtej chwili, przeliczonej na zegar telefonu
     }
+    return s;
+  }
+  const startDone = (id) => { try { localStorage.removeItem('bno-start:' + safe(id)); } catch (err) { /* nieistotne */ } }; // bieg ruszył
+  // Różnica zegar serwera − zegar telefonu (ms); 0, gdy nie da się zmierzyć.
+  async function clockOff(uid) {
+    try {
+      const sent = Date.now();
+      let v = await call(`biegacze/${uid}/zegar`, 'PUT', { '.sv': 'timestamp' }, true, { ms: 8000 });
+      const back = Date.now();
+      if (!(typeof v === 'number')) v = await call(`biegacze/${uid}/zegar`, 'GET', null, true, { ms: 8000 });
+      return typeof v === 'number' && v > 0 ? Math.round(v - (sent + back) / 2) : 0;
+    } catch (err) { return 0; }
   }
   // Start zalogowanego w tych zawodach: obiekt, null (startu nie ma) albo undefined (nie wiadomo: brak internetu, brak konta)
   async function myStart(id) { const u = me(); if (!u) return undefined; try { return await call(`starty/${safe(id)}/${u.uid}`, 'GET', null, true); } catch (err) { return undefined; } }
@@ -63,7 +96,7 @@
     const key = safe(id) + (wer ? '@' + wer : '');
     const hit = await cached(key);
     if (hit) return hit;
-    const b = await call(`mapy/${safe(id)}`, 'GET', null, false);
+    const b = await call(`mapy/${safe(id)}`, 'GET', null, false, { ms: 120000 });
     if (!b || !b.img) throw new Error('W bazie nie ma mapy tych zawodów.');
     b.trasy = typeof b.trasy === 'string' ? JSON.parse(b.trasy) : b.trasy || [];
     b.obiekty = typeof b.obiekty === 'string' ? JSON.parse(b.obiekty) : b.obiekty || [];
@@ -73,7 +106,7 @@
   }
   // ---------- pozycje opublikowane z apki (lista i obrazy leżą w bazie, nie na stronie) ----------
   async function list() {
-    const d = await call('lista', 'GET', null, false);
+    const d = await call('lista', 'GET', null, 'anon', { ms: 12000 });
     return Object.values(d || {}).filter((t) => t && t.id && t.plik && Array.isArray(t.kalibracja)).map((t) => { if (t.zawody && t.zawody.bez) t.zawody = {}; return t; }); // baza nie przechowuje pustego {}
   }
   // Wpis z obrazem gotowym do wyświetlenia (dla zawodów z ukrytą mapą: jawny wycinek przy starcie).
@@ -81,7 +114,7 @@
     if (!t || !t.zdalne || t.plik !== 'baza') return t;
     const key = 'obraz-' + safe(t.id) + '@' + (t.wer || 0);
     let o = await cached(key);
-    if (!o) { o = await call(`obrazy/${safe(t.id)}`, 'GET', null, false); if (!o || !o.img) throw new Error('W bazie nie ma mapy tej pozycji.'); await keep(key, o); }
+    if (!o) { o = await call(`obrazy/${safe(t.id)}`, 'GET', null, 'anon', { ms: 120000 }); if (!o || !o.img) throw new Error('W bazie nie ma mapy tej pozycji.'); await keep(key, o); }
     return Object.assign({}, t, { plik: o.img, siatka: o.siatka || undefined });
   }
   const savedOffline = async (t) => !!(await cached('obraz-' + safe(t.id) + '@' + (t.wer || 0)));
@@ -152,18 +185,29 @@
     const pubImg = await new Promise((res) => cv.toBlob(res, 'image/jpeg', 0.85));
     const pubName = e.plik.replace(/^.*\//, '').replace(/\.(png|jpe?g)$/i, '') + '.jpg';
     const entryPub = Object.assign({}, e, { plik: 'treningi/' + pubName, tajne: true,
-      trasy: e.trasy.map((c) => ({ nazwa: c.nazwa, ile: (c.punkty || []).filter((q) => q.typ === 'punkt').length, punkty: (c.punkty || []).filter((q) => q.typ === 'start').slice(0, 1) })) });
+      trasy: e.trasy.map((c) => ({ nazwa: c.nazwa, ile: (c.punkty || []).filter((q) => q.typ === 'punkt').length, punkty: [(c.punkty || []).find((q) => q.typ === 'start') || (c.punkty || [])[0]].filter(Boolean).map((q) => Object.assign({}, q, { typ: 'start' })) })) }); // trasa bez trójkąta w pliku: startem jest jej pierwszy punkt
     delete entryPub.siatka; delete entryPub.obiekty; delete entryPub.rogi;
     return { id: e.id, secret, entry: entryPub, pubImg, pub: [[pubName, pubImg], [e.id + '.json', new Blob([JSON.stringify(entryPub)], { type: 'application/json' })]] };
   }
   // Publikacja z zakładki „Generacja danych”: trening albo zawody (wtedy mapa od razu ukryta). say: komunikaty o postępie.
   async function publish(e, img, grid, say) {
-    const id = safe(e.id);
-    if (await call(`lista/${id}`, 'GET', null, false)) throw new Error('Pozycja o tej nazwie jest już opublikowana. Zmień nazwę albo usuń starą w panelu organizatora (Zawody → Dla organizatora).');
+    let id = safe(e.id);
+    const taken = 'Pozycja o tej nazwie jest już opublikowana. Zmień nazwę albo usuń starą w panelu organizatora (Zawody → Dla organizatora).';
+    if (await call(`lista/${id}`, 'GET', null, false)) throw new Error(taken);
+    // pozycje dodane dawniej paczką ZIP (plik na stronie) też zajmują nazwę – inaczej nadpisalibyśmy ich ukrytą mapę
+    let fixed = null;
+    try { const r = await fetch('treningi/treningi.json', { cache: 'no-cache' }); if (r.ok) fixed = await r.json(); } catch (err) { /* niżej */ }
+    if (!Array.isArray(fixed)) throw new Error('Nie udało się sprawdzić listy już opublikowanych pozycji. Sprawdź internet i spróbuj ponownie.');
+    if (fixed.some((t) => t && safe(t.id) === id)) throw new Error(taken);
+    // po usuniętych zawodach o tej samej nazwie mogły zostać starty i wyniki: nowe zawody dostają wtedy własny identyfikator
+    const used = async (x) => !!(await call(`wyniki/${x}`, 'GET', null, false, { q: 'shallow=true' })) || !!(await call(`starty/${x}`, 'GET', null, true, { q: 'shallow=true' }));
+    if (e.zawody) { let n = 1; const root = id; while (await used(id)) { n++; if (n > 30) throw new Error('Ta nazwa była już używana wiele razy. Wybierz inną.'); id = root + '-' + n; } }
+    if (id !== safe(e.id)) e = Object.assign({}, e, { id });
     let entry, obraz;
     if (e.zawody && Array.isArray(e.trasy) && e.trasy.length) {
       say('Przygotowuję ukrytą mapę…');
       const p = await splitEntry(e, img, grid);
+      if (p.secret.img.length > 9500000) throw new Error('Mapa jest za duża dla bazy (' + (p.secret.img.length / 1.37e6).toFixed(1) + ' MB, limit ok. 7 MB). Wygeneruj ją w mniejszej rozdzielczości.');
       say('Wysyłam pełną mapę z trasami (dostępną dopiero po starcie)…');
       await upload(id, p.secret);
       entry = p.entry; obraz = { img: await dataUrl(p.pubImg), siatka: '' };
@@ -174,20 +218,27 @@
     entry = JSON.parse(JSON.stringify(entry)); // bez pól undefined
     entry.plik = 'baza'; if (entry.siatka) entry.siatka = 'baza';
     entry.zdalne = true; entry.wer = Date.now();
+    if (entry.zawody) Object.assign(entry, windowMs(entry.zawody)); // termin w milisekundach: baza sama odrzuci start poza terminem
     if (entry.zawody && !Object.keys(entry.zawody).length) entry.zawody = { bez: true };
+    if (obraz.img.length > 9500000) throw new Error('Mapa jest za duża dla bazy (limit ok. 7 MB). Wygeneruj ją w mniejszej rozdzielczości.');
     say('Wysyłam obraz mapy…');
-    await call(`obrazy/${id}`, 'PUT', obraz, true);
+    await call(`obrazy/${id}`, 'PUT', obraz, true, { ms: 300000 });
     say('Dodaję pozycję do listy…');
     await call(`lista/${id}`, 'PUT', entry, true);
     return entry;
   }
   // Usuwa opublikowaną pozycję: wpis, obraz, ukrytą mapę. Wyniki i ślady zostają w bazie.
   async function unpublish(id) { for (const p of ['lista', 'obrazy', 'mapy', 'jawne']) await call(`${p}/${safe(id)}`, 'PUT', null, true); }
-  const edit = (id, fields) => call(`lista/${safe(id)}`, 'PATCH', fields, true);
+  const windowMs = (z) => { const w = window.BnoZawody ? BnoZawody.when(z) : {}; return { odms: w.from ? w.from.getTime() : null, doms: w.to ? w.to.getTime() : null }; };
+  const edit = (id, fields) => call(`lista/${safe(id)}`, 'PATCH', fields.zawody ? Object.assign({}, fields, windowMs(fields.zawody.bez ? {} : fields.zawody)) : fields, true);
   // Starty w zawodach (dla organizatora) i kasowanie startu razem z wynikiem – zawodnik może wtedy pobiec jeszcze raz.
   async function starts(id) { const d = await call(`starty/${safe(id)}`, 'GET', null, true); return Object.entries(d || {}).map(([uid, v]) => Object.assign({ uid }, v)).sort((a, b) => b.t - a.t); }
-  async function dropStart(id, uid) { for (const p of ['wyniki', 'nazywo', 'starty']) await call(`${p}/${safe(id)}/${uid}`, 'PUT', null, true); }
-  const upload = (id, secret) => call(`mapy/${safe(id)}`, 'PUT', secret, true);
+  async function dropStart(id, uid) {
+    // ślady tej osoby (apka, zegarek) też znikają – inaczej po ponownym biegu w odtwarzaniu byłyby dwa
+    try { const tr = await call(`slady/${safe(id)}`, 'GET', null, true, { q: 'orderBy=%22u%22&equalTo=%22' + encodeURIComponent(uid) + '%22' }); for (const k of Object.keys(tr || {})) await call(`slady/${safe(id)}/${k}`, 'PUT', null, true); } catch (err) { /* stare ślady bez konta zostają */ }
+    for (const p of ['wyniki', 'nazywo', 'starty']) await call(`${p}/${safe(id)}/${uid}`, 'PUT', null, true);
+  }
+  const upload = (id, secret) => call(`mapy/${safe(id)}`, 'PUT', secret, true, { ms: 300000 });
   const setOpen = (id, on) => call(`jawne/${safe(id)}`, 'PUT', !!on, true);
   const isOpen = async (id) => { try { return (await call(`jawne/${safe(id)}`, 'GET', null, false)) === true; } catch (err) { return false; } };
 
@@ -205,5 +256,5 @@
     return Object.values(d || {}).filter((v) => v && typeof v.n === 'string' && v.up > 0).sort((a, b) => (a.st === 'done') - (b.st === 'done') || b.up - a.up);
   }
 
-  window.BnoTajne = { list, resolve, savedOffline, publish, unpublish, edit, starts, dropStart, splitEntry, start, myStart, bundle, entry, isOrg, unzip, split, upload, setOpen, isOpen, ping, live, cached };
+  window.BnoTajne = { startDone, list, resolve, savedOffline, publish, unpublish, edit, starts, dropStart, splitEntry, start, myStart, bundle, entry, isOrg, unzip, split, upload, setOpen, isOpen, ping, live, cached };
 })();

@@ -1332,9 +1332,9 @@
   window.fetch = (u, o) => {
     u = String(u);
     if (u.includes('treningi.json')) return Promise.resolve(new Response(JSON.stringify(window.LIST)));
-    const m = /firebaseio\.com\/(.*?)\.json(\?auth=.*)?$/.exec(u);
+    const m = /firebaseio\.com\/(.*?)\.json(\?.*)?$/.exec(u);
     if (!m) return f(u, o);
-    const path = m[1], seg = path.split('/'), auth = m[2] ? 'UIDME' : null, method = (o && o.method) || 'GET', DB = window.DB;
+    const path = m[1], seg = path.split('/'), auth = /auth=/.test(m[2] || '') ? 'UIDME' : null, byU = /equalTo=%22([^%]+)%22/.exec(m[2] || ''), method = (o && o.method) || 'GET', DB = window.DB;
     window.CALLS.push(method + ' ' + path.replace(/^mapy\/.*/, 'mapy/…'));
     const sub = (p) => { if (p in DB) return DB[p]; const out = {}; let any = false; for (const k in DB) if (k.startsWith(p + '/')) { const rest = k.slice(p.length + 1).split('/'); if (rest.length === 1) { out[rest[0]] = DB[k]; any = true; } } return any ? out : null; };
     const started = (z) => !!DB['starty/' + z + '/' + auth];
@@ -1343,10 +1343,13 @@
       if (seg[0] === 'starty') return auth && (seg[2] === auth || window.ORG) ? R(true, sub(path)) : R(false);
       if (seg[0] === 'nazywo') return auth && window.ORG ? R(true, sub(path)) : R(false);
       if (seg[0] === 'obrazy') return R(true, DB[path] || null);
+      if (seg[0] === 'slady' && byU) { const all = sub(path) || {}, out = {}; for (const k in all) if (all[k].u === byU[1]) out[k] = all[k]; return R(true, out); }
       if (seg[0] === 'organizatorzy') return R(true, window.ORG ? true : null);
       return R(true, sub(path));
     }
     let body = JSON.parse(o.body);
+    if (body && body['.sv']) { DB[path] = Date.now(); return R(true, DB[path]); }
+    if (method === 'POST') { if (!auth || body.u !== auth) return R(false); window.PUSH = (window.PUSH || 0) + 1; DB[path + '/k' + window.PUSH] = body; return R(true, { name: 'k' + window.PUSH }); }
     const wipe = (p) => { for (const k in DB) if (k === p || k.startsWith(p + '/')) delete DB[k]; };
     if (body === null) { const own = seg[0] === 'biegacze'; if (!window.ORG && !own) return R(false); wipe(path); return R(true, null); }
     if (seg[0] === 'lista' || seg[0] === 'obrazy') { if (!auth || !window.ORG) return R(false); if (method === 'PATCH') { DB[path] = Object.assign({}, DB[path], body); } else DB[path] = JSON.parse(JSON.stringify(body, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length ? undefined : v))); return R(true, seg[0] === 'obrazy' ? {} : DB[path]); }
@@ -1354,7 +1357,9 @@
     if (seg[0] === 'starty') { if (!auth || seg[2] !== auth || DB[path]) return R(false); DB[path] = sv(body); return R(true, DB[path]); }
     if (seg[0] === 'mapy' || seg[0] === 'jawne') { if (!window.ORG) return R(false); DB[path] = body; return R(true, seg[0] === 'mapy' ? {} : body); }
     if (seg[0] === 'wyniki') { const st = DB['starty/' + seg[1] + '/' + auth], s0 = body.at - body.t;
-      if (!auth || seg[2] !== auth || body.u !== auth || DB[path] || !st || s0 < st.t - 5000 || s0 > st.t + 600000) return R(false); DB[path] = body; return R(true, body); }
+      if (!auth || seg[2] !== auth || body.u !== auth || DB[path] || !st || s0 < st.t - 5000 || s0 > st.t + 600000 || !(body.t >= 0) || body.at > Date.now() + 300000) return R(false); DB[path] = body;
+      if (window.LOSE) { window.LOSE = 0; return Promise.reject(new TypeError('utracona odpowiedz')); } // zapis doszedł, odpowiedź zginęła
+      return R(true, body); }
     if (seg[0] === 'nazywo') { if (!auth || seg[2] !== auth) return R(false); DB[path] = sv(body); return R(true, DB[path]); }
     DB[path] = body; return R(true, body);
   };
@@ -1501,9 +1506,37 @@ setTimeout(async () => {
     log('G2 starty przed: ' + sl.map((s) => s.n + '/' + s.c).join(', ') + ' | po skasowaniu: start ' + ('starty/tajne1/UIDME' in DB) + ' wynik ' + ('wyniki/tajne1/UIDME' in DB) + ' na zywo ' + ('nazywo/tajne1/UIDME' in DB) + ' | myStart ' + await BnoTajne.myStart('tajne1'));
     const fresh = await BnoTajne.start('tajne1', { n: 'Zawodnik Testowy', c: 'Dluga' });
     log('G3 ponowny start po skasowaniu: nowy ' + fresh.fresh);
+    // --- I. słaby zasięg na mecie: wynik doszedł do bazy, ale odpowiedź zginęła -> nie może zostać uznany za odrzucony
+    const sI = DB['starty/tajne1/UIDME'].t;
+    BnoZawody.save('tajne1', { state: 'done', uid: 'UIDME', stamped: true, result: { n: 'Zawodnik Testowy', c: 'Dluga', t: 61000, st: 'OK', m: 0, at: sI + 61000, d: 'x' }, title: 'Zawody tajne', km: 1, sent: false, track: '', share: false, trackSent: false });
+    window.LOSE = 1;
+    const i1 = await BnoZawody.flush('tajne1').then(() => 'ok', () => 'blad sieci'), mid = BnoZawody.load('tajne1');
+    const i2 = await BnoZawody.flush('tajne1').then(() => 'ok', () => 'blad'), end = BnoZawody.load('tajne1');
+    log('I1 pierwsza wysylka: ' + i1 + ' (wyslany ' + mid.sent + ') | druga: ' + i2 + ' wyslany ' + end.sent + ' odrzucony ' + !!end.rejected + ' | w bazie ' + (DB['wyniki/tajne1/UIDME'] || {}).t);
+    // cudzy bieg na tym samym telefonie nie idzie na konto zalogowanego
+    BnoZawody.save('obcy1', { state: 'done', uid: 'UIDINNY', stamped: true, result: { n: 'Inna Osoba', c: 'Dluga', t: 5000, st: 'OK', m: 0, at: sI + 5000, d: 'x' }, sent: false });
+    await BnoZawody.flush('obcy1').catch(() => {});
+    log('I2 cudzy bieg: wyslany ' + BnoZawody.load('obcy1').sent + ' odrzucony ' + !!BnoZawody.load('obcy1').rejected + ' | w bazie ' + ('wyniki/obcy1/UIDME' in DB));
+    // trasa bez trójkąta startu w pliku: jawny wpis nadal ma punkt startu (pierwszy punkt trasy)
+    const noTri = Object.assign({}, entry, { id: 'bez-trojkata', trasy: [{ nazwa: 'Bez trojkata', punkty: entry.trasy[0].punkty.filter((q) => q.typ !== 'start') }] });
+    const sp = await BnoTajne.splitEntry(noTri, jpg, null);
+    log('I3 trasa bez trojkata: punkty jawne ' + JSON.stringify(sp.entry.trasy.map((c) => c.punkty.map((q) => q.typ) + '/' + c.ile)));
+    // ślad zawodnika znika razem ze startem
+    await fetch(BnoZawodyCfg.baza + '/slady/tajne1.json?auth=x', { method: 'POST', body: JSON.stringify({ n: 'Zawodnik Testowy', u: 'UIDME', at: 1, d: 'x', p: 'abc' }) });
+    await fetch(BnoZawodyCfg.baza + '/slady/tajne1.json?auth=x', { method: 'POST', body: JSON.stringify({ n: 'Ktos', u: 'UIDME', at: 1, d: 'x', p: 'abc' }) });
+    const before = Object.keys(DB).filter((k) => k.startsWith('slady/tajne1/')).length;
+    window.ORG = true; await BnoTajne.dropStart('tajne1', 'UIDME'); window.ORG = false;
+    log('I4 slady przed ' + before + ' po skasowaniu startu ' + Object.keys(DB).filter((k) => k.startsWith('slady/tajne1/')).length + ' | wynik ' + ('wyniki/tajne1/UIDME' in DB));
+    // start zapisany, ale mapa nie doszła: ponowna próba to nadal pierwszy start (zegar rusza z mapą); po rozpoczęciu biegu już nie
+    const j1 = await BnoTajne.start('proba9', { n: 'Zawodnik Testowy', c: 'Dluga' }), j2 = await BnoTajne.start('proba9', { n: 'Zawodnik Testowy', c: 'Dluga' });
+    BnoTajne.startDone('proba9');
+    const j3 = await BnoTajne.start('proba9', { n: 'Zawodnik Testowy', c: 'Dluga' });
+    log('I6 start: nowy ' + j1.fresh + ' | ponowna proba przed biegiem: nowy ' + j2.fresh + ' ten sam czas ' + (j2.t === j1.t) + ' | po rozpoczeciu biegu: nowy ' + j3.fresh + ' przesuniecie zegara ' + typeof j3.off + ' ' + (Math.abs(j3.off) < 5000));
+    // termin w milisekundach dla reguły bazy
+    log('I5 termin w bazie: odms ' + DB['lista/zawody-z-apki'].odms + ' doms ' + DB['lista/zawody-z-apki'].doms);
     window.ORG = true; await BnoTajne.edit('zawody-z-apki', { opis: 'nowy opis', zawody: { od: '2027-01-01' } }); await BnoTajne.unpublish('trening-z-apki'); window.ORG = false;
     const l2 = await BnoTajne.list();
-    log('H1 po poprawce i usunieciu: ' + l2.map((t) => t.id + ' opis=' + t.opis + ' zawody=' + JSON.stringify(t.zawody)).join(', ') + ' | obraz usunietego ' + ('obrazy/trening-z-apki' in DB));
+    log('H1 po poprawce i usunieciu: ' + l2.map((t) => t.id + ' opis=' + t.opis + ' zawody=' + JSON.stringify(t.zawody) + ' odms=' + new Date(DB['lista/' + t.id].odms).toISOString().slice(0, 10) + ' doms=' + DB['lista/' + t.id].doms).join(', ') + ' | obraz usunietego ' + ('obrazy/trening-z-apki' in DB));
     log('KONIEC');
   } catch (e) { log('FAIL ' + e.message + ' ' + (e.stack || '').slice(0, 400)); }
 }, 2500);

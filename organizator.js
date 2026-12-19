@@ -335,6 +335,7 @@
   function panel(box, comps) {
     if (box._live) { clearInterval(box._live); box._live = null; }
     box.replaceChildren();
+    if (!window.BNO_ORG) return; // apka biegacza nie ma panelu organizatora
     if (window.BnoTajne) { secretTool(box); publishedTool(box); }
     if (!comps.length) { box.append(mk('p', 'Nie ma jeszcze żadnych zawodów.', 'note')); return; }
     for (const t of comps) {

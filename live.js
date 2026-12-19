@@ -1318,7 +1318,7 @@
     $('lresult').hidden = true;
     run = { t0: Date.now(), key: mapKey, title: $('ltitle').textContent || mapName, course: courseName, splits: [], track: [] };
     if (comp) { run.comp = comp.id; run.missing = []; }
-    if (comp && comp.st) { run.off = comp.st.off || 0; if (!comp.st.fresh) run.t0 = comp.st.t; } // off: zegar serwera − zegar telefonu; start zapisany wcześniej: czas liczy od niego
+    if (comp && comp.st) { run.off = comp.st.off || 0; if (!comp.st.fresh) run.t0 = comp.st.t - run.off; BnoTajne.startDone(comp.id); } // t0 w zegarze telefonu; // off: zegar serwera − zegar telefonu; start zapisany wcześniej: czas liczy od niego
     if (course[0].type === 'start') run.splits.push({ i: 0, type: 'start', code: course[0].code, t: 0 });
     lastPunch = Date.now();
     runTimer = setInterval(tickRun, 1000);
@@ -1360,11 +1360,13 @@
     if (comp && run) return;
     if (comp && gated !== true) { // start zawodów: najpierw znacznik startu w bazie (jeden na osobę) i – przy ukrytej mapie – pobranie mapy
       if (starting) return;
+      // bieg zapisany w telefonie (np. po odświeżeniu strony, gdy mapa nie zdążyła się pobrać): wracamy do niego, nigdy nie zaczynamy od zera
+      if ((BnoZawody.load(comp.id) || {}).state === 'run') { if (comp.secret) secretResume(); else resumeComp(); return; }
       if (!compStart()) { describe(); return; }
-      starting = true; compNote = 'Zapisuję start' + (comp.secret ? ' i pobieram mapę' : '') + '… Zegar ruszy, gdy mapa się pokaże.'; describe();
+      starting = true; $('lcourse').disabled = true; compNote = 'Zapisuję start' + (comp.secret ? ' i pobieram mapę' : '') + '… Zegar ruszy, gdy mapa się pokaże.'; describe();
       const id = comp.id;
       stampStart().then(() => { starting = false; if (!comp || comp.id !== id) return; compNote = comp.st && !comp.st.fresh ? 'Twój start był już zapisany wcześniej – zegar liczy od tamtej chwili.' : ''; nextControl(true); },
-        (err) => { starting = false; compNote = (err && err.message ? err.message : 'Nie udało się zapisać startu.') + ' Bieg się nie rozpoczął – spróbuj ponownie.'; describe(); });
+        (err) => { starting = false; $('lcourse').disabled = false; compNote = (err && err.message ? err.message : 'Nie udało się zapisać startu.') + ' Bieg się nie rozpoczął – spróbuj ponownie.'; describe(); });
       return;
     }
     const last = courseAt >= course.length - 1;
@@ -1801,7 +1803,13 @@
   // ---------- zawody z kontem: znacznik startu, ukryta mapa, podgląd na żywo ----------
   const mapCourses = (list) => (list || []).map((c) => ({ name: c.nazwa, points: (c.punkty || []).map((p) => ({ x: +p.px, y: +p.py, type: p.typ, code: p.kod })) }));
   // Podmienia jawny obraz (sam wycinek przy starcie) na pełną mapę z trasami. Wymiary obrazu są te same, więc kalibracja zostaje.
+  let applying = null; // jedno podmienianie mapy naraz (wznowienie i start mogą się zbiec)
   function applySecret(b) {
+    if (applying) return applying;
+    applying = applySecretNow(b).finally(() => { applying = null; });
+    return applying;
+  }
+  function applySecretNow(b) {
     return new Promise((resolve, reject) => {
       const onload = img.onload, onerror = img.onerror;
       const back = () => { img.onload = onload; img.onerror = onerror; };
@@ -1826,13 +1834,15 @@
     if (!s.fresh && s.c && s.c !== courseName) { const i = courses.findIndex((c) => c.name === s.c); if (i >= 0) { $('lcourse').value = String(i); setCourse(courses[i].points, courses[i].name); } } // trasa wybrana przy pierwszym starcie
     if (comp.secret) await applySecret(await BnoTajne.bundle(comp.id, comp.wer));
   }
+  let resuming = false;
   function secretResume() { // powrót do zawodów z ukrytą mapą (bieg w toku albo już po biegu): mapa z telefonu, a gdy jej nie ma – z bazy
     const st = BnoZawody.load(comp.id);
-    if (!st || (st.state !== 'run' && st.state !== 'done')) return;
+    if (!st || (st.state !== 'run' && st.state !== 'done') || resuming) return;
     const id = comp.id;
+    resuming = true;
     compNote = 'Pobieram mapę zawodów…'; describe();
-    BnoTajne.bundle(id, comp.wer).then(applySecret).then(() => { if (comp && comp.id === id) { compNote = ''; resumeComp(); } },
-      (err) => { if (comp && comp.id === id) { compNote = 'Nie udało się pobrać mapy zawodów (' + (err && err.message) + '). Sprawdź internet i otwórz zawody ponownie.'; describe(); } });
+    BnoTajne.bundle(id, comp.wer).then(applySecret).then(() => { resuming = false; if (comp && comp.id === id) { compNote = ''; resumeComp(); } },
+      (err) => { resuming = false; if (comp && comp.id === id) { compNote = 'Nie udało się pobrać mapy zawodów (' + (err && err.message) + '). Twój bieg jest zapisany, zegar biegnie. Złap zasięg i naciśnij przycisk jeszcze raz.'; describe(); } });
   }
   function livePing(force, done, total) { // stan biegu dla organizatora (kto jest w lesie i gdzie)
     if (!comp || !window.BnoTajne || !run && !done) return;
@@ -1841,11 +1851,12 @@
       la: fix ? Math.round(fix.lat * 1e5) / 1e5 : null, lo: fix ? Math.round(fix.lon * 1e5) / 1e5 : null }, force);
   }
   function saveComp() { // stan biegu do telefonu: po przypadkowym odświeżeniu strony bieg da się wznowić
-    if (run && run.comp && comp) BnoZawody.save(comp.id, { state: 'run', stamped: !!(comp.st || (BnoZawody.load(comp.id) || {}).stamped), off: run.off || 0, t0: run.t0, course: courseName, at: courseAt, splits: run.splits, missing: run.missing, name: comp.name });
+    if (run && run.comp && comp) BnoZawody.save(comp.id, { state: 'run', uid: (window.BnoKonto && BnoKonto.user() || {}).uid || (BnoZawody.load(comp.id) || {}).uid || '', stamped: !!(comp.st || (BnoZawody.load(comp.id) || {}).stamped), off: run.off || 0, t0: run.t0, course: courseName, at: courseAt, splits: run.splits, missing: run.missing, name: comp.name });
   }
   function resumeComp() {
     const st = BnoZawody.load(comp.id);
     if (!st) return;
+    if (run) return; // już wznowiony
     if (st.state === 'done') { compDone = true; compNote = 'Masz już wynik w tych zawodach. Tabela wyników jest w zakładce „Zawody”.'; fitView(); refresh(); return; }
     const i = courses.findIndex((c) => c.name === st.course);
     if (st.state !== 'run' || i < 0) return;

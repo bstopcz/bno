@@ -22,7 +22,7 @@
 
   const script = (src) => new Promise((res, rej) => {
     const s = document.createElement('script');
-    s.src = src; s.onload = res; s.onerror = () => rej(new Error('Nie udało się pobrać biblioteki logowania (brak internetu?).'));
+    s.src = src; s.onload = res; s.onerror = () => { s.remove(); rej(new Error('Nie udało się pobrać biblioteki logowania (brak internetu?).')); };
     document.head.append(s);
   });
   function init() {
@@ -107,7 +107,7 @@
     for (const k of keys) {
       let st = null;
       try { st = JSON.parse(localStorage.getItem(k)); } catch (err) { /* uszkodzony wpis */ }
-      if (!st || st.state !== 'done' || !st.result || st.hist === user.uid) continue;
+      if (!st || st.state !== 'done' || !st.result || st.hist === user.uid || (st.uid && st.uid !== user.uid) || (st.uid && !st.sent)) continue; // cudzy bieg albo wynik jeszcze niewysłany
       const id = k.slice('bno-zawody:'.length), res = st.result;
       try {
         if (st.rejected) continue; // bieg, którego baza nie przyjęła, nie trafia do historii

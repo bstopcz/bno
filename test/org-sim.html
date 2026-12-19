@@ -1396,7 +1396,7 @@ setTimeout(async () => { const p = document.createElement('pre'); p.id = 'simlog
   window.PACK = pack;
   const b64 = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result.split(',')[1]); fr.readAsDataURL(pack.blob); });
   const z = document.createElement('pre'); z.id = 'zipb64'; z.textContent = b64; z.hidden = true; document.body.append(z);
-  const row = document.querySelectorAll('#korgbox .orgrow')[1]; row.querySelectorAll('button')[0].click(); await new Promise((r) => setTimeout(r, 200)); log.push('policz starty: ' + row.querySelector('.note').textContent);
+  const row = [...document.querySelectorAll('#korgbox .orgrow')].find((r) => [...r.querySelectorAll('button')].some((b) => b.textContent === 'Policz starty')); row.querySelectorAll('button')[0].click(); await new Promise((r) => setTimeout(r, 200)); log.push('policz starty: ' + row.querySelector('.note').textContent);
   row.querySelectorAll('button')[1].click(); await new Promise((r) => setTimeout(r, 200)); log.push('link: ' + row.querySelector('.note').textContent.slice(-40));
   log.push('zakladka z linku: ' + (!document.getElementById('tab-comp').hidden) + ' podswietlona: ' + [...document.querySelectorAll('.card.linked')].map((a) => a.id));
  } catch (e) { log.push('FAIL ' + e.message + ' ' + (e.stack || '').slice(0, 300)); }

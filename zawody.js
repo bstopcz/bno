@@ -52,7 +52,14 @@
     if (!tok) throw new Error('brak konta'); // wyśle się po zalogowaniu
     const club = k.profile() ? k.profile().klub : '';
     const r = await fetch(`${base()}/wyniki/${safe(id)}/${me.uid}.json?auth=${encodeURIComponent(tok)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({}, res, { u: me.uid }, club ? { k: club } : {})) });
-    if (r.status === 401 || r.status === 403) { const e = new Error('odrzucony'); e.denied = true; throw e; }
+    if (r.status === 401 || r.status === 403) {
+      // odmowa może znaczyć, że wynik już jest w bazie: poprzednia wysyłka doszła, tylko odpowiedź zginęła na słabym zasięgu
+      const g = await fetch(`${base()}/wyniki/${safe(id)}/${me.uid}.json`, { cache: 'no-store' });
+      if (!g.ok) throw new Error('HTTP ' + g.status);
+      const have = await g.json();
+      if (have && have.at === res.at && have.t === res.t) return;
+      const e = new Error('odrzucony'); e.denied = true; throw e;
+    }
     if (!r.ok) throw new Error('HTTP ' + r.status);
   }
   async function list(id) {
@@ -98,12 +105,17 @@
   }
   async function sendTrack(id, rec) {
     if (!base()) throw new Error('brak bazy');
-    const r = await fetch(`${base()}/slady/${safe(id)}.json`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) });
+    const k = window.BnoKonto, me = k && k.user(), tok = me ? await k.token() : null;
+    if (!tok) throw new Error('Zaloguj się, żeby wysłać ślad.');
+    rec = Object.assign({}, rec, { u: me.uid });
+    const r = await fetch(`${base()}/slady/${safe(id)}.json?auth=${encodeURIComponent(tok)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) });
     if (!r.ok) throw new Error('HTTP ' + r.status);
   }
   async function tracks(id) {
     if (!base()) return null;
-    const r = await fetch(`${base()}/slady/${safe(id)}.json`, { cache: 'no-store' });
+    const k = window.BnoKonto, tok = k && k.user() ? await k.token().catch(() => null) : null;
+    const r = await fetch(`${base()}/slady/${safe(id)}.json${tok ? '?auth=' + encodeURIComponent(tok) : ''}`, { cache: 'no-store' });
+    if (r.status === 401 || r.status === 403) return []; // zawody z ukrytą mapą: ślady widzi ten, kto już biegł
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const data = await r.json();
     return data ? Object.values(data).filter((v) => v && typeof v.p === 'string' && v.at > 0 && v.at < 4e12).map((v) => Object.assign(v, { n: String(v.n == null ? '?' : v.n) })) : [];
@@ -155,6 +167,8 @@
   async function doFlush(id) {
     let st = load(id);
     if (!st || st.state !== 'done' || !base()) return !!(st && st.sent);
+    const cur = window.BnoKonto && BnoKonto.user();
+    if (st.uid && cur && cur.uid !== st.uid) return !!st.sent; // bieg innej osoby na tym samym telefonie: czeka na jej konto
     if (!st.sent) {
       let rejected = false;
       try { await send(id, st.result); } catch (err) { if (!err.denied) throw err; rejected = true; } // odrzucony: jest już wynik tej osoby albo nie ma zapisanego startu – nie ponawiamy
@@ -173,7 +187,8 @@
     const title = meta && typeof meta === 'object' ? meta.title : meta, km = meta && typeof meta === 'object' ? +meta.km || 0 : 0;
     result.d = device();
     const p = track && track.length > 1 ? encode(track) : '';
-    save(id, { state: 'done', result, title: title || '', km, sent: false, track: p.length <= 180000 ? p : '', share: !!share, trackSent: false });
+    const prev = load(id) || {}, cur = window.BnoKonto && BnoKonto.user();
+    save(id, { state: 'done', uid: prev.uid || (cur ? cur.uid : ''), stamped: !!prev.stamped, result, title: title || '', km, sent: false, track: p.length <= 180000 ? p : '', share: !!share, trackSent: false });
     return flush(id);
   }
 
