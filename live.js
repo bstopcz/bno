@@ -526,6 +526,13 @@
     },
     exportPackage,
     // dla zakładki "Budowa tras": teren wczytanej mapy. pxPerM = 0, gdy nie znamy skali obrazu (brak kalibracji i pliku OCAD).
+    // dla zakładki "Analiza": wczytana mapa z georeferencją i trasami (w tym samym kształcie co wpis treningu); null, gdy mapy brak albo nie jest skalibrowana
+    analysis() {
+      if (!W || !cal) return null;
+      const pair = (x, y) => { const p = BnoGeo.toLatLon(cal, x, y); return { lat: p.lat, lon: p.lon, px: x, py: y }; };
+      return { nazwa: ($('ltitle').textContent || mapName || 'mapa').replace(/\.(png|jpe?g|pdf|gif|webp)$/i, ''), plik: img.src, W, H, key: mapKey, kalibracja: [pair(0, 0), pair(W, 0), pair(0, H), pair(W, H)],
+        trasy: courses.map((c) => ({ nazwa: c.name, punkty: c.points.map((p) => ({ px: p.x, py: p.y, typ: p.type, kod: p.code })) })) };
+    },
     runImage: (r) => runImage(r), // do testów: obrazek biegu do udostępnienia
     canReach: (c, p, reachM) => canReach(c, p, reachM), // do testów: czy od punktu c da się dojść do pozycji p (piksele obrazu)
     terrain() {

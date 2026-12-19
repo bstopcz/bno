@@ -198,6 +198,8 @@
   .rp-slider { width: 100%; margin: 0; padding: 0; accent-color: var(--accent); }
   .rp-clock { font: 700 15px/1 var(--display); letter-spacing: 0.04em; color: var(--muted); }
   .rp-canvas { width: 100%; border-radius: 10px; border: 1px solid var(--line); background: #fff; touch-action: none; cursor: grab; display: block; }
+  td.best { font-weight: 700; color: var(--accent); } #aout h3 { margin: 16px 0 8px; } #aout .replay button { margin-top: 0; }
+  .rp-run > span.rp-name { padding: 6px 4px; font-size: 14px; }
   .rp-list { display: flex; flex-wrap: wrap; gap: 6px; }
   .rp-run { display: flex; align-items: center; gap: 6px; padding: 2px 4px 2px 8px; border: 1px solid var(--line); border-radius: 999px; opacity: 0.45; }
   .rp-run.on { opacity: 1; } .rp-run.off { text-decoration: line-through; }
@@ -307,6 +309,7 @@
       <button id="tabbtn-open" data-tab="open">Treningi</button>
       <button id="tabbtn-comp" data-tab="comp">Zawody</button>
       <button id="tabbtn-live" data-tab="live">Na żywo</button>
+      <button id="tabbtn-replay" data-tab="replay">Analiza</button>
       <button id="tabbtn-cal" data-tab="cal">Kalendarz</button>
       <button id="tabbtn-routes" data-tab="routes">Warianty</button>
       <button id="tabbtn-info" data-tab="info">Założenia</button>
@@ -961,6 +964,41 @@
   </details>
 </main>
 
+<main id="tab-replay" hidden>
+  <h2>Analiza biegów</h2>
+  <p class="lead">Wgraj mapę i ślady GPS (z zegarka albo z apki), a zobaczysz biegi na mapie: razem od startu, od wybranego punktu
+     albo każdy osobno, z międzyczasami policzonymi ze śladu. Wszystko zostaje w Twojej przeglądarce – nic nie jest wysyłane.</p>
+  <h3>1. Mapa</h3>
+  <div class="tools">
+    <select id="amap" style="width:auto;max-width:100%"></select>
+    <label class="pick">Wczytaj własną mapę<input id="afile" type="file" multiple hidden accept=".ocd,.pdf,.png,.jpg,.jpeg,.gif,.webp,.jgw,.jpgw,.pgw,.pngw,.tfw,.wld,.xml"></label>
+    <select id="acourse" style="width:auto;max-width:100%" hidden></select>
+  </div>
+  <p class="note">Własna mapa: wybierz naraz obraz mapy (JPG, PNG albo PDF) i plik OCAD tej mapy albo plik georeferencji obrazu (JGW/PGW).
+     Możesz dołączyć plik tras (IOF XML albo projekt tras OCAD). Mapę bez georeferencji skalibruj najpierw w zakładce „Na żywo”.</p>
+  <h3>2. Ślady</h3>
+  <div class="tools">
+    <label class="pick">Dodaj ślady GPX<input id="agpx" type="file" multiple hidden accept=".gpx,application/gpx+xml"></label>
+    <button id="aphone" hidden>Dodaj moje biegi z telefonu na tej mapie</button>
+    <button id="aclear">Wyczyść ślady</button>
+  </div>
+  <div id="atracks" class="rp-list"></div>
+  <p id="astatus" class="status"></p>
+  <div id="aout"></div>
+  <details>
+    <summary>Jak z tego korzystać</summary>
+    <ul>
+      <li><b>Jeden bieg treningowy:</b> wybierz mapę, dodaj swój plik GPX z zegarka. Z trasą dostajesz międzyczasy na odcinkach; bez trasy sam ślad na mapie.</li>
+      <li><b>Porównanie z kolegami:</b> dodaj kilka plików GPX naraz – nazwa pliku staje się podpisem zawodnika. „Start wspólny” puszcza wszystkich razem,
+          „Od punktu…” ustawia wszystkich na wybranym punkcie, „sam” zostawia jednego zawodnika.</li>
+      <li><b>Plik GPX z zegarka:</b> eksport aktywności z Garmin Connect, Suunto, Coros, Polar albo Stravy. Rozgrzewka przed startem nie przeszkadza –
+          czas rusza przy trójkącie startu.</li>
+      <li><b>Biegi z apki:</b> jeśli biegałeś na tej mapie z zakładką „Na żywo”, przycisk „Dodaj moje biegi z telefonu” wczyta je bez plików.</li>
+    </ul>
+    <p class="note">Zawody klubu mają własne odtwarzanie w zakładce „Zawody” – tam ślady wszystkich uczestników wczytują się same.</p>
+  </details>
+</main>
+
 <main id="tab-cal" hidden>
   <h2>Kalendarz zawodów</h2>
   <p class="lead">Terminy imprez na orientację w Polsce i za granicą, zebrane z kalendarzy orienteering.waw.pl i PZOS.
@@ -1134,7 +1172,7 @@
 
 <script>
   (function () {
-    const TABS = ['open', 'comp', 'live', 'cal', 'routes', 'info', 'build', 'mapgen', 'gen'];
+    const TABS = ['open', 'comp', 'live', 'replay', 'cal', 'routes', 'info', 'build', 'mapgen', 'gen'];
     const show = (name) => {
       for (const t of TABS) {
         document.getElementById('tab-' + t).hidden = t !== name;
@@ -1209,6 +1247,7 @@
 <script src="../mapgen-config.js"></script>
 <script src="../mapgen-ui.js"></script>
 <script src="../kalendarz.js"></script>
+<script src="../analiza.js"></script>
 <script src="../app.js"></script>
 <script>
 window.onerror = (m) => { document.title = 'FAIL ' + m; };
