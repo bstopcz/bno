@@ -169,5 +169,20 @@
     init().catch(() => {});
   }
 
-  window.BnoKonto = { available, init, login, logout, token, user: () => user, onChange: (f) => { subs.push(f); }, record, history, syncLocal, mount, historyTable };
+  // Przycisk w nagłówku: niezalogowany – od razu logowanie; zalogowany – imię i przejście do karty konta w Zawodach.
+  function button(b) {
+    if (!b || !available()) return;
+    b.hidden = false;
+    const show = () => { b.disabled = false; b.textContent = user ? (user.name || user.email || 'Konto').split(' ')[0] : 'Zaloguj się'; b.title = user ? 'Twoje konto i starty' : 'Zaloguj się przez Google'; };
+    const open = () => { const t = document.getElementById('tabbtn-comp'), box = document.getElementById('kontobox'); if (t) t.click(); if (box) box.scrollIntoView({ block: 'start' }); };
+    b.addEventListener('click', () => {
+      if (user) { open(); return; }
+      b.disabled = true; b.textContent = 'Loguję…';
+      login().catch(() => { open(); }).finally(show); // komunikat o nieudanym logowaniu jest w karcie konta
+    });
+    subs.push(show);
+    show();
+  }
+
+  window.BnoKonto = { button, available, init, login, logout, token, user: () => user, onChange: (f) => { subs.push(f); }, record, history, syncLocal, mount, historyTable };
 })();
