@@ -23,6 +23,8 @@
     c.append(el('p', 'facts', (open ? 'Bez terminu – biegniesz w dowolnym dniu' : 'Termin: ' + BnoZawody.windowText(t.zawody) + '. Biegniesz, kiedy chcesz') + '; liczy się czas od Twojego startu do mety.'));
     if (zw.phase === 'before') { c.append(el('p', null, 'Zawody jeszcze się nie zaczęły. Mapa i trasa pojawią się w dniu startu.')); return; }
     const st = BnoZawody.load(t.id);
+    // organizator skasował start (np. po awarii telefonu): w bazie startu nie ma, więc stan z telefonu też znika i można pobiec ponownie
+    if (st && st.state && window.BnoTajne && (st.state !== 'done' || st.sent)) BnoTajne.myStart(t.id).then((s) => { if (s === null && st.state === 'run' && !st.stamped) return; if (s === null) { BnoZawody.save(t.id, null); window.dispatchEvent(new Event('bno-zawody')); } });
     if (st && st.state === 'done') { c.append(el('p', null, 'Twój bieg jest już zapisany. Wynik znajdziesz w tabeli poniżej.')); return; }
     if (window.BnoKonto && BnoKonto.available() && !BnoKonto.user()) { // zawody tylko z kontem: jeden start na osobę, wynik przypisany do konta
       const lb = el('button', 'on', 'Zaloguj się przez Google'), ln = el('p', 'note', 'Zawody wymagają konta: start zapisuje się w bazie raz na osobę, a wynik trafia do Twojego profilu.');
@@ -70,7 +72,7 @@
         const [rows, tracks] = await Promise.all([BnoZawody.list(t.id), BnoZawody.tracks(t.id)]);
         if (rows == null || tracks == null) { box.replaceChildren(el('p', 'note', 'Wspólna baza nie jest podłączona, więc nie ma skąd pobrać śladów.')); return; }
         let full = t;
-        if (t.tajne) { try { full = await BnoTajne.entry(t); } catch (err) { box.replaceChildren(el('p', 'note', err.denied ? 'Mapa tych zawodów jest ukryta. Odtwarzanie zobaczysz po swoim biegu albo gdy organizator odkryje mapę.' : 'Nie udało się pobrać mapy zawodów. Sprawdź połączenie z internetem.')); return; } }
+        if (t.tajne || t.zdalne) { try { full = await BnoTajne.entry(t); } catch (err) { box.replaceChildren(el('p', 'note', err.denied ? 'Mapa tych zawodów jest ukryta. Odtwarzanie zobaczysz po swoim biegu albo gdy organizator odkryje mapę.' : 'Nie udało się pobrać mapy zawodów. Sprawdź połączenie z internetem.')); return; } }
         BnoReplay.mount(box, full, rows, tracks);
       } catch (err) { box.replaceChildren(el('p', 'note', 'Nie udało się pobrać śladów. Sprawdź połączenie z internetem i spróbuj ponownie.')); }
     });
@@ -137,7 +139,14 @@
     if (zw) results(c, t);
     // mapę można zapisać w telefonie wcześniej (w domu, na Wi-Fi), żeby w lesie działała bez zasięgu
     const files = [t.plik, t.siatka].filter(Boolean);
-    if (window.caches && location.protocol === 'https:' && !t.tajne) {
+    if (t.zdalne && !t.tajne) { // mapa z bazy: zapis w telefonie to jej pobranie do pamięci apki
+      const off = el('button', null, 'Zapisz na telefon (offline)');
+      const mark = () => { off.textContent = 'Zapisany w telefonie ✓'; off.disabled = true; };
+      BnoTajne.savedOffline(t).then((yes) => { if (yes) mark(); }).catch(() => {});
+      off.addEventListener('click', () => { off.textContent = 'Zapisuję…'; BnoTajne.resolve(t).then(mark, () => { off.textContent = 'Nie udało się – sprawdź internet i spróbuj ponownie'; }); });
+      c.append(off);
+    }
+    if (window.caches && location.protocol === 'https:' && !t.tajne && !t.zdalne) {
       const off = el('button', null, 'Zapisz na telefon (offline)');
       const mark = () => { off.textContent = 'Zapisany w telefonie ✓'; off.disabled = true; };
       caches.open('bno-v1').then((store) => Promise.all(files.map((f) => store.match(f)))).then((hits) => { if (hits.every(Boolean)) mark(); }).catch(() => {});
@@ -152,7 +161,12 @@
 
   fetch('treningi/treningi.json', { cache: 'no-cache' })
     .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-    .then((list) => {
+    .then(async (list) => {
+      // pozycje opublikowane z apki leżą w bazie; bez internetu bierzemy ich ostatnią znaną listę
+      let extra = [];
+      try { extra = await BnoTajne.list(); try { localStorage.setItem('bno-lista', JSON.stringify(extra)); } catch (err) { /* nieistotne */ } }
+      catch (err) { try { extra = JSON.parse(localStorage.getItem('bno-lista')) || []; } catch (e2) { extra = []; } }
+      list = (Array.isArray(list) ? list : []).concat(extra.filter((e) => !(Array.isArray(list) ? list : []).some((t) => t && t.id === e.id)));
       const ok = (Array.isArray(list) ? list : []).filter((t) => t && t.plik && Array.isArray(t.kalibracja) && t.kalibracja.length >= 2);
       const comps = ok.filter(isComp), cycles = new Map();
       for (const t of comps) if (t.cykl) cycles.set(t.cykl, (cycles.get(t.cykl) || []).concat([t]));

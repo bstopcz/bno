@@ -204,7 +204,8 @@
   }
   .badge.ended { opacity: 0.6; }
   .kontobtn { margin-left: auto; flex: none; max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font: 600 14px var(--body, inherit); cursor: pointer; }
-  .konto label.f { display: block; margin: 10px 0 0; font-size: 13px; color: var(--muted); } .konto label.f input, .konto label.f textarea { display: block; width: 100%; margin-top: 4px; }
+  label.f { display: block; margin: 10px 0 0; font-size: 13px; color: var(--muted); } label.f input, label.f textarea { display: block; width: 100%; margin-top: 4px; }
+  .orgrow .tools span { align-self: center; margin-right: 6px; }
   .konto .who { margin: 0; font: 700 26px/1.1 var(--display); } .konto .stats { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 10px 0; } .konto .stats b { display: block; font: 700 22px/1 var(--display); color: var(--accent); }
   td small.club { color: var(--muted); } td a.who-link { color: inherit; text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
   .konto { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin: 0 0 16px; background: var(--surface); } .konto h3 { margin: 0 0 6px; }
@@ -394,8 +395,8 @@
     <ol>
       <li>„Narzędzia” → „Generacja danych” → wczytaj mapę OCAD i obraz lub PDF tej samej mapy.</li>
       <li>Wpisz nazwę, opis, miejsce i współrzędne dojazdu. Pola „To są zawody” nie zaznaczaj.</li>
-      <li>„Przygotuj paczkę treningu (ZIP)”.</li>
-      <li>Paczkę przekaż osobie, która publikuje stronę.</li>
+      <li>„Opublikuj w apce” – trening pojawia się u wszystkich. Publikować może konto organizatora.</li>
+      <li>Dla kopii zapasowej: „Przygotuj paczkę treningu (ZIP)”.</li>
     </ol>
   </details>
   <details>
@@ -403,10 +404,10 @@
     <p><b>Organizator</b></p>
     <ol>
       <li>Przygotuj mapę i trasę (punkt 4 albo 5).</li>
-      <li>„Generacja danych” → zaznacz „To są zawody” → termin albo „Bez terminu”, opcjonalnie nazwa cyklu → „Przygotuj paczkę treningu (ZIP)”.</li>
-      <li>„Zawody” → „Dla organizatora” → „Ukryj mapę zawodów: wybierz paczkę ZIP”. Pełna mapa trafia do bazy, a pobiera się paczka z dopiskiem „jawna”.</li>
-      <li>Jawną paczkę przekaż do opublikowania. Link dla zawodników: „Kopiuj link do zawodów”.</li>
-      <li>W trakcie: „Na żywo” (kto biegnie i gdzie). Po zawodach: „Wyniki do CSV”, „Paczka do Liveloxa”, „Odkryj mapę dla wszystkich”.</li>
+      <li>„Generacja danych” → zaznacz „To są zawody” → termin albo „Bez terminu”, opcjonalnie nazwa cyklu.</li>
+      <li>„Opublikuj w apce” – zawody pojawiają się u wszystkich, mapa jest od razu ukryta (pełną zawodnik dostaje po starcie). Warto też kliknąć „Przygotuj paczkę treningu (ZIP)” i zachować plik jako kopię.</li>
+      <li>Link dla zawodników wyświetla się po publikacji; jest też pod „Kopiuj link do zawodów”. Opis i termin poprawisz, a zawody usuniesz w „Zawody” → „Dla organizatora” → „Opublikowane z apki”.</li>
+      <li>W trakcie: „Na żywo” (kto biegnie i gdzie). Po zawodach: „Wyniki do CSV”, „Paczka do Liveloxa”, „Odkryj mapę dla wszystkich”. „Starty zawodników” pozwala usunąć czyjś start razem z wynikiem (np. po awarii telefonu) – ta osoba może wtedy pobiec ponownie.</li>
     </ol>
     <p><b>Zawodnik</b></p>
     <ol>
@@ -1258,6 +1259,7 @@
     <h2>Krok 4. Wygeneruj i sprawdź</h2>
     <div class="tools">
       <button id="ggen" class="on">Przygotuj paczkę treningu (ZIP)</button>
+      <button id="gpub" class="on">Opublikuj w apce</button>
       <button id="gpreview">Zobacz mapę w „Na żywo”</button>
     </div>
     <div id="gfiles"></div>
@@ -1340,10 +1342,14 @@
       if (seg[0] === 'mapy') return (auth && started(seg[1])) || DB['jawne/' + seg[1]] === true || (auth && window.ORG) ? R(true, sub(path)) : R(false);
       if (seg[0] === 'starty') return auth && (seg[2] === auth || window.ORG) ? R(true, sub(path)) : R(false);
       if (seg[0] === 'nazywo') return auth && window.ORG ? R(true, sub(path)) : R(false);
+      if (seg[0] === 'obrazy') return R(true, DB[path] || null);
       if (seg[0] === 'organizatorzy') return R(true, window.ORG ? true : null);
       return R(true, sub(path));
     }
     let body = JSON.parse(o.body);
+    const wipe = (p) => { for (const k in DB) if (k === p || k.startsWith(p + '/')) delete DB[k]; };
+    if (body === null) { const own = seg[0] === 'biegacze'; if (!window.ORG && !own) return R(false); wipe(path); return R(true, null); }
+    if (seg[0] === 'lista' || seg[0] === 'obrazy') { if (!auth || !window.ORG) return R(false); if (method === 'PATCH') { DB[path] = Object.assign({}, DB[path], body); } else DB[path] = JSON.parse(JSON.stringify(body, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length ? undefined : v))); return R(true, seg[0] === 'obrazy' ? {} : DB[path]); }
     const sv = (v) => { if (v && typeof v === 'object') for (const k in v) { if (v[k] && v[k]['.sv']) v[k] = Date.now(); } return v; };
     if (seg[0] === 'starty') { if (!auth || seg[2] !== auth || DB[path]) return R(false); DB[path] = sv(body); return R(true, DB[path]); }
     if (seg[0] === 'mapy' || seg[0] === 'jawne') { if (!window.ORG) return R(false); DB[path] = body; return R(true, seg[0] === 'mapy' ? {} : body); }
@@ -1464,6 +1470,40 @@ setTimeout(async () => {
     log('E2 tabela na zywo: ' + [...tb.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((c) => c.textContent).join(' / ') + (tr.className ? ' [' + tr.className + ']' : '')).join(' || '));
     window.ORG = false; BNO_TEST_USER.uid = 'UIDINNY';
     log('E3 isOrg zwyklego: ' + await BnoTajne.isOrg());
+    // --- F. publikowanie prosto z apki (bez paczki i bez osoby prowadzącej stronę)
+    BNO_TEST_USER.uid = 'UIDME'; window.ORG = false;
+    const grid = await new Promise((res) => { const c = document.createElement('canvas'); c.width = 20; c.height = 12; c.toBlob(res, 'image/png'); });
+    const jpg = await new Promise((res) => { const c = document.createElement('canvas'); c.width = srcBmp.width; c.height = srcBmp.height; c.getContext('2d').drawImage(srcBmp, 0, 0); c.toBlob(res, 'image/jpeg', 0.8); });
+    const eTr = { id: 'trening-z-apki', nazwa: 'Trening z apki', opis: 'opis', miejsce: 'parking', plik: 'treningi/trening-z-apki.jpg', siatka: 'treningi/trening-z-apki.siatka.png', rodzaj: 'sprint', kalibracja: kal, trasy: undefined };
+    const eZw = Object.assign({}, entry, { id: 'zawody-z-apki', nazwa: 'Zawody z apki', plik: 'treningi/zawody-z-apki.jpg', siatka: 'treningi/zawody-z-apki.siatka.png', zawody: {} });
+    const steps = [];
+    log('F1 publikacja bez uprawnien: ' + await BnoTajne.publish(eTr, jpg, grid, () => {}).then(() => 'PRZYJETA (blad!)', (e) => 'odmowa ' + e.denied) + ' | w liscie ' + ('lista/trening-z-apki' in DB));
+    window.ORG = true;
+    const pT = await BnoTajne.publish(eTr, jpg, grid, (s) => steps.push(s));
+    const pZ = await BnoTajne.publish(eZw, jpg, grid, (s) => steps.push(s));
+    log('F2 trening: plik ' + pT.plik + ' siatka ' + pT.siatka + ' zdalne ' + pT.zdalne + ' wer ' + (pT.wer > 0) + ' | obraz w bazie ' + DB['obrazy/trening-z-apki'].img.slice(0, 22) + ' siatka ' + DB['obrazy/trening-z-apki'].siatka.slice(0, 14) + ' | tajna mapa ' + ('mapy/trening-z-apki' in DB));
+    log('F3 zawody: tajne ' + pZ.tajne + ' | trasy w liscie ' + JSON.stringify(DB['lista/zawody-z-apki'].trasy.map((c) => c.nazwa + ':' + c.punkty.length + '/' + c.ile)) + ' | zawody w bazie ' + JSON.stringify(DB['lista/zawody-z-apki'].zawody) + ' | jawny obraz ' + DB['obrazy/zawody-z-apki'].img.length + ' zn., pelna mapa ' + DB['mapy/zawody-z-apki'].img.length + ' zn. | kroki: ' + steps.length);
+    log('F4 druga publikacja tej samej nazwy: ' + await BnoTajne.publish(eTr, jpg, grid, () => {}).then(() => 'PRZYJETA (blad!)', (e) => e.message.slice(0, 48)));
+    window.ORG = false;
+    const lst = await BnoTajne.list();
+    log('F5 lista dla biegacza: ' + lst.map((t) => t.id + (t.tajne ? '[tajne]' : '') + (t.zawody ? ' zawody=' + JSON.stringify(t.zawody) : '')).join(', '));
+    const rT = await BnoTajne.resolve(lst.find((t) => t.id === 'trening-z-apki')), tz = lst.find((t) => t.id === 'zawody-z-apki');
+    log('F6 trening do otwarcia: obraz ' + rT.plik.slice(0, 22) + ' siatka ' + String(rT.siatka).slice(0, 14) + ' | zapisany offline ' + await BnoTajne.savedOffline(rT) + ' | pelna mapa zawodow bez startu: ' + await BnoTajne.entry(tz).then(() => 'WYDANA (blad!)', (e) => 'odmowa ' + e.denied));
+    BnoLive.openTraining(lst.find((t) => t.id === 'trening-z-apki'));
+    for (let i = 0; i < 40 && BnoLive.state().name !== 'trening-z-apki.jpg'; i++) await wait(300);
+    log('F7 otwarcie treningu z bazy w „Na zywo”: nazwa ' + BnoLive.state().name + ' skalibrowana ' + BnoLive.state().calibrated + ' obraz ' + $('limg').src.slice(0, 15));
+    // --- G. organizator kasuje start zawodnika -> można pobiec ponownie
+    log('G1 kasowanie bez uprawnien: ' + await BnoTajne.dropStart('tajne1', 'UIDME').then(() => 'PRZYJETE (blad!)', (e) => 'odmowa ' + e.denied));
+    window.ORG = true;
+    const sl = await BnoTajne.starts('tajne1');
+    await BnoTajne.dropStart('tajne1', 'UIDME');
+    window.ORG = false;
+    log('G2 starty przed: ' + sl.map((s) => s.n + '/' + s.c).join(', ') + ' | po skasowaniu: start ' + ('starty/tajne1/UIDME' in DB) + ' wynik ' + ('wyniki/tajne1/UIDME' in DB) + ' na zywo ' + ('nazywo/tajne1/UIDME' in DB) + ' | myStart ' + await BnoTajne.myStart('tajne1'));
+    const fresh = await BnoTajne.start('tajne1', { n: 'Zawodnik Testowy', c: 'Dluga' });
+    log('G3 ponowny start po skasowaniu: nowy ' + fresh.fresh);
+    window.ORG = true; await BnoTajne.edit('zawody-z-apki', { opis: 'nowy opis', zawody: { od: '2027-01-01' } }); await BnoTajne.unpublish('trening-z-apki'); window.ORG = false;
+    const l2 = await BnoTajne.list();
+    log('H1 po poprawce i usunieciu: ' + l2.map((t) => t.id + ' opis=' + t.opis + ' zawody=' + JSON.stringify(t.zawody)).join(', ') + ' | obraz usunietego ' + ('obrazy/trening-z-apki' in DB));
     log('KONIEC');
   } catch (e) { log('FAIL ' + e.message + ' ' + (e.stack || '').slice(0, 400)); }
 }, 2500);

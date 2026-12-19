@@ -204,7 +204,8 @@
   }
   .badge.ended { opacity: 0.6; }
   .kontobtn { margin-left: auto; flex: none; max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font: 600 14px var(--body, inherit); cursor: pointer; }
-  .konto label.f { display: block; margin: 10px 0 0; font-size: 13px; color: var(--muted); } .konto label.f input, .konto label.f textarea { display: block; width: 100%; margin-top: 4px; }
+  label.f { display: block; margin: 10px 0 0; font-size: 13px; color: var(--muted); } label.f input, label.f textarea { display: block; width: 100%; margin-top: 4px; }
+  .orgrow .tools span { align-self: center; margin-right: 6px; }
   .konto .who { margin: 0; font: 700 26px/1.1 var(--display); } .konto .stats { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 10px 0; } .konto .stats b { display: block; font: 700 22px/1 var(--display); color: var(--accent); }
   td small.club { color: var(--muted); } td a.who-link { color: inherit; text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
   .konto { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin: 0 0 16px; background: var(--surface); } .konto h3 { margin: 0 0 6px; }
@@ -394,8 +395,8 @@
     <ol>
       <li>„Narzędzia” → „Generacja danych” → wczytaj mapę OCAD i obraz lub PDF tej samej mapy.</li>
       <li>Wpisz nazwę, opis, miejsce i współrzędne dojazdu. Pola „To są zawody” nie zaznaczaj.</li>
-      <li>„Przygotuj paczkę treningu (ZIP)”.</li>
-      <li>Paczkę przekaż osobie, która publikuje stronę.</li>
+      <li>„Opublikuj w apce” – trening pojawia się u wszystkich. Publikować może konto organizatora.</li>
+      <li>Dla kopii zapasowej: „Przygotuj paczkę treningu (ZIP)”.</li>
     </ol>
   </details>
   <details>
@@ -403,10 +404,10 @@
     <p><b>Organizator</b></p>
     <ol>
       <li>Przygotuj mapę i trasę (punkt 4 albo 5).</li>
-      <li>„Generacja danych” → zaznacz „To są zawody” → termin albo „Bez terminu”, opcjonalnie nazwa cyklu → „Przygotuj paczkę treningu (ZIP)”.</li>
-      <li>„Zawody” → „Dla organizatora” → „Ukryj mapę zawodów: wybierz paczkę ZIP”. Pełna mapa trafia do bazy, a pobiera się paczka z dopiskiem „jawna”.</li>
-      <li>Jawną paczkę przekaż do opublikowania. Link dla zawodników: „Kopiuj link do zawodów”.</li>
-      <li>W trakcie: „Na żywo” (kto biegnie i gdzie). Po zawodach: „Wyniki do CSV”, „Paczka do Liveloxa”, „Odkryj mapę dla wszystkich”.</li>
+      <li>„Generacja danych” → zaznacz „To są zawody” → termin albo „Bez terminu”, opcjonalnie nazwa cyklu.</li>
+      <li>„Opublikuj w apce” – zawody pojawiają się u wszystkich, mapa jest od razu ukryta (pełną zawodnik dostaje po starcie). Warto też kliknąć „Przygotuj paczkę treningu (ZIP)” i zachować plik jako kopię.</li>
+      <li>Link dla zawodników wyświetla się po publikacji; jest też pod „Kopiuj link do zawodów”. Opis i termin poprawisz, a zawody usuniesz w „Zawody” → „Dla organizatora” → „Opublikowane z apki”.</li>
+      <li>W trakcie: „Na żywo” (kto biegnie i gdzie). Po zawodach: „Wyniki do CSV”, „Paczka do Liveloxa”, „Odkryj mapę dla wszystkich”. „Starty zawodników” pozwala usunąć czyjś start razem z wynikiem (np. po awarii telefonu) – ta osoba może wtedy pobiec ponownie.</li>
     </ol>
     <p><b>Zawodnik</b></p>
     <ol>
@@ -1258,6 +1259,7 @@
     <h2>Krok 4. Wygeneruj i sprawdź</h2>
     <div class="tools">
       <button id="ggen" class="on">Przygotuj paczkę treningu (ZIP)</button>
+      <button id="gpub" class="on">Opublikuj w apce</button>
       <button id="gpreview">Zobacz mapę w „Na żywo”</button>
     </div>
     <div id="gfiles"></div>

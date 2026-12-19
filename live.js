@@ -579,11 +579,16 @@
       courseInfo: courses.map((c) => `${c.name} (${c.points.filter((p) => p.type === 'punkt').length} pkt)`) }),
     openTraining(t, o) {
       say('Pobieram mapę treningu…');
+      if (t.zdalne && t.plik === 'baza') { // pozycja opublikowana z apki: obraz mapy leży w bazie
+        (t.tajne && !(o && o.comp) ? BnoTajne.entry(t) : BnoTajne.resolve(t)).then((full) => window.BnoLive.openTraining(full, o),
+          (err) => say(err.denied ? 'Mapa tych zawodów jest ukryta. Zobaczysz ją po swoim starcie albo gdy organizator ją odkryje.' : 'Nie udało się pobrać mapy: ' + err.message));
+        return;
+      }
       if (t.tajne && !(o && o.comp)) { // zawody z ukrytą mapą otwierane jako trening: pełną mapę dostaje ten, kto biegł, albo wszyscy po odkryciu przez organizatora
         BnoTajne.entry(t).then((full) => window.BnoLive.openTraining(full, o), (err) => say(err.denied ? 'Mapa tych zawodów jest ukryta. Zobaczysz ją po swoim starcie albo gdy organizator ją odkryje.' : 'Nie udało się pobrać mapy: ' + err.message));
         return;
       }
-      loadMap(t.plik, { comp: o && o.comp ? { id: t.id, title: t.nazwa, name: o.name, share: o.share !== false, z: t.zawody || {}, secret: !!t.tajne } : null, key: 'trening:' + t.id, name: t.plik, title: t.nazwa, preset: t.kalibracja, mode: t.rodzaj, contour: t.ciecie, grid: t.siatka, scale: t.skala, objects: t.obiekty, corners: t.rogi, ocad: t.zrodlo === 'OCAD',
+      loadMap(t.plik, { comp: o && o.comp ? { id: t.id, title: t.nazwa, name: o.name, share: o.share !== false, z: t.zawody || {}, secret: !!t.tajne, wer: t.wer } : null, key: 'trening:' + t.id, name: /^(data|blob):/.test(t.plik) ? t.id + '.jpg' : t.plik, title: t.nazwa, preset: t.kalibracja, mode: t.rodzaj, contour: t.ciecie, grid: t.siatka, scale: t.skala, objects: t.obiekty, corners: t.rogi, ocad: t.zrodlo === 'OCAD',
         courses: Array.isArray(t.trasy) ? t.trasy.map((c) => ({ name: c.nazwa, count: c.ile, points: (c.punkty || []).map((p) => ({ x: +p.px, y: +p.py, type: p.typ, code: p.kod })) })) : [] });
     },
   };
@@ -1819,14 +1824,14 @@
     const s = await BnoTajne.start(comp.id, { n: comp.name, c: courseName });
     comp.st = s;
     if (!s.fresh && s.c && s.c !== courseName) { const i = courses.findIndex((c) => c.name === s.c); if (i >= 0) { $('lcourse').value = String(i); setCourse(courses[i].points, courses[i].name); } } // trasa wybrana przy pierwszym starcie
-    if (comp.secret) await applySecret(await BnoTajne.bundle(comp.id));
+    if (comp.secret) await applySecret(await BnoTajne.bundle(comp.id, comp.wer));
   }
   function secretResume() { // powrót do zawodów z ukrytą mapą (bieg w toku albo już po biegu): mapa z telefonu, a gdy jej nie ma – z bazy
     const st = BnoZawody.load(comp.id);
     if (!st || (st.state !== 'run' && st.state !== 'done')) return;
     const id = comp.id;
     compNote = 'Pobieram mapę zawodów…'; describe();
-    BnoTajne.bundle(id).then(applySecret).then(() => { if (comp && comp.id === id) { compNote = ''; resumeComp(); } },
+    BnoTajne.bundle(id, comp.wer).then(applySecret).then(() => { if (comp && comp.id === id) { compNote = ''; resumeComp(); } },
       (err) => { if (comp && comp.id === id) { compNote = 'Nie udało się pobrać mapy zawodów (' + (err && err.message) + '). Sprawdź internet i otwórz zawody ponownie.'; describe(); } });
   }
   function livePing(force, done, total) { // stan biegu dla organizatora (kto jest w lesie i gdzie)
@@ -1836,7 +1841,7 @@
       la: fix ? Math.round(fix.lat * 1e5) / 1e5 : null, lo: fix ? Math.round(fix.lon * 1e5) / 1e5 : null }, force);
   }
   function saveComp() { // stan biegu do telefonu: po przypadkowym odświeżeniu strony bieg da się wznowić
-    if (run && run.comp && comp) BnoZawody.save(comp.id, { state: 'run', off: run.off || 0, t0: run.t0, course: courseName, at: courseAt, splits: run.splits, missing: run.missing, name: comp.name });
+    if (run && run.comp && comp) BnoZawody.save(comp.id, { state: 'run', stamped: !!(comp.st || (BnoZawody.load(comp.id) || {}).stamped), off: run.off || 0, t0: run.t0, course: courseName, at: courseAt, splits: run.splits, missing: run.missing, name: comp.name });
   }
   function resumeComp() {
     const st = BnoZawody.load(comp.id);

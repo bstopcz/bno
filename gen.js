@@ -62,27 +62,33 @@
 
   $('gcomp').addEventListener('change', () => { $('gcompbox').hidden = !$('gcomp').checked; });
   $('gnolimit').addEventListener('change', () => { $('gdates').hidden = $('gnolimit').checked; });
-  $('ggen').addEventListener('click', async () => {
+  // Dane z formularza po sprawdzeniu; null, gdy czegoś brakuje (komunikat jest wtedy w polu wyniku).
+  function formMeta() {
     const out = $('gout'), box = $('gfiles');
     box.replaceChildren();
     out.hidden = false; $('gcopy').hidden = true;
     const nazwa = $('gname').value.trim();
-    if (!nazwa) { out.value = 'Wpisz nazwę treningu.'; return; }
+    if (!nazwa) { out.value = 'Wpisz nazwę treningu.'; return null; }
     let dojazd = null;
     if ($('gstart').value.trim()) {
       dojazd = BnoGeo.parseLatLon($('gstart').value);
-      if (!dojazd) { out.value = 'Nie rozumiem współrzędnych miejsca startu. Wpisz np. 52.2747, 20.9306 albo zostaw pole puste.'; return; }
+      if (!dojazd) { out.value = 'Nie rozumiem współrzędnych miejsca startu. Wpisz np. 52.2747, 20.9306 albo zostaw pole puste.'; return null; }
     }
     let zawody = null;
     if ($('gcomp').checked) {
-      if (!BnoLive.state().courses.length) { out.value = 'Zawody potrzebują trasy. Dołącz plik tras albo ułóż trasę w zakładce „Budowa tras” i dodaj ją do mapy.'; return; }
+      if (!BnoLive.state().courses.length) { out.value = 'Zawody potrzebują trasy. Dołącz plik tras albo ułóż trasę w zakładce „Budowa tras” i dodaj ją do mapy.'; return null; }
       zawody = $('gnolimit').checked ? {} : { od: $('gfrom').value || undefined, do: $('gto').value || undefined }; // {} = zawody stałe, bez terminu
-      if (zawody.od && zawody.do && zawody.od > zawody.do) { out.value = 'Koniec zawodów jest przed początkiem. Popraw daty.'; return; }
+      if (zawody.od && zawody.do && zawody.od > zawody.do) { out.value = 'Koniec zawodów jest przed początkiem. Popraw daty.'; return null; }
     }
+    return { nazwa, opis: $('gdesc').value.trim(), miejsce: $('gplace').value.trim(), dojazd, ciecie: parseFloat($('gcontour').value), zawody, cykl: $('gcycle').value.trim().replace(/\s+/g, ' ') };
+  }
+  $('ggen').addEventListener('click', async () => {
+    const meta = formMeta(), out = $('gout'), box = $('gfiles');
+    if (!meta) return;
     out.value = 'Przygotowuję pliki treningu…';
     await new Promise((resolve) => setTimeout(resolve, 30));
     try {
-      const pack = await BnoLive.exportPackage({ nazwa, opis: $('gdesc').value.trim(), miejsce: $('gplace').value.trim(), dojazd, ciecie: parseFloat($('gcontour').value), zawody, cykl: $('gcycle').value.trim().replace(/\s+/g, ' ') });
+      const pack = await BnoLive.exportPackage(meta);
       // jeden plik ZIP: obraz mapy, siatka terenu i wpis treningu
       const json = JSON.stringify(pack.entry, null, 2);
       const entries = [];
@@ -109,6 +115,26 @@
     } catch (err) {
       out.value = err.message;
     }
+  });
+
+  // Publikacja prosto z apki: obraz i opis trafiają do bazy, karta pojawia się u wszystkich bez udziału osoby prowadzącej stronę.
+  // Zawody od razu dostają ukrytą mapę (pełna mapa z trasami dopiero po starcie zawodnika).
+  $('gpub').addEventListener('click', async () => {
+    const meta = formMeta(), out = $('gout'), btn = $('gpub');
+    if (!meta) return;
+    if (!window.BnoKonto || !BnoKonto.user()) { out.value = 'Zaloguj się kontem organizatora (przycisk u góry strony), żeby publikować.'; return; }
+    btn.disabled = true;
+    try {
+      out.value = 'Przygotowuję pliki…';
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      const pack = await BnoLive.exportPackage(meta);
+      const blob = async (suffix) => { const f = pack.files.find((x) => x.name.endsWith(suffix)); return f ? (await fetch(f.url)).blob() : null; };
+      const e = await BnoTajne.publish(pack.entry, await blob('.jpg'), await blob('.siatka.png'), (text) => { out.value = text; });
+      out.value = 'Opublikowano: ' + e.nazwa + (e.zawody ? ' (zawody z ukrytą mapą).\nLink dla zawodników: ' + location.origin + location.pathname.replace(/[^/]*$/, '') + '#zawody=' + encodeURIComponent(e.id) : ' (trening).') + '\nOdśwież stronę, żeby zobaczyć kartę. Usunąć albo poprawić opis można w: Zawody → Dla organizatora.';
+    } catch (err) {
+      out.value = err && err.denied ? 'Baza odmówiła zapisu. Publikować może tylko konto organizatora (wpisane w bazie w gałęzi „organizatorzy”).' : 'Nie udało się opublikować: ' + (err && err.message);
+    }
+    btn.disabled = false;
   });
 
   $('gcopy').addEventListener('click', () => {

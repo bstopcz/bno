@@ -42,33 +42,54 @@
       return { t: old.t, off: 0, fresh: false, c: old.c || '' };
     }
   }
-  async function myStart(id) { const u = me(); if (!u) return null; try { return await call(`starty/${safe(id)}/${u.uid}`, 'GET', null, true); } catch (err) { return null; } }
+  // Start zalogowanego w tych zawodach: obiekt, null (startu nie ma) albo undefined (nie wiadomo: brak internetu, brak konta)
+  async function myStart(id) { const u = me(); if (!u) return undefined; try { return await call(`starty/${safe(id)}/${u.uid}`, 'GET', null, true); } catch (err) { return undefined; } }
 
   // ---------- pełna mapa ----------
   const mem = new Map();
-  const ckey = (id) => 'https://tajne.invalid/' + safe(id);
+  const ckey = (id) => 'https://tajne.invalid/' + id;
   async function cached(id) {
     if (mem.has(id)) return mem.get(id);
     try { const c = await caches.open('bno-tajne'), hit = await c.match(ckey(id)); if (hit) { const b = await hit.json(); mem.set(id, b); return b; } } catch (err) { /* brak pamięci podręcznej (np. strona z pliku) */ }
     return null;
   }
+  async function keep(key, b) {
+    mem.set(key, b);
+    try { const c = await caches.open('bno-tajne'); await c.put(ckey(key), new Response(JSON.stringify(b), { headers: { 'Content-Type': 'application/json' } })); } catch (err) { /* zostaje w pamięci strony */ }
+  }
   // Pobiera paczkę z mapą (z telefonu, a gdy jej tam nie ma – z bazy). Rzuca błąd z polem denied, gdy zawodnik jeszcze nie wystartował.
-  async function bundle(id) {
-    const hit = await cached(id);
+  // wer: wersja publikacji (pole wer wpisu) – po ponownym opublikowaniu telefon nie użyje starej kopii
+  async function bundle(id, wer) {
+    const key = safe(id) + (wer ? '@' + wer : '');
+    const hit = await cached(key);
     if (hit) return hit;
     const b = await call(`mapy/${safe(id)}`, 'GET', null, false);
     if (!b || !b.img) throw new Error('W bazie nie ma mapy tych zawodów.');
     b.trasy = typeof b.trasy === 'string' ? JSON.parse(b.trasy) : b.trasy || [];
     b.obiekty = typeof b.obiekty === 'string' ? JSON.parse(b.obiekty) : b.obiekty || [];
     b.rogi = typeof b.rogi === 'string' ? JSON.parse(b.rogi) : b.rogi || [];
-    mem.set(id, b);
-    try { const c = await caches.open('bno-tajne'); await c.put(ckey(id), new Response(JSON.stringify(b), { headers: { 'Content-Type': 'application/json' } })); } catch (err) { /* zostaje w pamięci strony */ }
+    await keep(key, b);
     return b;
   }
+  // ---------- pozycje opublikowane z apki (lista i obrazy leżą w bazie, nie na stronie) ----------
+  async function list() {
+    const d = await call('lista', 'GET', null, false);
+    return Object.values(d || {}).filter((t) => t && t.id && t.plik && Array.isArray(t.kalibracja)).map((t) => { if (t.zawody && t.zawody.bez) t.zawody = {}; return t; }); // baza nie przechowuje pustego {}
+  }
+  // Wpis z obrazem gotowym do wyświetlenia (dla zawodów z ukrytą mapą: jawny wycinek przy starcie).
+  async function resolve(t) {
+    if (!t || !t.zdalne || t.plik !== 'baza') return t;
+    const key = 'obraz-' + safe(t.id) + '@' + (t.wer || 0);
+    let o = await cached(key);
+    if (!o) { o = await call(`obrazy/${safe(t.id)}`, 'GET', null, false); if (!o || !o.img) throw new Error('W bazie nie ma mapy tej pozycji.'); await keep(key, o); }
+    return Object.assign({}, t, { plik: o.img, siatka: o.siatka || undefined });
+  }
+  const savedOffline = async (t) => !!(await cached('obraz-' + safe(t.id) + '@' + (t.wer || 0)));
+
   // Wpis zawodów z pełną mapą i trasami (do odtwarzania biegów, paczki dla organizatora, treningu po zawodach).
   async function entry(t) {
-    if (!t || !t.tajne) return t;
-    const b = await bundle(t.id);
+    if (!t || !t.tajne) return resolve(t);
+    const b = await bundle(t.id, t.wer);
     return Object.assign({}, t, { plik: b.img, siatka: b.siatka || '', trasy: b.trasy, obiekty: b.obiekty, rogi: b.rogi, tajne: false });
   }
 
@@ -110,11 +131,15 @@
     const by = (p) => files.find((f) => f.name === p || f.name.endsWith('/' + p) || p.endsWith('/' + f.name));
     const imgF = by(e.plik), gridF = e.siatka ? by(e.siatka) : null;
     if (!imgF) throw new Error('W paczce nie ma obrazu mapy (' + e.plik + ').');
+    return splitEntry(e, imgF.blob, gridF ? gridF.blob : null);
+  }
+  // e: wpis zawodów z pełnymi trasami; img: obraz mapy; grid: siatka terenu (albo null)
+  async function splitEntry(e, img, grid) {
     const type = /\.png$/i.test(e.plik) ? 'image/png' : 'image/jpeg';
-    const secret = { img: await dataUrl(new Blob([imgF.blob], { type })), siatka: gridF ? await dataUrl(new Blob([gridF.blob], { type: 'image/png' })) : '',
+    const secret = { img: await dataUrl(new Blob([img], { type })), siatka: grid ? await dataUrl(new Blob([grid], { type: 'image/png' })) : '',
       trasy: JSON.stringify(e.trasy), obiekty: JSON.stringify(e.obiekty || []), rogi: JSON.stringify(e.rogi || []) };
     // jawny obraz: te same wymiary (kalibracja zostaje), ale widać tylko kółka przy startach
-    const bmp = await createImageBitmap(imgF.blob), cv = document.createElement('canvas');
+    const bmp = await createImageBitmap(img), cv = document.createElement('canvas');
     cv.width = bmp.width; cv.height = bmp.height;
     const g = cv.getContext('2d');
     g.fillStyle = '#1b211d'; g.fillRect(0, 0, cv.width, cv.height);
@@ -129,8 +154,39 @@
     const entryPub = Object.assign({}, e, { plik: 'treningi/' + pubName, tajne: true,
       trasy: e.trasy.map((c) => ({ nazwa: c.nazwa, ile: (c.punkty || []).filter((q) => q.typ === 'punkt').length, punkty: (c.punkty || []).filter((q) => q.typ === 'start').slice(0, 1) })) });
     delete entryPub.siatka; delete entryPub.obiekty; delete entryPub.rogi;
-    return { id: e.id, secret, entry: entryPub, pub: [[pubName, pubImg], [e.id + '.json', new Blob([JSON.stringify(entryPub)], { type: 'application/json' })]] };
+    return { id: e.id, secret, entry: entryPub, pubImg, pub: [[pubName, pubImg], [e.id + '.json', new Blob([JSON.stringify(entryPub)], { type: 'application/json' })]] };
   }
+  // Publikacja z zakładki „Generacja danych”: trening albo zawody (wtedy mapa od razu ukryta). say: komunikaty o postępie.
+  async function publish(e, img, grid, say) {
+    const id = safe(e.id);
+    if (await call(`lista/${id}`, 'GET', null, false)) throw new Error('Pozycja o tej nazwie jest już opublikowana. Zmień nazwę albo usuń starą w panelu organizatora (Zawody → Dla organizatora).');
+    let entry, obraz;
+    if (e.zawody && Array.isArray(e.trasy) && e.trasy.length) {
+      say('Przygotowuję ukrytą mapę…');
+      const p = await splitEntry(e, img, grid);
+      say('Wysyłam pełną mapę z trasami (dostępną dopiero po starcie)…');
+      await upload(id, p.secret);
+      entry = p.entry; obraz = { img: await dataUrl(p.pubImg), siatka: '' };
+    } else {
+      entry = Object.assign({}, e);
+      obraz = { img: await dataUrl(new Blob([img], { type: 'image/jpeg' })), siatka: grid ? await dataUrl(new Blob([grid], { type: 'image/png' })) : '' };
+    }
+    entry = JSON.parse(JSON.stringify(entry)); // bez pól undefined
+    entry.plik = 'baza'; if (entry.siatka) entry.siatka = 'baza';
+    entry.zdalne = true; entry.wer = Date.now();
+    if (entry.zawody && !Object.keys(entry.zawody).length) entry.zawody = { bez: true };
+    say('Wysyłam obraz mapy…');
+    await call(`obrazy/${id}`, 'PUT', obraz, true);
+    say('Dodaję pozycję do listy…');
+    await call(`lista/${id}`, 'PUT', entry, true);
+    return entry;
+  }
+  // Usuwa opublikowaną pozycję: wpis, obraz, ukrytą mapę. Wyniki i ślady zostają w bazie.
+  async function unpublish(id) { for (const p of ['lista', 'obrazy', 'mapy', 'jawne']) await call(`${p}/${safe(id)}`, 'PUT', null, true); }
+  const edit = (id, fields) => call(`lista/${safe(id)}`, 'PATCH', fields, true);
+  // Starty w zawodach (dla organizatora) i kasowanie startu razem z wynikiem – zawodnik może wtedy pobiec jeszcze raz.
+  async function starts(id) { const d = await call(`starty/${safe(id)}`, 'GET', null, true); return Object.entries(d || {}).map(([uid, v]) => Object.assign({ uid }, v)).sort((a, b) => b.t - a.t); }
+  async function dropStart(id, uid) { for (const p of ['wyniki', 'nazywo', 'starty']) await call(`${p}/${safe(id)}/${uid}`, 'PUT', null, true); }
   const upload = (id, secret) => call(`mapy/${safe(id)}`, 'PUT', secret, true);
   const setOpen = (id, on) => call(`jawne/${safe(id)}`, 'PUT', !!on, true);
   const isOpen = async (id) => { try { return (await call(`jawne/${safe(id)}`, 'GET', null, false)) === true; } catch (err) { return false; } };
@@ -149,5 +205,5 @@
     return Object.values(d || {}).filter((v) => v && typeof v.n === 'string' && v.up > 0).sort((a, b) => (a.st === 'done') - (b.st === 'done') || b.up - a.up);
   }
 
-  window.BnoTajne = { start, myStart, bundle, entry, isOrg, unzip, split, upload, setOpen, isOpen, ping, live, cached };
+  window.BnoTajne = { list, resolve, savedOffline, publish, unpublish, edit, starts, dropStart, splitEntry, start, myStart, bundle, entry, isOrg, unzip, split, upload, setOpen, isOpen, ping, live, cached };
 })();

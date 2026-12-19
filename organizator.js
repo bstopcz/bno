@@ -295,10 +295,47 @@
     row.append(btn, file); c.append(row, info);
     box.append(c);
   }
+  // Pozycje opublikowane z apki: poprawka opisu i terminu, usunięcie.
+  function publishedTool(box) {
+    const c = mk('div', null, 'orgrow'), host = mk('div'), info = mk('p', 'Pobieram listę…', 'note');
+    c.append(mk('b', 'Opublikowane z apki'), mk('p', 'Treningi i zawody dodane przyciskiem „Opublikuj w apce” w Generacji danych. Pozycje dodane dawniej przez paczkę ZIP zmienia osoba prowadząca stronę.', 'note'), host, info);
+    box.append(c);
+    BnoTajne.list().then((list) => {
+      info.textContent = list.length ? '' : 'Nie ma jeszcze pozycji opublikowanych z apki.';
+      for (const t of list) {
+        const row = mk('div', null, 'tools'), isC = !!t.zawody && Array.isArray(t.trasy) && t.trasy.length > 0;
+        const name = mk('span', (isC ? 'Zawody: ' : 'Trening: ') + t.nazwa), ed = mk('button', 'Popraw opis' + (isC ? ' i termin' : '')), del = mk('button', 'Usuń');
+        const form = mk('div'); form.hidden = true;
+        const field = (label, value, type) => { const l = mk('label', label, 'f'), i = document.createElement('input'); i.type = type || 'text'; i.value = value || ''; l.append(i); form.append(l); return i; };
+        const fo = field('Opis', t.opis), fm = field('Miejsce (dojazd słownie)', t.miejsce);
+        const fa = isC ? field('Zawody od (puste = bez początku)', t.zawody.od, 'date') : null, fb = isC ? field('Zawody do (puste = bez końca)', t.zawody.do, 'date') : null;
+        const save = mk('button', 'Zapisz zmiany'); save.className = 'on';
+        const srow = mk('div', null, 'tools'); srow.append(save); form.append(srow);
+        ed.addEventListener('click', () => { form.hidden = !form.hidden; });
+        save.addEventListener('click', async () => {
+          save.disabled = true;
+          try {
+            const fields = { opis: fo.value.trim(), miejsce: fm.value.trim() };
+            if (isC) { if (fa.value && fb.value && fa.value > fb.value) throw new Error('Koniec zawodów jest przed początkiem.'); fields.zawody = fa.value || fb.value ? Object.assign({}, fa.value ? { od: fa.value } : {}, fb.value ? { do: fb.value } : {}) : { bez: true }; }
+            await BnoTajne.edit(t.id, fields);
+            info.textContent = 'Zapisano zmiany w „' + t.nazwa + '”. Odśwież stronę, żeby zobaczyć je na karcie.'; form.hidden = true;
+          } catch (err) { info.textContent = err.denied ? 'Baza odmówiła zapisu. Zaloguj się kontem organizatora.' : 'Nie udało się: ' + err.message; }
+          save.disabled = false;
+        });
+        del.addEventListener('click', async () => {
+          if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Na pewno usunąć? Kliknij jeszcze raz'; setTimeout(() => { del.dataset.sure = ''; del.textContent = 'Usuń'; }, 5000); return; }
+          del.disabled = true;
+          try { await BnoTajne.unpublish(t.id); row.remove(); form.remove(); info.textContent = 'Usunięto „' + t.nazwa + '” (wpis, obraz i ukrytą mapę). Wyniki i ślady zostały w bazie. Odśwież stronę.'; }
+          catch (err) { del.disabled = false; info.textContent = err.denied ? 'Baza odmówiła. Zaloguj się kontem organizatora.' : 'Nie udało się usunąć: ' + err.message; }
+        });
+        row.append(name, ed, del); host.append(row, form);
+      }
+    }).catch(() => { info.textContent = 'Nie udało się pobrać listy (brak internetu?).'; });
+  }
   function panel(box, comps) {
     if (box._live) { clearInterval(box._live); box._live = null; }
     box.replaceChildren();
-    if (window.BnoTajne) secretTool(box);
+    if (window.BnoTajne) { secretTool(box); publishedTool(box); }
     if (!comps.length) { box.append(mk('p', 'Nie ma jeszcze żadnych zawodów.', 'note')); return; }
     for (const t of comps) {
       const c = mk('div', null, 'orgrow'), info = mk('p', '', 'note'), row = mk('div', null, 'tools');
@@ -340,6 +377,23 @@
         const load = async () => { const rows = await BnoTajne.live(t.id), now = Date.now(); liveBox.replaceChildren(rows.length ? liveTable(rows, now) : mk('p', 'Nikt jeszcze nie wystartował (albo telefony zawodników nie mają zasięgu).', 'note')); info.textContent = 'Stan z ' + new Date(now).toLocaleTimeString('pl-PL') + ' – odświeża się co 20 s. ⚠ = brak sygnału od ponad 5 minut.'; };
         guard(lv, async () => { await load(); if (box._live) clearInterval(box._live); box._live = setInterval(() => { if (!liveBox.isConnected) { clearInterval(box._live); box._live = null; return; } load().catch(() => {}); }, 20000); });
         row.append(lv);
+        // starty: lista z kasowaniem (start + wynik + podgląd); zawodnik może wtedy pobiec jeszcze raz
+        const sb = mk('button', 'Starty zawodników');
+        guard(sb, async () => {
+          const list = await BnoTajne.starts(t.id);
+          info.textContent = list.length ? 'Usunięcie startu kasuje też wynik tej osoby – może wtedy wystartować ponownie.' : 'Nikt jeszcze nie wystartował.';
+          liveBox.replaceChildren(...list.map((s) => {
+            const r = mk('div', null, 'tools'), del = mk('button', 'Usuń start');
+            r.append(mk('span', (s.n || 'bez nazwy') + ' · ' + (s.c || '') + ' · ' + new Date(s.t).toLocaleString('pl-PL')), del);
+            del.addEventListener('click', async () => {
+              if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Na pewno? Kliknij jeszcze raz'; setTimeout(() => { del.dataset.sure = ''; del.textContent = 'Usuń start'; }, 5000); return; }
+              del.disabled = true;
+              try { await BnoTajne.dropStart(t.id, s.uid); r.remove(); info.textContent = 'Usunięto start i wynik: ' + (s.n || '') + '.'; } catch (err) { del.disabled = false; info.textContent = err.denied ? 'Baza odmówiła. Zaloguj się kontem organizatora.' : 'Nie udało się usunąć.'; }
+            });
+            return r;
+          }));
+        });
+        row.append(sb);
         if (t.tajne) {
           const op = mk('button', 'Odkryj mapę dla wszystkich');
           BnoTajne.isOpen(t.id).then((on) => { op.dataset.on = on ? '1' : ''; op.textContent = on ? 'Ukryj mapę z powrotem' : 'Odkryj mapę dla wszystkich'; });
