@@ -1843,12 +1843,13 @@
       + '„Wariant apki” to najszybsza droga między punktami według założeń' + (timed ? ', a „Czas wg apki” to czas tej drogi przy Twoim tempie' : '') + '; ✋ oznacza punkt zaliczony ręcznie.'
       + (clickable ? ' Dotknij odcinka w tabeli, żeby zobaczyć go na mapie.' : '')
       + (r.learned ? ` Do Twojego tempa doszło ${r.learned} m pomiaru.` : ''), 'note'));
-    const row = mk('div', null, 'tools'), g = mk('button', 'Pobierz ślad GPX'), sh = mk('button', 'Udostępnij obrazek'), close = mk('button', 'Zamknij podsumowanie');
+    const row = mk('div', null, 'tools'), g = mk('button', 'Pobierz ślad GPX'), sh = mk('button', 'Udostępnij obrazek'), rp = mk('button', 'Odtwórz bieg na mapie'), close = mk('button', 'Zamknij podsumowanie');
     const shNote = mk('p', 'Plik GPX ma czasy, więc można go wgrać do Liveloxa („Dodaj trasę” → „Wgraj z pliku”) albo do Stravy.', 'note');
     g.addEventListener('click', () => saveGpx(r));
     sh.addEventListener('click', () => shareRun(r, (t) => { if (t) shNote.textContent = t; }).catch(() => { shNote.textContent = 'Nie udało się zrobić obrazka.'; }));
     close.addEventListener('click', () => { box.hidden = true; shownRun = null; focus = null; track = []; refresh(); });
-    row.append(g, sh, close); box.append(row, shNote);
+    rp.addEventListener('click', () => { if (!window.BnoAnaliza || !BnoAnaliza.openRun(r)) shNote.textContent = 'Ten bieg nie ma śladu GPS do odtworzenia.'; });
+    row.append(rp, g, sh, close); box.append(row, shNote);
     renderRuns(); refresh();
   }
   function renderRuns() {

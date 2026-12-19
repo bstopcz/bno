@@ -1287,6 +1287,9 @@ const out = () => { let p = document.getElementById('simlog'); if (!p) { p = doc
   try { const last = JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /run/i.test(k)))); const rr = Array.isArray(last) ? last[last.length - 1] : last;
     const cv = BnoLive.runImage(rr); log.push('obrazek: ' + (cv ? cv.width + 'x' + cv.height : 'brak') + ' przyciski: ' + [...$('lresult').querySelectorAll('.tools button')].map((b) => b.textContent).join(' / '));
     if (cv && location.hash.includes('i')) { const z = document.createElement('pre'); z.id = 'imgb64'; z.hidden = true; z.textContent = cv.toDataURL('image/png').split(',')[1]; document.body.append(z); } } catch (e) { log.push('obrazek FAIL ' + e.message); }
+  [...$('lresult').querySelectorAll('.tools button')].find((b) => b.textContent.includes('Odtwórz')).click(); await wait(1500);
+  log.push('analiza: widoczna ' + !$('tab-replay').hidden + ' | ' + $('astatus').textContent + ' | trasa ' + $('acourse').selectedOptions[0].textContent + ' | slady ' + $('atracks').textContent);
+  for (const tr of $('aout').querySelectorAll('tr')) log.push('  AN: ' + [...tr.children].map((c) => c.textContent).join(' | '));
   log.push('KONIEC'); out();
 })().catch((e) => { log.push('FAIL ' + e.message + ' ' + (e.stack || '').slice(0, 300)); out(); });
 </script>

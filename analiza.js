@@ -202,6 +202,21 @@
     }).catch(() => {});
     fillMaps(); render();
   }
-  window.BnoAnaliza = { detect, build, splitsTable, state: () => ({ map, tracks }), setMap, addTrack: (n, pts) => { tracks.push({ id: 'x' + (++seq), n, src: 'zegarek', pts }); render(); }, player: () => render.player };
+  // Z podsumowania biegu w "Na żywo": otwiera Analizę na tej samej mapie z tym biegiem (i zostawia wcześniej dodane ślady z tej mapy).
+  function openRun(r) {
+    if (!BnoLive.analysis() || !Array.isArray(r.track) || r.track.length < 3) return false;
+    $('tabbtn-replay').click();
+    fillMaps();
+    const same = map && map.key === BnoLive.analysis().key;
+    $('amap').value = 'live'; setMap(BnoLive.analysis());
+    if (!same) tracks = [];
+    const ci = map.trasy.findIndex((c) => (c.nazwa || '') === (r.course || ''));
+    if (ci >= 0) $('acourse').value = String(ci); else if (!r.course && map.trasy.length) $('acourse').value = '-1';
+    if (!tracks.some((x) => x.id === 'r' + r.id)) tracks.push({ id: 'r' + r.id, n: 'Ja ' + new Date(r.id).toLocaleDateString('pl-PL', { day: 'numeric', month: 'numeric' }), src: 'apka', pts: r.track.map((p) => [p[0], p[1], r.id + p[2] * 1000]) });
+    render();
+    window.scrollTo(0, 0);
+    return true;
+  }
+  window.BnoAnaliza = { openRun, detect, build, splitsTable, state: () => ({ map, tracks }), setMap, addTrack: (n, pts) => { tracks.push({ id: 'x' + (++seq), n, src: 'zegarek', pts }); render(); }, player: () => render.player };
   init();
 })();
