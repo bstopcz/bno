@@ -339,6 +339,7 @@
       <button id="tabbtn-build" data-tab="build">Budowa tras</button>
       <button id="tabbtn-mapgen" data-tab="mapgen">Generator map</button>
       <button id="tabbtn-gen" data-tab="gen">Generacja danych</button>
+      <button id="tabbtn-help" data-tab="help">Instrukcja</button>
     </nav>
   </div>
 </header>
@@ -354,6 +355,89 @@
     <p>Listę treningów i mapy trzyma repozytorium strony. Zmienić je może tylko administrator, czyli osoba
        z prawem zapisu do tego repozytorium – nikt inny nie doda ani nie podmieni mapy.</p>
     <p>Paczkę treningu (jeden plik ZIP) przygotowuje się w zakładce „Generacja danych” i przekazuje administratorowi.</p>
+  </details>
+</main>
+
+<main id="tab-help" hidden>
+  <h2>Instrukcja</h2>
+  <p class="lead">Jak przejść każdą ścieżkę od początku do końca. Nazwy w cudzysłowach to przyciski i zakładki apki.</p>
+  <details open>
+    <summary>Gdzie co leży</summary>
+    <ul>
+      <li><b>Strona:</b> apka, lista treningów i zawodów, mapy treningów, jawne wycinki map zawodów, kalendarz.</li>
+      <li><b>Baza:</b> wyniki, ślady GPS, zapisane starty, pełne mapy zawodów, podgląd na żywo, profile i historia startów, lista organizatorów.</li>
+      <li><b>Telefon:</b> biegi treningowe, stan trwającego biegu, mapy zapisane offline.</li>
+      <li>Są dwa wejścia: apka biegacza (adres główny) i ta wersja organizatora z zakładką „Narzędzia”.</li>
+    </ul>
+  </details>
+  <details>
+    <summary>1. Pobiegać na żywo na własnej mapie</summary>
+    <ol>
+      <li>„Na żywo” → wczytaj plik mapy (obraz albo PDF; opcjonalnie plik OCAD lub plik georeferencji).</li>
+      <li>Mapa bez georeferencji: „Dodaj punkt kalibracji” dwa razy, w miejscach odległych o co najmniej 100 m.</li>
+      <li>„Włącz GPS” – na mapie pojawia się pozycja.</li>
+      <li>Trasa: „Narysuj trasę”, „Ułóż trasę” (apka układa sama) albo bez trasy z „Ustaw cel”.</li>
+      <li>„Start” → punkty zalicza GPS z sygnałem → meta.</li>
+      <li>Podsumowanie: odcinki, tempo, nadłożona droga, postoje; stąd „Odtwórz bieg na mapie”, „Pobierz ślad GPX”, „Udostępnij obrazek”.</li>
+    </ol>
+    <p class="note">Wszystko zostaje w telefonie, konto nie jest potrzebne.</p>
+  </details>
+  <details>
+    <summary>2. Trening klubowy</summary>
+    <p><b>Biegacz</b></p>
+    <ol>
+      <li>„Treningi” → karta treningu → w domu można kliknąć „Zapisz na telefon (offline)”.</li>
+      <li>„Otwórz mapę” → „Włącz GPS” (kalibracja jest gotowa).</li>
+      <li>Trasa gotowa albo „Ułóż trasę” → bieg jak w punkcie 1.</li>
+    </ol>
+    <p><b>Organizator</b></p>
+    <ol>
+      <li>„Narzędzia” → „Generacja danych” → wczytaj mapę OCAD i obraz lub PDF tej samej mapy.</li>
+      <li>Wpisz nazwę, opis, miejsce i współrzędne dojazdu. Pola „To są zawody” nie zaznaczaj.</li>
+      <li>„Przygotuj paczkę treningu (ZIP)”.</li>
+      <li>Paczkę przekaż osobie, która publikuje stronę.</li>
+    </ol>
+  </details>
+  <details>
+    <summary>3. Zawody</summary>
+    <p><b>Organizator</b></p>
+    <ol>
+      <li>Przygotuj mapę i trasę (punkt 4 albo 5).</li>
+      <li>„Generacja danych” → zaznacz „To są zawody” → termin albo „Bez terminu”, opcjonalnie nazwa cyklu → „Przygotuj paczkę treningu (ZIP)”.</li>
+      <li>„Zawody” → „Dla organizatora” → „Ukryj mapę zawodów: wybierz paczkę ZIP”. Pełna mapa trafia do bazy, a pobiera się paczka z dopiskiem „jawna”.</li>
+      <li>Jawną paczkę przekaż do opublikowania. Link dla zawodników: „Kopiuj link do zawodów”.</li>
+      <li>W trakcie: „Na żywo” (kto biegnie i gdzie). Po zawodach: „Wyniki do CSV”, „Paczka do Liveloxa”, „Odkryj mapę dla wszystkich”.</li>
+    </ol>
+    <p><b>Zawodnik</b></p>
+    <ol>
+      <li>Link do zawodów → „Zaloguj się” (Google) → „Weź udział”.</li>
+      <li>Przed startem widać tylko wycinek mapy przy trójkącie i własną pozycję.</li>
+      <li>Przy trójkącie „Start zawodów” (potrzebny internet): zapisuje się start, pobiera mapa, rusza zegar.</li>
+      <li>W biegu nie ma pozycji ani podpowiedzi; punkty zalicza GPS po kolei.</li>
+      <li>Meta → wynik w tabeli, międzyczasy na tle innych, start w „Profilu”.</li>
+      <li>Potem: „Odtwórz biegi”, „Wgraj ślad z zegarka (GPX)”.</li>
+    </ol>
+    <p class="note">Start jest jeden na konto. Organizatorem jest konto wpisane w bazie w gałęzi „organizatorzy”.</p>
+  </details>
+  <details>
+    <summary>4. Generator tras do zawodów</summary>
+    <ol>
+      <li>„Narzędzia” → „Budowa tras” → wczytaj mapę OCAD i obraz albo „Użyj mapy otwartej w »Na żywo«”.</li>
+      <li>„Ustaw start” (i ewentualnie „Ustaw metę”), wybierz rodzaj i długość trasy.</li>
+      <li>„Ułóż trasę”; „Ułóż inną” losuje kolejną wersję.</li>
+      <li>„Dodaj trasę do mapy” – powtórz dla każdej kategorii.</li>
+      <li>Opcjonalnie „Pobierz PDF do druku” albo „Pobierz trasę (IOF XML)”.</li>
+      <li>„Przejdź do paczki treningu” → w „Generacji danych” widać trasy, które trafią do paczki → dalej punkt 3 od kroku 2.</li>
+    </ol>
+  </details>
+  <details>
+    <summary>5. Zawody z własną trasą</summary>
+    <p>Trasę można wprowadzić na trzy sposoby, potem zawsze punkt 3 od kroku 2:</p>
+    <ul>
+      <li><b>Plik z OCAD-a:</b> w „Generacji danych” wczytaj razem mapę, obraz i plik tras (plik OCAD z trasami albo IOF XML).</li>
+      <li><b>Rysowanie:</b> w „Na żywo” otwórz mapę → „Narysuj trasę” → „Gotowe”.</li>
+      <li><b>Trasa z generatora:</b> jak w punkcie 4.</li>
+    </ul>
   </details>
 </main>
 
@@ -1206,8 +1290,8 @@
 
 <script>
   (function () {
-    const TABS = ['open', 'comp', 'live', 'replay', 'cal', 'profile', 'routes', 'info', 'build', 'mapgen', 'gen'];
-    const TOOLS = ['routes', 'info', 'build', 'mapgen', 'gen'], toolsBtn = document.getElementById('tabbtn-tools'), subnav = document.getElementById('subnav');
+    const TABS = ['open', 'comp', 'live', 'replay', 'cal', 'profile', 'routes', 'info', 'build', 'mapgen', 'gen', 'help'];
+    const TOOLS = ['routes', 'info', 'build', 'mapgen', 'gen', 'help'], toolsBtn = document.getElementById('tabbtn-tools'), subnav = document.getElementById('subnav');
     let toolsOpen = false, current = 'open';
     const syncTools = (name) => {
       current = name;
