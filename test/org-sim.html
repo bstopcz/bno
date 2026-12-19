@@ -203,6 +203,7 @@
     #tab-info th:nth-child(4), #tab-info td:nth-child(4), #tab-info .note { display: none; }
   }
   .badge.ended { opacity: 0.6; }
+  .konto { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin: 0 0 16px; background: var(--surface); } .konto h3 { margin: 0 0 6px; }
   .footlinks { display: block; margin-top: 8px; } .footlinks a { color: var(--muted); }
   .sharebox { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--muted); } .sharebox input { width: auto; margin: 0; }
   .replay { display: flex; flex-direction: column; gap: 8px; min-width: 0; } .replay:empty { display: none; }
@@ -354,6 +355,7 @@
   <h2>Zawody</h2>
   <p class="lead">Biegi na czas ze wspólną tabelą wyników. Trasa jest ukryta do startu, punkty zalicza GPS,
      a na mapie nie ma Twojej pozycji ani podpowiedzi.</p>
+  <section id="kontobox" class="konto" hidden></section>
   <p id="comps-note" class="status">Pobieram listę zawodów…</p>
   <div id="comps"></div>
   <details>
@@ -1249,7 +1251,9 @@
 <script src="../opis.js"></script>
 <script src="../info.js"></script>
 <script src="../zawody-config.js"></script>
+<script src="../konto.js"></script>
 <script src="../zawody.js"></script>
+<script>if (window.BnoKonto) BnoKonto.mount(document.getElementById('kontobox'));</script>
 <script src="../live.js"></script>
 <script src="../organizator.js"></script>
 <script src="../odtwarzacz.js"></script>

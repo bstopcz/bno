@@ -1713,7 +1713,7 @@
     if (cz) { // wynik zawodów: do telefonu i do wspólnej tabeli
       const missing = r.missing || [];
       sent = BnoZawody.finish(cz.id, { n: cz.name, c: r.course || '', t: Math.round(total), st: partial ? 'DNF' : missing.length ? 'NKL' : 'OK', m: missing.length,
-        s: r.splits.map((sp) => [sp.i, Math.round(sp.t)]), at: r.t0 + Math.round(total) }, r.track, cz.share).catch(() => false); // at − t = prawdziwa chwila startu
+        s: r.splits.map((sp) => [sp.i, Math.round(sp.t)]), at: r.t0 + Math.round(total) }, r.track, cz.share, cz.title).catch(() => false); // at − t = prawdziwa chwila startu
       compNote = partial ? 'Bieg zakończony przed metą – wynik zapisany jako nieukończony.' : missing.length ? 'Meta! Wynik zapisany jako NKL (pominięte punkty).' : 'Meta! Wynik zapisany.';
     }
     showNext(); refresh();

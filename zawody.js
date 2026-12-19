@@ -47,7 +47,11 @@
   // ---------- baza ----------
   async function send(id, res) {
     if (!base()) throw new Error('brak bazy');
-    const r = await fetch(`${base()}/wyniki/${safe(id)}.json`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(res) });
+    const post = (body, q) => fetch(`${base()}/wyniki/${safe(id)}.json${q}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    // zalogowany zawodnik: wynik dostaje identyfikator konta (u). Gdy baza takiego zapisu nie przyjmie, wynik idzie jak dotąd, bez konta.
+    const k = window.BnoKonto, me = k && k.user(), tok = me ? await k.token() : null;
+    if (tok) { const a = await post(Object.assign({}, res, { u: me.uid }), '?auth=' + encodeURIComponent(tok)); if (a.ok) return; }
+    const r = await post(res, '');
     if (!r.ok) throw new Error('HTTP ' + r.status);
   }
   async function list(id) {
@@ -154,14 +158,16 @@
     if (st.share && st.track && !st.trackSent) {
       try { await sendTrack(id, trackRec(st, st.track, 'apka')); st = load(id) || st; st.trackSent = true; save(id, st); } catch (err) { /* ślad wyśle się przy następnej okazji; wynik już jest */ }
     }
+    if (window.BnoKonto && BnoKonto.user()) BnoKonto.syncLocal().catch(() => {}); // start do historii konta
     return true;
   }
   // Koniec biegu: wynik do telefonu, potem do bazy.
+  // title: nazwa zawodów (do historii startów na koncie)
   // track: [[lat, lon, sekundy od startu]] z apki; share: czy zawodnik zgodził się pokazać ślad innym
-  async function finish(id, result, track, share) {
+  async function finish(id, result, track, share, title) {
     result.d = device();
     const p = track && track.length > 1 ? encode(track) : '';
-    save(id, { state: 'done', result, sent: false, track: p.length <= 180000 ? p : '', share: !!share, trackSent: false });
+    save(id, { state: 'done', result, title: title || '', sent: false, track: p.length <= 180000 ? p : '', share: !!share, trackSent: false });
     return flush(id);
   }
 
