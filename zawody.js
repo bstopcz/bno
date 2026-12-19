@@ -50,7 +50,8 @@
     const post = (body, q) => fetch(`${base()}/wyniki/${safe(id)}.json${q}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     // zalogowany zawodnik: wynik dostaje identyfikator konta (u). Gdy baza takiego zapisu nie przyjmie, wynik idzie jak dotąd, bez konta.
     const k = window.BnoKonto, me = k && k.user(), tok = me ? await k.token() : null;
-    if (tok) { const a = await post(Object.assign({}, res, { u: me.uid }), '?auth=' + encodeURIComponent(tok)); if (a.ok) return; }
+    const club = me && k.profile() ? k.profile().klub : '';
+    if (tok) { const a = await post(Object.assign({}, res, { u: me.uid }, club ? { k: club } : {}), '?auth=' + encodeURIComponent(tok)); if (a.ok) return; }
     const r = await post(res, '');
     if (!r.ok) throw new Error('HTTP ' + r.status);
   }
@@ -187,6 +188,7 @@
       if (r.st === 'OK') { shown++; if (r.t !== prev) place = shown; prev = r.t; pos = String(place); }
       const note = r.st === 'OK' ? '' : r.st === 'NKL' ? `NKL – pominięte punkty: ${r.m || '?'}` : 'nie ukończył(a)';
       for (const v of [pos, r.n, r.st === 'DNF' ? '—' : mmss(r.t), note]) tr.append(mk('td', v));
+      if (typeof r.k === 'string' && r.k) { tr.children[1].append(' ', mk('small', r.k.slice(0, 40), 'club')); } // klub z profilu zawodnika
       if (mine && r.d === mine.d && r.at === mine.at) tr.className = 'mine';
       body.append(tr);
     }

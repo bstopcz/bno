@@ -27,7 +27,7 @@
     const name = el('input');
     name.type = 'text'; name.maxLength = 40; name.placeholder = 'Imię i nazwisko (do tabeli wyników)';
     try { name.value = (st && st.name) || localStorage.getItem('bno-imie') || ''; } catch (err) { /* nieistotne */ }
-    if (!name.value && window.BnoKonto && BnoKonto.user()) name.value = (BnoKonto.user().name || '').slice(0, 40); // zalogowany: imię i nazwisko z konta
+    if (!name.value && window.BnoKonto && BnoKonto.user()) name.value = BnoKonto.fullName(); // zalogowany: imię i nazwisko z konta
     const join = el('button', 'on', st && st.state === 'run' ? 'Wróć do biegu' : 'Weź udział');
     const warn = el('p', 'note', 'Przed startem widać tylko wycinek mapy z trójkątem startu i Twoją pozycję. Cała mapa z trasą pokaże się po naciśnięciu „Start zawodów” przy trójkącie; w biegu nie ma Twojej pozycji ani podpowiedzi. Punkty zalicza GPS, po kolei. Start jest tylko jeden.');
     const shareBox = el('label', 'sharebox'), share = el('input');

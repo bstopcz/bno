@@ -204,6 +204,9 @@
   }
   .badge.ended { opacity: 0.6; }
   .kontobtn { margin-left: auto; flex: none; max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font: 600 14px var(--body, inherit); cursor: pointer; }
+  .konto label.f { display: block; margin: 10px 0 0; font-size: 13px; color: var(--muted); } .konto label.f input, .konto label.f textarea { display: block; width: 100%; margin-top: 4px; }
+  .konto .who { margin: 0; font: 700 26px/1.1 var(--display); } .konto .stats { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 10px 0; } .konto .stats b { display: block; font: 700 22px/1 var(--display); color: var(--accent); }
+  td small.club { color: var(--muted); }
   .konto { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin: 0 0 16px; background: var(--surface); } .konto h3 { margin: 0 0 6px; }
   .footlinks { display: block; margin-top: 8px; } .footlinks a { color: var(--muted); }
   .sharebox { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--muted); } .sharebox input { width: auto; margin: 0; }
@@ -327,6 +330,7 @@
       <button id="tabbtn-live" data-tab="live">Na żywo</button>
       <button id="tabbtn-replay" data-tab="replay">Analiza</button>
       <button id="tabbtn-cal" data-tab="cal">Kalendarz</button>
+      <button id="tabbtn-profile" data-tab="profile" style="display:none" tabindex="-1" aria-hidden="true">Profil</button>
       <button id="tabbtn-tools" class="orgonly" aria-expanded="false" aria-controls="subnav">Narzędzia ▾</button>
     </nav>
     <nav id="subnav" class="orgonly" hidden aria-label="Narzędzia">
@@ -353,11 +357,15 @@
   </details>
 </main>
 
+<main id="tab-profile" hidden>
+  <h2>Profil</h2>
+  <section id="kontobox" class="konto" hidden></section>
+</main>
+
 <main id="tab-comp" hidden>
   <h2>Zawody</h2>
   <p class="lead">Biegi na czas ze wspólną tabelą wyników. Trasa jest ukryta do startu, punkty zalicza GPS,
      a na mapie nie ma Twojej pozycji ani podpowiedzi.</p>
-  <section id="kontobox" class="konto" hidden></section>
   <p id="comps-note" class="status">Pobieram listę zawodów…</p>
   <div id="comps"></div>
   <details>
@@ -1195,7 +1203,7 @@
 
 <script>
   (function () {
-    const TABS = ['open', 'comp', 'live', 'replay', 'cal', 'routes', 'info', 'build', 'mapgen', 'gen'];
+    const TABS = ['open', 'comp', 'live', 'replay', 'cal', 'profile', 'routes', 'info', 'build', 'mapgen', 'gen'];
     const TOOLS = ['routes', 'info', 'build', 'mapgen', 'gen'], toolsBtn = document.getElementById('tabbtn-tools'), subnav = document.getElementById('subnav');
     let toolsOpen = false, current = 'open';
     const syncTools = (name) => {
@@ -1243,6 +1251,7 @@
     window.CALLS.push(method + ' ' + path + (tok ? ' [auth]' : ''));
     const res = (ok, body) => ({ ok, status: ok ? 200 : 401, json: async () => body });
     if (path.startsWith('biegacze/')) { if (window.DENY_HIST || tok !== 'TOK1' || !path.startsWith('biegacze/UID1/')) return res(false, null); }
+    if (method === 'GET' && path in window.DB) return res(true, window.DB[path]);
     if (method === 'GET') { const pre = path + '/', out = {}; for (const k in window.DB) if (k.startsWith(pre)) out[k.slice(pre.length)] = window.DB[k]; return res(true, Object.keys(out).length ? out : null); }
     const body = JSON.parse(o.body);
     if (body.u && (window.DENY_U || tok !== 'TOK1')) return res(false, null);
@@ -1313,8 +1322,20 @@ setTimeout(async () => { const p = document.createElement('pre'); p.id = 'simlog
   log('8 baza bez regul kont: wynik wyslany ' + BnoZawody.load('zawD').sent + ' hist ' + BnoZawody.load('zawD').hist);
   window.DENY_HIST = false; const n = await BnoKonto.syncLocal();
   log('  po naprawie regul dopisane: ' + n + ' | hist ' + BnoZawody.load('zawD').hist + ' | powtorka: ' + await BnoKonto.syncLocal());
-  box.querySelectorAll('button')[0].click(); await wait(500);
-  log('9 wylogowany: ' + txt().slice(0, 60) + ' | konto ' + localStorage.getItem('bno-konto') + ' | token ' + await BnoKonto.token());
+  const btn = (t) => [...box.querySelectorAll('button')].find((b) => b.textContent === t), inp = () => [...box.querySelectorAll('label.f input, label.f textarea')];
+  log('P1 formularz otwarty (brak danych): ' + box.querySelector('details').open + ' | podpowiedz z Google: ' + inp().slice(0, 2).map((i) => i.value).join(' / ') + ' | naglowek: ' + box.querySelector('.who').textContent + ' | przycisk: ' + $('kontobtn').textContent);
+  const vals = ['Bartek', 'Biegacz', 'BKS Wataha', 'Dziekanów', 'Lubię sprinty.']; inp().forEach((i, n) => { i.value = vals[n]; });
+  btn('Zapisz dane').click(); await wait(500);
+  log('P2 zapisane: ' + JSON.stringify(DB['biegacze/UID1/profil']) + ' | naglowek: ' + box.querySelector('.who').textContent + ' · ' + box.querySelector('.facts').textContent + ' | przycisk: ' + $('kontobtn').textContent + ' | imie do zawodow: ' + BnoKonto.fullName());
+  log('   statystyki: ' + [...box.querySelectorAll('.stats div')].map((d) => d.textContent).join(' | '));
+  CALLS.length = 0; await BnoZawody.finish('zawE', { n: 'Bartek Biegacz', c: 'T1', t: 400000, st: 'OK', m: 0, s: [], at: 1766400000000 }, null, false, 'Zawody E'); await wait(300);
+  const re = Object.entries(DB).find(([k]) => k.startsWith('wyniki/zawE/'))[1];
+  const tb = document.createElement('div'); await BnoZawody.show ? 0 : 0; const rows = await BnoZawody.list('zawE');
+  log('P3 wynik z klubem: k=' + re.k + ' | lista: ' + rows.map((r) => r.n + ' [' + r.k + ']').join(', '));
+  localStorage.removeItem('bno-profil'); BnoKonto.mount(box); await wait(500);
+  log('P4 drugi telefon (bez kopii): ' + box.querySelector('.who').textContent + ' | formularz zwiniety: ' + !box.querySelector('details').open + ' | pola: ' + inp().map((i) => i.value).join(' / '));
+  btn('Wyloguj').click(); await wait(500);
+  log('9 wylogowany: ' + txt().slice(0, 60) + ' | profil w telefonie ' + localStorage.getItem('bno-profil') + ' | przycisk ' + $('kontobtn').textContent + ' | konto ' + localStorage.getItem('bno-konto') + ' | token ' + await BnoKonto.token());
   log('bledy: ' + JSON.stringify(window.ERRS || []));
   log('KONIEC');
  } catch (e) { log('FAIL ' + e.message + ' ' + (e.stack || '').slice(0, 300)); }

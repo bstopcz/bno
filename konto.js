@@ -35,6 +35,7 @@
         auth.onAuthStateChanged((u) => {
           user = u ? { uid: u.uid, name: u.displayName || '', email: u.email || '' } : null;
           try { if (user) localStorage.setItem(KEY, JSON.stringify(user)); else localStorage.removeItem(KEY); } catch (err) { /* nieistotne */ }
+          if (!user) { prof = null; keep(); }
           emit();
           if (user) syncLocal().catch(() => {});
           if (first) { first = false; res(); }
@@ -132,57 +133,125 @@
     t.append(thead, body); wrap.append(t);
     return wrap;
   }
+  // ---------- profil: imię, nazwisko, klub, miejscowość, kilka słów o sobie ----------
+  // W bazie: biegacze/<uid>/profil – widzi i zmienia tylko właściciel. Kopia w telefonie, żeby dane były pod ręką bez internetu.
+  const PKEY = 'bno-profil';
+  const FIELDS = [['imie', 'Imię', 30], ['nazwisko', 'Nazwisko', 40], ['klub', 'Klub', 40], ['miasto', 'Miejscowość', 40], ['o', 'O mnie', 300]];
+  const clean = (p) => { const o = {}; for (const [f, , max] of FIELDS) o[f] = String((p && p[f]) || '').trim().slice(0, max); return o; };
+  let prof = null;
+  try { const c = JSON.parse(localStorage.getItem(PKEY)); if (c && user && c.uid === user.uid) prof = clean(c); } catch (err) { /* brak kopii */ }
+  const keep = () => { try { if (prof && user) localStorage.setItem(PKEY, JSON.stringify(Object.assign({ uid: user.uid }, prof))); else localStorage.removeItem(PKEY); } catch (err) { /* nieistotne */ } };
+  const profile = () => (user && prof ? Object.assign({}, prof) : null);
+  const fullName = () => { const p = profile(); const n = p ? (p.imie + ' ' + p.nazwisko).trim() : ''; return (n || (user && user.name) || '').slice(0, 40); };
+  async function loadProfile() {
+    const t = await token();
+    if (!t || !base()) return profile();
+    const r = await fetch(`${base()}/biegacze/${user.uid}/profil.json?auth=${encodeURIComponent(t)}`, { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const data = await r.json();
+    if (data) { prof = clean(data); keep(); }
+    return profile();
+  }
+  async function saveProfile(p) {
+    const t = await token();
+    if (!t || !base()) throw new Error('Brak połączenia z kontem.');
+    const next = clean(p);
+    const r = await fetch(`${base()}/biegacze/${user.uid}/profil.json?auth=${encodeURIComponent(t)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(next) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    prof = next; keep();
+    return profile();
+  }
+
   function mount(box) {
     if (!box) return;
-    if (!available()) { box.hidden = true; return; }
+    if (!available()) { box.hidden = false; box.replaceChildren(mk('p', 'Konta nie są w tej wersji apki włączone.', 'note')); return; }
     box.hidden = false;
-    let shown = 0;
+    let shown = 0, lastUid = user ? user.uid : null;
     const render = () => {
       const my = ++shown;
+      if ((user ? user.uid : null) !== lastUid) { lastUid = user ? user.uid : null; prof = null; if (!user) keep(); } // inne konto: nie pokazujemy cudzych danych
       box.replaceChildren();
-      box.append(mk('h3', 'Konto'));
       if (!user) {
-        box.append(mk('p', 'Zaloguj się, żeby Twoje starty w zawodach zapisywały się na koncie i były widoczne na każdym urządzeniu. Bez logowania wszystko działa jak dotąd.', 'note'));
+        box.append(mk('h3', 'Konto'));
+        box.append(mk('p', 'Zaloguj się, żeby mieć swój profil (imię, nazwisko, klub) i historię startów w zawodach na każdym urządzeniu. Bez logowania treningi i zawody działają jak dotąd.', 'note'));
         const row = mk('div', null, 'tools'), b = mk('button', 'Zaloguj się przez Google'); b.className = 'on';
         b.addEventListener('click', () => { b.disabled = true; b.textContent = 'Loguję…'; login().catch(() => {}).finally(() => { if (my === shown) render(); }); });
         row.append(b); box.append(row);
         if (note) box.append(mk('p', note, 'status'));
         return;
       }
-      box.append(mk('p', 'Zalogowany: ' + (user.name || user.email || 'konto Google') + (user.name && user.email ? ' (' + user.email + ')' : ''), 'facts'));
-      const row = mk('div', null, 'tools'), out = mk('button', 'Wyloguj');
-      out.addEventListener('click', () => { out.disabled = true; logout().catch(() => {}); });
-      row.append(out); box.append(row);
-      box.append(mk('p', 'W bazie klubu zapisujemy tylko identyfikator konta i listę Twoich startów – widzisz ją tylko Ty. Adresu e-mail tam nie ma.', 'note'));
+      // nagłówek profilu
+      const who = mk('p', fullName() || 'Biegacz', 'who'), sub = mk('p', '', 'facts');
+      const head = () => { who.textContent = fullName() || 'Biegacz'; const p = profile() || {}; sub.textContent = [p.klub, p.miasto].filter(Boolean).join(' · ') || 'Uzupełnij swoje dane poniżej.'; about.textContent = p.o || ''; about.hidden = !p.o; };
+      const about = mk('p', '', 'note');
+      const stats = mk('div', null, 'stats');
+      box.append(who, sub, about, stats);
+      // formularz
+      const det = document.createElement('details'), sum = mk('summary', 'Moje dane'), inputs = {};
+      det.append(sum);
+      for (const [f, label, max] of FIELDS) {
+        const l = mk('label', label, 'f'), i = document.createElement(f === 'o' ? 'textarea' : 'input');
+        if (f !== 'o') i.type = 'text'; else i.rows = 3;
+        i.maxLength = max; i.autocomplete = f === 'imie' ? 'given-name' : f === 'nazwisko' ? 'family-name' : 'off';
+        inputs[f] = i; l.append(i); det.append(l);
+      }
+      const fill = () => { const p = profile() || {}; for (const [f] of FIELDS) inputs[f].value = p[f] || ''; if (!p.imie && !p.nazwisko && user.name) { const parts = user.name.split(' '); inputs.imie.value = parts[0] || ''; inputs.nazwisko.value = parts.slice(1).join(' '); } };
+      const srow = mk('div', null, 'tools'), sv = mk('button', 'Zapisz dane'), sst = mk('p', '', 'status'); sv.className = 'on';
+      sv.addEventListener('click', () => {
+        const p = {}; for (const [f] of FIELDS) p[f] = inputs[f].value;
+        sv.disabled = true; sst.textContent = 'Zapisuję…';
+        saveProfile(p).then(() => { if (my !== shown) return; sst.textContent = 'Zapisane.'; head(); emit2(); })
+          .catch(() => { if (my === shown) sst.textContent = 'Nie udało się zapisać (brak internetu?). Spróbuj ponownie.'; })
+          .finally(() => { sv.disabled = false; });
+      });
+      srow.append(sv); det.append(srow, sst);
+      det.append(mk('p', 'Imię i nazwisko podpowiadają się przy starcie w zawodach, a klub pokazuje się w tabeli wyników obok nazwiska. Pozostałe dane widzisz tylko Ty.', 'note'));
+      box.append(det);
+      fill(); head();
+      if (!profile()) det.open = true;
+      loadProfile().then(() => { if (my !== shown) return; fill(); head(); det.open = !(profile() && (profile().imie || profile().nazwisko)); }).catch(() => {});
+      // starty
+      box.append(mk('h3', 'Moje starty'));
       const st = mk('p', 'Pobieram Twoje starty…', 'status'); box.append(st);
+      const stat = (v, label) => { const d = mk('div'); d.append(mk('b', v), document.createTextNode(label)); return d; };
       history().then((rows) => {
         if (my !== shown) return;
         if (!rows) { st.textContent = 'Historia startów pokaże się, gdy będzie internet.'; return; }
         if (!rows.length) { st.textContent = 'Nie masz jeszcze startów zapisanych na koncie. Pojawią się tu po pierwszym biegu w zawodach.'; return; }
-        const ok = rows.filter((r) => r.st === 'OK').length;
-        st.textContent = 'Twoje starty: ' + rows.length + ', ukończone: ' + ok + '.';
+        const ok = rows.filter((r) => r.st === 'OK');
+        stats.append(stat(String(rows.length), 'starty'), stat(String(ok.length), 'ukończone'), stat(mmss(ok.reduce((a, r) => a + r.t, 0)), 'łączny czas ukończonych'), stat(day(rows[rows.length - 1].at), 'pierwszy start'));
+        st.textContent = 'Od najnowszego:';
         box.append(historyTable(rows));
-      }).catch(() => { if (my === shown) st.textContent = 'Nie udało się pobrać historii startów (brak internetu albo baza nie ma jeszcze reguł dla kont).'; });
+      }).catch(() => { if (my === shown) st.textContent = 'Nie udało się pobrać historii startów (brak internetu).'; });
+      // konto
+      const foot = mk('div', null, 'tools'), out = mk('button', 'Wyloguj');
+      out.addEventListener('click', () => { out.disabled = true; logout().catch(() => {}); });
+      box.append(mk('h3', 'Konto'), mk('p', 'Zalogowany przez Google: ' + (user.email || user.name || ''), 'facts'));
+      foot.append(out); box.append(foot);
+      box.append(mk('p', 'W bazie klubu zapisujemy identyfikator konta, dane z profilu i listę Twoich startów. Adresu e-mail tam nie ma.', 'note'));
     };
     subs.push(render);
     render();
     init().catch(() => {});
   }
+  const psubs = [];
+  const emit2 = () => { for (const f of psubs) { try { f(); } catch (err) { /* jw. */ } } };
 
   // Przycisk w nagłówku: niezalogowany – od razu logowanie; zalogowany – imię i przejście do karty konta w Zawodach.
   function button(b) {
     if (!b || !available()) return;
     b.hidden = false;
-    const show = () => { b.disabled = false; b.textContent = user ? (user.name || user.email || 'Konto').split(' ')[0] : 'Zaloguj się'; b.title = user ? 'Twoje konto i starty' : 'Zaloguj się przez Google'; };
-    const open = () => { const t = document.getElementById('tabbtn-comp'), box = document.getElementById('kontobox'); if (t) t.click(); if (box) box.scrollIntoView({ block: 'start' }); };
+    const show = () => { b.disabled = false; b.textContent = user ? (fullName() || user.email || 'Profil').split(' ')[0] : 'Zaloguj się'; b.title = user ? 'Twoje konto i starty' : 'Zaloguj się przez Google'; };
+    const open = () => { const t = document.getElementById('tabbtn-profile'); if (t) t.click(); window.scrollTo(0, 0); };
     b.addEventListener('click', () => {
       if (user) { open(); return; }
       b.disabled = true; b.textContent = 'Loguję…';
       login().catch(() => { open(); }).finally(show); // komunikat o nieudanym logowaniu jest w karcie konta
     });
-    subs.push(show);
+    subs.push(show); psubs.push(show);
     show();
+    if (user) loadProfile().then(show).catch(() => {});
   }
 
-  window.BnoKonto = { button, available, init, login, logout, token, user: () => user, onChange: (f) => { subs.push(f); }, record, history, syncLocal, mount, historyTable };
+  window.BnoKonto = { profile, fullName, loadProfile, saveProfile, button, available, init, login, logout, token, user: () => user, onChange: (f) => { subs.push(f); }, record, history, syncLocal, mount, historyTable };
 })();
