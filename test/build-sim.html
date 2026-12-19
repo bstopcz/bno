@@ -49,6 +49,8 @@
   nav button { flex: none; }
   nav button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--muted);
                padding: 10px 12px; min-height: 44px; font: 600 17px/1 var(--display); letter-spacing: 0.06em; text-transform: uppercase; }
+  @media (max-width: 620px) { nav:not(#subnav) { flex-wrap: wrap; gap: 0; } nav:not(#subnav) button { flex: 1 1 30%; padding: 8px 4px; min-height: 40px; font-size: 15px; } }
+  #subnav { border-top: 1px solid var(--line); } #subnav button { font-size: 0.88em; padding-top: 8px; padding-bottom: 8px; }
   nav button.on { background: none; color: var(--fg); border-bottom-color: var(--accent); }
 
   main { max-width: 1000px; margin: 0 auto; padding-block: 14px 28px;
@@ -206,6 +208,7 @@
   .rp-sw { width: 12px; height: 12px; border-radius: 50%; flex: none; }
   .rp-run button { border: 0; background: none; padding: 6px 4px; min-height: 0; font-size: 14px; color: var(--fg); } .rp-run .rp-solo { color: var(--accent); font-weight: 700; padding-right: 8px; }
   .card.linked { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+  details > p.note { margin-inline: 14px; }
   .orgrow { padding: 12px 0; border-top: 1px solid var(--line); } .orgrow:first-child { border-top: 0; } .orgrow .tools { margin: 8px 0 6px; } .orgrow .note { margin: 0; min-height: 1em; }
   #trainings, #comps { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); margin-bottom: 4px; }
   .card { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
@@ -311,6 +314,9 @@
       <button id="tabbtn-live" data-tab="live">Na żywo</button>
       <button id="tabbtn-replay" data-tab="replay">Analiza</button>
       <button id="tabbtn-cal" data-tab="cal">Kalendarz</button>
+      <button id="tabbtn-tools" aria-expanded="false" aria-controls="subnav">Narzędzia ▾</button>
+    </nav>
+    <nav id="subnav" hidden aria-label="Narzędzia">
       <button id="tabbtn-routes" data-tab="routes">Warianty</button>
       <button id="tabbtn-info" data-tab="info">Założenia</button>
       <button id="tabbtn-build" data-tab="build">Budowa tras</button>
@@ -1173,15 +1179,28 @@
 <script>
   (function () {
     const TABS = ['open', 'comp', 'live', 'replay', 'cal', 'routes', 'info', 'build', 'mapgen', 'gen'];
+    const TOOLS = ['routes', 'info', 'build', 'mapgen', 'gen'], toolsBtn = document.getElementById('tabbtn-tools'), subnav = document.getElementById('subnav');
+    let toolsOpen = false, current = 'open';
+    const syncTools = (name) => {
+      current = name;
+      subnav.hidden = !toolsOpen;
+      toolsBtn.classList.toggle('on', TOOLS.includes(name));
+      toolsBtn.setAttribute('aria-expanded', String(toolsOpen));
+      toolsBtn.textContent = toolsOpen ? 'Narzędzia ▴' : 'Narzędzia ▾';
+    };
+    toolsBtn.addEventListener('click', () => { toolsOpen = !toolsOpen; syncTools(current); window.dispatchEvent(new Event('resize')); });
     const show = (name) => {
       for (const t of TABS) {
         document.getElementById('tab-' + t).hidden = t !== name;
         document.getElementById('tabbtn-' + t).classList.toggle('on', t === name);
       }
+      // narzędzia (dla układających trasy i map) są w drugim pasku, otwieranym przyciskiem "Narzędzia"
+      if (TOOLS.includes(name)) toolsOpen = true;
+      syncTools(name);
       try { localStorage.setItem('bno-tab', name); } catch (e) { /* nieistotne */ }
       window.dispatchEvent(new Event('resize')); // mapa wczytana w tle dopasuje się do okna, gdy zakładka się pojawi
     };
-    for (const b of document.querySelectorAll('nav button')) b.addEventListener('click', () => show(b.dataset.tab));
+    for (const b of document.querySelectorAll('nav button[data-tab]')) b.addEventListener('click', () => { if (!TOOLS.includes(b.dataset.tab)) toolsOpen = false; show(b.dataset.tab); });
     let start = 'open';
     try { const saved = localStorage.getItem('bno-tab'); if (TABS.includes(saved)) start = saved; } catch (e) { /* jw. */ }
     show(start);
