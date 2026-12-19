@@ -375,7 +375,9 @@
        w czasie trwania zawodów; liczy się czas od własnego startu do mety.</p>
     <ol>
       <li>Wpisz imię i nazwisko i naciśnij „Weź udział”. Otworzy się mapa z samym trójkątem startu – trasy jeszcze nie widać.</li>
-      <li>Przed startem widzisz tylko mały wycinek mapy z trójkątem startu i swoją pozycję, żeby do niego dojść. Włącz GPS, podejdź do trójkąta i naciśnij „Start zawodów”. Dopiero wtedy pokazuje się cała mapa z trasą i rusza zegar. Start jest tylko jeden.</li>
+      <li>Przed startem widzisz tylko mały wycinek mapy z trójkątem startu i swoją pozycję, żeby do niego dojść. Włącz GPS, podejdź do trójkąta i naciśnij „Start zawodów”. Dopiero wtedy pokazuje się cała mapa z trasą i rusza zegar. Start jest tylko jeden na osobę.</li>
+      <li>Zawody wymagają konta Google i internetu w chwili startu: start zapisuje się w bazie z czasem serwera. Przy zawodach z ukrytą mapą dopiero wtedy pobiera się mapa.</li>
+      <li>W czasie biegu organizator widzi, przy którym punkcie jesteś i gdzie ostatnio był Twój telefon – dla bezpieczeństwa.</li>
       <li>W biegu na mapie nie ma Twojej pozycji ani żadnych podpowiedzi. Punkty zalicza wyłącznie GPS, po kolei, i tylko z właściwej strony płotu czy muru.
           Zaliczenie potwierdza sygnał i wibracja.</li>
       <li>Jeśli punktu nie możesz zaliczyć, „Pomiń punkt (NKL)” pozwala biec dalej, ale wynik będzie poza klasyfikacją.
@@ -1256,8 +1258,8 @@
     if (method === 'GET' && path in window.DB) return res(true, window.DB[path]);
     if (method === 'GET') { const pre = path + '/', out = {}; for (const k in window.DB) if (k.startsWith(pre)) out[k.slice(pre.length)] = window.DB[k]; return res(true, Object.keys(out).length ? out : null); }
     const body = JSON.parse(o.body);
-    if (body.u && (window.DENY_U || tok !== 'TOK1')) return res(false, null);
-    window.DB[path + (method === 'POST' ? '/k' + Object.keys(window.DB).length : '')] = body; return res(true, {});
+    if (body && body.u && (window.DENY_U || tok !== 'TOK1')) return res(false, null);
+    window.DB[path + (method === 'POST' ? '/k' + Object.keys(window.DB).length : '')] = body; return res(true, body);
   };
 })();
 </script>
@@ -1275,6 +1277,7 @@
 <script src="../zawody-config.js"></script>
 <script>BnoZawodyCfg.baza = 'https://mock.test'; BnoZawodyCfg.firebase = { apiKey: 'test' };</script>
 <script src="../konto.js"></script>
+<script src="../tajne.js"></script>
 <script src="../zawody.js"></script>
 <script>if (window.BnoKonto) { BnoKonto.mount(document.getElementById('kontobox')); BnoKonto.button(document.getElementById('kontobtn')); }</script>
 <script src="../live.js"></script>
@@ -1299,8 +1302,8 @@ setTimeout(async () => { const p = document.createElement('pre'); p.id = 'simlog
   for (const k of Object.keys(localStorage)) if (k.startsWith('bno-zawody:') || k === 'bno-konto') localStorage.removeItem(k);
   log('1 niezalogowany: karta widoczna ' + !box.hidden + ' | ' + txt());
   // start sprzed zalogowania, wysłany bez konta
-  await BnoZawody.finish('zawA', { n: 'Jan', c: 'T1', t: 600000, st: 'OK', m: 0, s: [], at: 1766000000000 }, null, false, 'Zawody A');
-  log('2 wynik bez konta: ' + CALLS.join(', ') + ' | u w bazie: ' + Object.values(DB).some((v) => v.u));
+  const e0 = await BnoZawody.finish('zawA', { n: 'Jan', c: 'T1', t: 600000, st: 'OK', m: 0, s: [], at: 1766000000000 }, null, false, { title: 'Zawody A', km: 2.5 }).then(() => 'wyslany', (e) => e.message);
+  log('2 wynik bez konta: ' + e0 + ' | zapytania: ' + CALLS.join(', ') + ' | czeka w telefonie: ' + (BnoZawody.load('zawA').sent === false));
   CALLS.length = 0;
   window.POPUP_FAIL = 'auth/popup-closed-by-user'; box.querySelector('button').click(); await wait(300);
   log('3 przerwane logowanie: ' + txt());
@@ -1318,7 +1321,7 @@ setTimeout(async () => { const p = document.createElement('pre'); p.id = 'simlog
   CALLS.length = 0; window.DENY_U = true;
   await BnoZawody.finish('zawC', { n: 'Jan', c: 'T1', t: 300000, st: 'OK', m: 0, s: [], at: 1766200000000 }, null, false, 'Zawody C'); await wait(300);
   const rc = Object.entries(DB).filter(([k]) => k.startsWith('wyniki/zawC/'));
-  log('7 baza odrzuca pole u: wynikow ' + rc.length + ' u=' + rc[0][1].u + ' sent=' + BnoZawody.load('zawC').sent + ' | ' + CALLS.filter((c) => c.includes('wyniki')).join(', '));
+  log('7 baza odrzuca wynik (drugi start): w bazie ' + rc.length + ' | sent=' + BnoZawody.load('zawC').sent + ' rejected=' + BnoZawody.load('zawC').rejected + ' | ' + CALLS.filter((c) => c.includes('wyniki')).join(', '));
   window.DENY_U = false; window.DENY_HIST = true; CALLS.length = 0;
   await BnoZawody.finish('zawD', { n: 'Jan', c: 'T1', t: 300000, st: 'DNF', m: 0, s: [], at: 1766300000000 }, null, false, 'Zawody D'); await wait(300);
   log('8 baza bez regul kont: wynik wyslany ' + BnoZawody.load('zawD').sent + ' hist ' + BnoZawody.load('zawD').hist);

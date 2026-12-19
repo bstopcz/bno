@@ -253,8 +253,52 @@
   }
 
   // ---------- panel organizatora ----------
+  const ago = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 90 ? s + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : Math.round(s / 3600) + ' h'; };
+  const clock = (ms) => { const t = Math.max(0, Math.round(ms / 1000)), m = Math.floor(t / 60); return (m >= 60 ? Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') : m) + ':' + String(t % 60).padStart(2, '0'); };
+  // Tabela "na żywo": kto biegnie, przy którym punkcie, od ilu minut i kiedy ostatnio odezwał się telefon.
+  function liveTable(rows, now) {
+    const wrap = mk('div', null, 'tablewrap'), t = mk('table'), head = mk('tr'), body = mk('tbody');
+    for (const h of ['Zawodnik', 'Trasa', 'Stan', 'Czas biegu', 'Ostatni sygnał', 'Pozycja']) head.append(mk('th', h));
+    const thead = mk('thead'); thead.append(head);
+    for (const r of rows) {
+      const tr = mk('tr'), done = r.st === 'done', quiet = !done && now - r.up > 5 * 60000;
+      tr.append(mk('td', r.n), mk('td', r.c || '–'), mk('td', done ? 'na mecie' : `biegnie na punkt ${Math.max(1, r.i)} z ${r.k}`), mk('td', done ? '–' : clock(now - r.t0)), mk('td', ago(now - r.up) + ' temu' + (quiet ? ' ⚠' : '')));
+      const pos = mk('td');
+      if (isFinite(r.la) && isFinite(r.lo) && r.la != null) { const a = mk('a', 'mapa'); a.href = 'https://www.google.com/maps?q=' + r.la + ',' + r.lo; a.target = '_blank'; a.rel = 'noopener'; pos.append(a); } else pos.textContent = '–';
+      tr.append(pos);
+      if (quiet) tr.className = 'worst';
+      body.append(tr);
+    }
+    t.append(thead, body); wrap.append(t);
+    return wrap;
+  }
+  // Narzędzie: paczka zawodów z "Generacji danych" -> tajna część do bazy + jawna paczka do opublikowania.
+  function secretTool(box) {
+    const c = mk('div', null, 'orgrow'), info = mk('p', '', 'note'), row = mk('div', null, 'tools'), file = document.createElement('input'), btn = mk('button', 'Ukryj mapę zawodów: wybierz paczkę ZIP');
+    file.type = 'file'; file.accept = '.zip,application/zip'; file.hidden = true;
+    c.append(mk('b', 'Zawody z ukrytą mapą'), mk('p', 'Wybierz paczkę ZIP z zakładki „Generacja danych”. Pełna mapa z trasami trafi do bazy (zawodnik dostanie ją dopiero po starcie), a Ty pobierzesz jawną paczkę do opublikowania na stronie: obraz z samym wycinkiem przy starcie i opis zawodów bez tras.', 'note'));
+    btn.addEventListener('click', () => file.click());
+    file.addEventListener('change', async () => {
+      const f = file.files[0]; file.value = '';
+      if (!f) return;
+      btn.disabled = true; info.textContent = 'Przygotowuję…';
+      try {
+        const parts = await BnoTajne.split(await BnoTajne.unzip(f));
+        info.textContent = 'Wysyłam mapę do bazy…';
+        await BnoTajne.upload(parts.id, parts.secret);
+        const zip = await BnoMapGenUi.zipStore(parts.pub);
+        download(parts.id + '-jawna.zip', zip);
+        info.textContent = `Gotowe. Mapa zawodów „${parts.entry.nazwa}” jest w bazie, a pobrana paczka ${parts.id}-jawna.zip nadaje się do opublikowania na stronie (zamiast pierwotnej).`;
+      } catch (err) { info.textContent = err && err.denied ? 'Baza odmówiła zapisu. Zaloguj się kontem organizatora (identyfikator konta musi być wpisany w bazie w gałęzi „organizatorzy”).' : 'Nie udało się: ' + (err && err.message); }
+      btn.disabled = false;
+    });
+    row.append(btn, file); c.append(row, info);
+    box.append(c);
+  }
   function panel(box, comps) {
+    if (box._live) { clearInterval(box._live); box._live = null; }
     box.replaceChildren();
+    if (window.BnoTajne) secretTool(box);
     if (!comps.length) { box.append(mk('p', 'Nie ma jeszcze żadnych zawodów.', 'note')); return; }
     for (const t of comps) {
       const c = mk('div', null, 'orgrow'), info = mk('p', '', 'note'), row = mk('div', null, 'tools');
@@ -263,7 +307,7 @@
       const fetchRows = async () => { const rows = await BnoZawody.list(t.id); if (rows == null) throw new Error('Wspólna tabela wyników nie jest podłączona.'); return rows; };
       const guard = (btn, fn) => btn.addEventListener('click', async () => {
         btn.disabled = true;
-        try { await fn(); } catch (err) { info.textContent = err && /podłączona|obrazu/.test(err.message) ? err.message : 'Nie udało się. Sprawdź połączenie z internetem i spróbuj ponownie.'; }
+        try { await fn(); } catch (err) { info.textContent = err && err.denied ? 'Baza odmówiła dostępu. Zaloguj się kontem organizatora.' : err && /podłączona|obrazu|Zaloguj|mapy/.test(err.message) ? err.message : 'Nie udało się. Sprawdź połączenie z internetem i spróbuj ponownie.'; }
         btn.disabled = false;
       });
       guard(count, async () => {
@@ -285,15 +329,28 @@
         info.textContent = 'Przygotowuję paczkę…';
         let rows = [];
         try { rows = (await BnoZawody.list(t.id)) || []; } catch (err) { /* bez internetu do bazy: paczka bez wyników */ }
-        const p = await liveloxPack(t, rows);
+        const p = await liveloxPack(window.BnoTajne ? await BnoTajne.entry(t) : t, rows);
         download(p.name, p.blob);
         info.textContent = `Pobrano ${p.name}: mapa, trasy${rows.length ? ` i ${rows.length} wyników` : ' (wyników jeszcze nie ma)'}. Instrukcja jest w pliku CZYTAJ.txt w paczce.`;
       });
       row.append(count, link, cs, lx);
-      c.append(row, info);
+      const liveBox = mk('div');
+      if (window.BnoTajne) {
+        const lv = mk('button', 'Na żywo');
+        const load = async () => { const rows = await BnoTajne.live(t.id), now = Date.now(); liveBox.replaceChildren(rows.length ? liveTable(rows, now) : mk('p', 'Nikt jeszcze nie wystartował (albo telefony zawodników nie mają zasięgu).', 'note')); info.textContent = 'Stan z ' + new Date(now).toLocaleTimeString('pl-PL') + ' – odświeża się co 20 s. ⚠ = brak sygnału od ponad 5 minut.'; };
+        guard(lv, async () => { await load(); if (box._live) clearInterval(box._live); box._live = setInterval(() => { if (!liveBox.isConnected) { clearInterval(box._live); box._live = null; return; } load().catch(() => {}); }, 20000); });
+        row.append(lv);
+        if (t.tajne) {
+          const op = mk('button', 'Odkryj mapę dla wszystkich');
+          BnoTajne.isOpen(t.id).then((on) => { op.dataset.on = on ? '1' : ''; op.textContent = on ? 'Ukryj mapę z powrotem' : 'Odkryj mapę dla wszystkich'; });
+          guard(op, async () => { const on = !op.dataset.on; await BnoTajne.setOpen(t.id, on); op.dataset.on = on ? '1' : ''; op.textContent = on ? 'Ukryj mapę z powrotem' : 'Odkryj mapę dla wszystkich'; info.textContent = on ? 'Mapa i trasy są teraz widoczne dla wszystkich (odtwarzanie biegów, trening po zawodach).' : 'Mapa jest znowu ukryta – widzą ją tylko ci, którzy wystartowali.'; });
+          row.append(op);
+        }
+      }
+      c.append(row, info, liveBox);
       box.append(c);
     }
   }
 
-  window.BnoOrg = { headerSize, csv, iofCourses, iofResults, worldFile, kml, utm, liveloxPack, ranking, rankingTable, cycleCard, panel, linkTo };
+  window.BnoOrg = { liveTable, headerSize, csv, iofCourses, iofResults, worldFile, kml, utm, liveloxPack, ranking, rankingTable, cycleCard, panel, linkTo };
 })();

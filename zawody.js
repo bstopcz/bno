@@ -47,12 +47,12 @@
   // ---------- baza ----------
   async function send(id, res) {
     if (!base()) throw new Error('brak bazy');
-    const post = (body, q) => fetch(`${base()}/wyniki/${safe(id)}.json${q}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    // zalogowany zawodnik: wynik dostaje identyfikator konta (u). Gdy baza takiego zapisu nie przyjmie, wynik idzie jak dotąd, bez konta.
+    // Wynik idzie pod identyfikator konta (jeden wynik na osobę); baza przyjmie go tylko, gdy zawodnik ma zapisany start.
     const k = window.BnoKonto, me = k && k.user(), tok = me ? await k.token() : null;
-    const club = me && k.profile() ? k.profile().klub : '';
-    if (tok) { const a = await post(Object.assign({}, res, { u: me.uid }, club ? { k: club } : {}), '?auth=' + encodeURIComponent(tok)); if (a.ok) return; }
-    const r = await post(res, '');
+    if (!tok) throw new Error('brak konta'); // wyśle się po zalogowaniu
+    const club = k.profile() ? k.profile().klub : '';
+    const r = await fetch(`${base()}/wyniki/${safe(id)}/${me.uid}.json?auth=${encodeURIComponent(tok)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({}, res, { u: me.uid }, club ? { k: club } : {})) });
+    if (r.status === 401 || r.status === 403) { const e = new Error('odrzucony'); e.denied = true; throw e; }
     if (!r.ok) throw new Error('HTTP ' + r.status);
   }
   async function list(id) {
@@ -155,7 +155,11 @@
   async function doFlush(id) {
     let st = load(id);
     if (!st || st.state !== 'done' || !base()) return !!(st && st.sent);
-    if (!st.sent) { await send(id, st.result); st = load(id) || st; st.sent = true; save(id, st); }
+    if (!st.sent) {
+      let rejected = false;
+      try { await send(id, st.result); } catch (err) { if (!err.denied) throw err; rejected = true; } // odrzucony: jest już wynik tej osoby albo nie ma zapisanego startu – nie ponawiamy
+      st = load(id) || st; st.sent = true; if (rejected) st.rejected = true; save(id, st);
+    }
     if (st.share && st.track && !st.trackSent) {
       try { await sendTrack(id, trackRec(st, st.track, 'apka')); st = load(id) || st; st.trackSent = true; save(id, st); } catch (err) { /* ślad wyśle się przy następnej okazji; wynik już jest */ }
     }
@@ -165,10 +169,11 @@
   // Koniec biegu: wynik do telefonu, potem do bazy.
   // title: nazwa zawodów (do historii startów na koncie)
   // track: [[lat, lon, sekundy od startu]] z apki; share: czy zawodnik zgodził się pokazać ślad innym
-  async function finish(id, result, track, share, title) {
+  async function finish(id, result, track, share, meta) {
+    const title = meta && typeof meta === 'object' ? meta.title : meta, km = meta && typeof meta === 'object' ? +meta.km || 0 : 0;
     result.d = device();
     const p = track && track.length > 1 ? encode(track) : '';
-    save(id, { state: 'done', result, title: title || '', sent: false, track: p.length <= 180000 ? p : '', share: !!share, trackSent: false });
+    save(id, { state: 'done', result, title: title || '', km, sent: false, track: p.length <= 180000 ? p : '', share: !!share, trackSent: false });
     return flush(id);
   }
 
@@ -231,7 +236,7 @@
   }
   // Tabela wyników zawodów w podanym pudełku (osobno dla każdej trasy, gdy jest ich kilka).
   async function show(box, id) {
-    const st = load(id), mine = st && st.state === 'done' ? st.result : null;
+    const st0 = load(id), mine = st0 && st0.state === 'done' && !st0.rejected ? st0.result : null;
     box.replaceChildren(mk('h3', 'Wyniki zawodów'));
     if (!base()) {
       box.append(mk('p', 'Wspólna tabela wyników nie jest jeszcze podłączona. Twój wynik jest zapisany w tym telefonie' + (mine ? ` (${mine.st === 'DNF' ? 'bieg nieukończony' : mmss(mine.t)}).` : '.'), 'note'));
@@ -243,9 +248,11 @@
     try {
       let late = false;
       try { await flush(id); } catch (err) { late = true; }
+      const now = load(id);
+      if (now && now.rejected) box.append(mk('p', 'Baza nie przyjęła wyniku z tego biegu: na Twoim koncie jest już wynik w tych zawodach albo start nie został zapisany. Liczy się pierwszy bieg.', 'status'));
       const rows = await list(id);
       if (mine && !rows.some((r) => r.d === mine.d && r.at === mine.at)) rows.push(mine);
-      info.textContent = late ? 'Twój wynik nie doszedł jeszcze do wspólnej tabeli (brak połączenia). Wyśle się sam, gdy otworzysz wyniki z internetem.' : rows.length ? '' : 'Nikt jeszcze nie ukończył biegu.';
+      info.textContent = late && mine ? 'Twój wynik nie doszedł jeszcze do wspólnej tabeli (brak połączenia albo nie jesteś zalogowany). Wyśle się sam, gdy otworzysz wyniki z internetem i kontem.' : rows.length ? '' : 'Nikt jeszcze nie ukończył biegu.';
       const names = [...new Set(rows.map((r) => r.c || ''))].sort();
       for (const c of names) {
         if (names.length > 1) box.append(mk('h4', 'Trasa ' + (c || 'bez nazwy')));

@@ -14,6 +14,9 @@
   let auth = null, ready = null, note = '';
   let user = null; // { uid, name, email }
   try { const c = JSON.parse(localStorage.getItem(KEY)); if (c && c.uid) user = c; } catch (err) { /* brak zapamiętanego konta */ }
+  // Strony testowe (folder test/) mogą podać gotowego zawodnika i wtedy nie łączą się z logowaniem Google.
+  const TEST = /\/test\//.test(location.pathname) && window.BNO_TEST_USER ? window.BNO_TEST_USER : null;
+  if (TEST) user = { uid: TEST.uid, name: TEST.name || '', email: '' };
   const subs = [];
   const emit = () => { for (const f of subs) { try { f(user); } catch (err) { /* jeden odbiorca nie psuje reszty */ } } };
 
@@ -23,6 +26,7 @@
     document.head.append(s);
   });
   function init() {
+    if (TEST) return Promise.resolve();
     if (!available()) return Promise.reject(new Error('Logowanie nie jest skonfigurowane.'));
     if (ready) return ready;
     ready = (async () => {
@@ -71,6 +75,7 @@
   async function logout() { note = ''; await init(); await auth.signOut(); }
   async function token() {
     if (!user) return null;
+    if (TEST) return 'TEST';
     try { await init(); return auth.currentUser ? await auth.currentUser.getIdToken() : null; } catch (err) { return null; }
   }
 
@@ -105,7 +110,8 @@
       if (!st || st.state !== 'done' || !st.result || st.hist === user.uid) continue;
       const id = k.slice('bno-zawody:'.length), res = st.result;
       try {
-        if (!(await record({ d: id, nz: st.title || id, c: res.c || '', t: res.t, st: res.st, m: res.m || 0, at: res.at }))) break;
+        if (st.rejected) continue; // bieg, którego baza nie przyjęła, nie trafia do historii
+        if (!(await record({ d: id, nz: st.title || id, c: res.c || '', t: res.t, st: res.st, m: res.m || 0, at: res.at, km: st.km || 0 }))) break;
         let cur = null;
         try { cur = JSON.parse(localStorage.getItem(k)); } catch (err) { /* jw. */ }
         if (cur && cur.state === 'done') { cur.hist = user.uid; try { localStorage.setItem(k, JSON.stringify(cur)); } catch (err) { /* pełna pamięć: dopiszemy ponownie, wpis ma stały klucz */ } }
@@ -120,18 +126,53 @@
   const mk = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
   const mmss = (ms) => { const t = Math.max(0, Math.round(ms / 1000)), m = Math.floor(t / 60); return (m >= 60 ? Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') : m) + ':' + String(t % 60).padStart(2, '0'); };
   const day = (at) => { const d = new Date(at); return d.getDate() + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear(); };
+  const pace = (ms, km) => (km > 0 && ms > 0 ? mmss(ms / km) + ' /km' : '–');
   function historyTable(rows) {
     const wrap = mk('div', null, 'tablewrap'), t = mk('table'), head = mk('tr'), body = mk('tbody');
-    for (const h of ['Data', 'Zawody', 'Trasa', 'Czas', 'Wynik']) head.append(mk('th', h));
+    for (const h of ['Data', 'Zawody', 'Trasa', 'Czas', 'Wynik', 'Miejsce', 'Strata', 'Tempo']) head.append(mk('th', h));
     const thead = mk('thead'); thead.append(head);
     for (const r of rows) {
       const tr = mk('tr');
-      tr.append(mk('td', day(r.at)), mk('td', r.nz || r.d), mk('td', r.c || '–'), mk('td', mmss(r.t)),
-        mk('td', r.st === 'OK' ? 'ukończone' : r.st === 'NKL' ? 'NKL' + (r.m ? ' (bez ' + r.m + ' pkt)' : '') : 'nieukończone'));
+      tr.append(mk('td', day(r.at)), mk('td', r.nz || r.d), mk('td', r.c || '–'), mk('td', r.st === 'DNF' ? '–' : mmss(r.t)),
+        mk('td', r.st === 'OK' ? 'ukończone' : r.st === 'NKL' ? 'NKL' + (r.m ? ' (bez ' + r.m + ' pkt)' : '') : 'nieukończone'),
+        mk('td', r.place ? r.place + ' z ' + r.of : '–'), mk('td', r.place ? (r.loss > 0 ? '+' + mmss(r.loss) : 'zwycięstwo') : '–'), mk('td', r.st === 'OK' ? pace(r.t, r.km) : '–'));
       body.append(tr);
     }
     t.append(thead, body); wrap.append(t);
     return wrap;
+  }
+  // Miejsce i strata do zwycięzcy: z tabel wyników zawodów (najwyżej 12 ostatnich zawodów, żeby nie pobierać bez końca).
+  // Dopisuje do wierszy place, of, loss i zwraca podsumowanie.
+  async function enrich(rows, uid) {
+    const ids = [...new Set(rows.map((r) => r.d))].slice(0, 12);
+    const tabs = new Map(await Promise.all(ids.map(async (d) => { try { return [d, await BnoZawody.list(d)]; } catch (err) { return [d, null]; } })));
+    for (const r of rows) {
+      const all = tabs.get(r.d);
+      if (!all || r.st !== 'OK') continue;
+      const ok = all.filter((x) => x.st === 'OK' && (x.c || '') === (r.c || '')).sort((x, y) => x.t - y.t);
+      const i = ok.findIndex((x) => (uid && x.u === uid) || (x.at === r.at && x.t === r.t));
+      if (i < 0) continue;
+      r.place = 1 + ok.findIndex((x) => x.t === ok[i].t); r.of = ok.length; r.loss = ok[i].t - ok[0].t;
+    }
+    const ok = rows.filter((r) => r.st === 'OK'), placed = ok.filter((r) => r.place), withKm = ok.filter((r) => r.km > 0);
+    return { best: placed.length ? Math.min(...placed.map((r) => r.place)) : 0, podium: placed.filter((r) => r.place <= 3 && r.of >= 2).length, wins: placed.filter((r) => r.place === 1 && r.of >= 2).length,
+      km: withKm.reduce((a, r) => a + r.km, 0), pace: withKm.length ? withKm.reduce((a, r) => a + r.t, 0) / withKm.reduce((a, r) => a + r.km, 0) : 0 };
+  }
+  const statEl = (v, label) => { const d = mk('div'); d.append(mk('b', v), document.createTextNode(label)); return d; };
+  // Statystyki i tabela startów (własny profil i cudzy): najpierw to, co jest od ręki, potem miejsca z tabel wyników.
+  function showStarts(rows, uid, stats, host) {
+    const ok = rows.filter((r) => r.st === 'OK');
+    const base0 = () => { stats.replaceChildren(statEl(String(rows.length), 'starty'), statEl(String(ok.length), 'ukończone')); if (ok.length) stats.append(statEl(mmss(ok.reduce((a, r) => a + r.t, 0)), 'łączny czas')); };
+    base0();
+    let table = historyTable(rows); host.append(table);
+    return enrich(rows, uid).then((s) => {
+      base0();
+      if (s.best) stats.append(statEl(String(s.best), 'najlepsze miejsce'));
+      if (s.wins) stats.append(statEl(String(s.wins), 'zwycięstwa'));
+      if (s.podium) stats.append(statEl(String(s.podium), 'razy na podium'));
+      if (s.km > 0) stats.append(statEl(s.km.toFixed(1).replace('.', ','), 'km w linii'), statEl(mmss(s.pace), 'średnie tempo /km'));
+      const next = historyTable(rows); table.replaceWith(next); table = next;
+    }).catch(() => {});
   }
   // ---------- profil: imię, nazwisko, klub, miejscowość, kilka słów o sobie ----------
   // W bazie: biegacze/<uid>/profil – widzi i zmienia tylko właściciel. Kopia w telefonie, żeby dane były pod ręką bez internetu.
@@ -216,20 +257,19 @@
       // starty
       box.append(mk('h3', 'Moje starty'));
       const st = mk('p', 'Pobieram Twoje starty…', 'status'); box.append(st);
-      const stat = (v, label) => { const d = mk('div'); d.append(mk('b', v), document.createTextNode(label)); return d; };
       history().then((rows) => {
         if (my !== shown) return;
         if (!rows) { st.textContent = 'Historia startów pokaże się, gdy będzie internet.'; return; }
         if (!rows.length) { st.textContent = 'Nie masz jeszcze startów zapisanych na koncie. Pojawią się tu po pierwszym biegu w zawodach.'; return; }
-        const ok = rows.filter((r) => r.st === 'OK');
-        stats.append(stat(String(rows.length), 'starty'), stat(String(ok.length), 'ukończone'), stat(mmss(ok.reduce((a, r) => a + r.t, 0)), 'łączny czas ukończonych'), stat(day(rows[rows.length - 1].at), 'pierwszy start'));
-        st.textContent = 'Od najnowszego:';
-        box.append(historyTable(rows));
+        st.textContent = 'Od najnowszego. Tempo liczone po linii prostej między punktami.';
+        const host = mk('div'); st.after(host);
+        showStarts(rows, user.uid, stats, host);
       }).catch(() => { if (my === shown) st.textContent = 'Nie udało się pobrać historii startów (brak internetu).'; });
       // konto
       const foot = mk('div', null, 'tools'), out = mk('button', 'Wyloguj');
       out.addEventListener('click', () => { out.disabled = true; logout().catch(() => {}); });
       box.append(mk('h3', 'Konto'), mk('p', 'Zalogowany przez Google: ' + (user.email || user.name || ''), 'facts'));
+      if (window.BNO_ORG) box.append(mk('p', 'Identyfikator konta (do wpisania w bazie w gałęzi „organizatorzy”): ' + user.uid, 'note'));
       foot.append(out); box.append(foot);
       box.append(mk('p', 'W bazie klubu zapisujemy identyfikator konta, dane z profilu i listę Twoich startów. Adresu e-mail tam nie ma.', 'note'));
     };
@@ -262,15 +302,12 @@
     publicProfile(uid).then((d) => {
       if (my !== box._n) return;
       if (!d) { box.replaceChildren(mk('p', 'Ten zawodnik nie udostępnia swojego profilu.', 'status'), back); return; }
-      const p = d.profil, ok = d.starty.filter((r) => r.st === 'OK');
-      const stat = (v, label) => { const e = mk('div'); e.append(mk('b', v), document.createTextNode(label)); return e; };
+      const p = d.profil;
       const stats = mk('div', null, 'stats');
-      stats.append(stat(String(d.starty.length), 'starty'), stat(String(ok.length), 'ukończone'));
-      if (ok.length) stats.append(stat(mmss(ok.reduce((a, r) => a + r.t, 0)), 'łączny czas ukończonych'));
       box.replaceChildren(mk('p', (p.imie + ' ' + p.nazwisko).trim() || 'Biegacz', 'who'), mk('p', [p.klub, p.miasto].filter(Boolean).join(' · '), 'facts'));
       if (p.o) box.append(mk('p', p.o, 'note'));
       box.append(stats);
-      if (d.starty.length) box.append(mk('h3', 'Starty'), historyTable(d.starty)); else box.append(mk('p', 'Brak startów zapisanych na koncie.', 'status'));
+      if (d.starty.length) { const host = mk('div'); box.append(mk('h3', 'Starty'), host); showStarts(d.starty, uid, stats, host); } else box.append(mk('p', 'Brak startów zapisanych na koncie.', 'status'));
       box.append(back);
     }).catch(() => { if (my === box._n) box.replaceChildren(mk('p', 'Nie udało się pobrać profilu (brak internetu?).', 'status'), back); });
   }

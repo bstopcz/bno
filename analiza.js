@@ -212,7 +212,7 @@
     fetch('treningi/treningi.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : [])).then((list) => {
       // mapy klubu; zawody w toku są pominięte, żeby nie pokazywać ukrytej trasy
       trainings = (Array.isArray(list) ? list : []).filter((t) => t && t.plik && Array.isArray(t.kalibracja) && t.kalibracja.length >= 2
-        && !(t.zawody && Array.isArray(t.trasy) && t.trasy.length && BnoZawody.when(t.zawody).phase !== 'after'));
+        && !(t.zawody && Array.isArray(t.trasy) && t.trasy.length && BnoZawody.when(t.zawody).phase !== 'after') && !t.tajne);
       fillMaps();
     }).catch(() => {});
     fillMaps(); render();

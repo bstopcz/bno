@@ -375,7 +375,9 @@
        w czasie trwania zawodów; liczy się czas od własnego startu do mety.</p>
     <ol>
       <li>Wpisz imię i nazwisko i naciśnij „Weź udział”. Otworzy się mapa z samym trójkątem startu – trasy jeszcze nie widać.</li>
-      <li>Przed startem widzisz tylko mały wycinek mapy z trójkątem startu i swoją pozycję, żeby do niego dojść. Włącz GPS, podejdź do trójkąta i naciśnij „Start zawodów”. Dopiero wtedy pokazuje się cała mapa z trasą i rusza zegar. Start jest tylko jeden.</li>
+      <li>Przed startem widzisz tylko mały wycinek mapy z trójkątem startu i swoją pozycję, żeby do niego dojść. Włącz GPS, podejdź do trójkąta i naciśnij „Start zawodów”. Dopiero wtedy pokazuje się cała mapa z trasą i rusza zegar. Start jest tylko jeden na osobę.</li>
+      <li>Zawody wymagają konta Google i internetu w chwili startu: start zapisuje się w bazie z czasem serwera. Przy zawodach z ukrytą mapą dopiero wtedy pobiera się mapa.</li>
+      <li>W czasie biegu organizator widzi, przy którym punkcie jesteś i gdzie ostatnio był Twój telefon – dla bezpieczeństwa.</li>
       <li>W biegu na mapie nie ma Twojej pozycji ani żadnych podpowiedzi. Punkty zalicza wyłącznie GPS, po kolei, i tylko z właściwej strony płotu czy muru.
           Zaliczenie potwierdza sygnał i wibracja.</li>
       <li>Jeśli punktu nie możesz zaliczyć, „Pomiń punkt (NKL)” pozwala biec dalej, ale wynik będzie poza klasyfikacją.
@@ -1243,7 +1245,8 @@
                  { nazwa: 'B', punkty: [P(750, 290, 'start', 'S'), P(780, 300, 'punkt', '32'), P(760, 292, 'meta', 'M')] }];
   const T = (id, nazwa, cykl, od) => ({ id, nazwa, plik: '../przyklad-mapa.png', kalibracja: k, zawody: od ? { od } : {}, trasy, cykl });
   window.LIST = [T('e2', 'Etap drugi', 'Liga <Test> & spółka', '2026-02-01'), T('e1', 'Etap pierwszy', 'Liga <Test> & spółka', '2026-01-01'), T('solo', 'Pojedyncze "zawody"; test')];
-  const f = window.fetch; window.fetch = (u, o) => String(u).includes('treningi.json') ? Promise.resolve(new Response(JSON.stringify(window.LIST))) : f(u, o);
+  const f = window.fetch; window.fetch = (u, o) => String(u).includes('treningi.json') ? Promise.resolve(new Response(JSON.stringify(window.LIST))) : /firebaseio\.com\//.test(String(u)) ? Promise.resolve(new Response('null')) : f(u, o);
+  window.BNO_TEST_USER = { uid: 'UIDORG', name: 'Organizator Testowy' };
   const R = (n, c, t, st, s, m) => ({ n, c, t, st, m: m || 0, s, at: 1797638400000 + t, d: n });
   window.ROWS = { e1: [R('Ala Kowalska', 'A', 250000, 'OK', [[0, 0], [1, 70000], [2, 160000], [3, 250000]]), R('Jan Nowak', 'A', 300000, 'OK', [[0, 0], [1, 100000], [2, 180000], [3, 300000]]), R('Olek Żak', 'A', 400000, 'NKL', [[0, 0], [2, 200000], [3, 400000]], 1), R('Ewa Lis', 'B', 120000, 'OK', [[0, 0], [1, 60000], [2, 120000]]), R('Piotr; "Rudy" Wilk', 'A', 90000, 'DNF', [[0, 0], [1, 90000]])],
                   e2: [R('jan  nowak', 'A', 200000, 'OK', [[0, 0], [1, 70000], [2, 160000], [3, 200000]]), R('Ala Kowalska', 'A', 220000, 'OK', [[0, 0], [1, 70000], [2, 160000], [3, 220000]]), R('Ala Kowalska', 'A', 210000, 'OK', [[0, 0], [1, 70000], [2, 160000], [3, 210000]])], solo: [] };
@@ -1263,6 +1266,7 @@
 <script src="../info.js"></script>
 <script src="../zawody-config.js"></script>
 <script src="../konto.js"></script>
+<script src="../tajne.js"></script>
 <script src="../zawody.js"></script>
 <script>if (window.BnoKonto) { BnoKonto.mount(document.getElementById('kontobox')); BnoKonto.button(document.getElementById('kontobtn')); }</script>
 <script src="../live.js"></script>

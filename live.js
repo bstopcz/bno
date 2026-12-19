@@ -325,7 +325,7 @@
     const sel = $('lcourse');
     sel.replaceChildren();
     sel.hidden = courses.length < 2;
-    courses.forEach((c, i) => { const o = document.createElement('option'); o.value = i; o.textContent = `Trasa: ${c.name} (${c.points.filter((p) => p.type === 'punkt').length} pkt)`; sel.append(o); });
+    courses.forEach((c, i) => { const o = document.createElement('option'); o.value = i; o.textContent = `Trasa: ${c.name} (${c.count != null ? c.count : c.points.filter((p) => p.type === 'punkt').length} pkt)`; sel.append(o); });
     setCourse(courses.length ? courses[0].points : null, courses.length ? courses[0].name : '');
   }
   $('lcourse').addEventListener('change', () => { const c = courses[+$('lcourse').value]; setCourse(c.points, c.name); target = null; route = null; routes = []; refresh(); });
@@ -503,7 +503,7 @@
       $('ltitle').textContent = opts.title || '';
       setTapMode(null);
       fitView(); describe(); guide(); renderRuns();
-      if (comp) resumeComp();
+      if (comp) { if (comp.secret) secretResume(); else resumeComp(); }
       if (opts.world) attachWorld(opts.world);
       if (opts.ocad && opts.ocad.map) { // trening z gotową siatką ma tu tylko znacznik "teren pochodzi z OCAD-a", bez pliku
         say('Dopasowuję obraz do mapy z pliku OCAD… (to może potrwać kilkanaście sekund)');
@@ -579,8 +579,12 @@
       courseInfo: courses.map((c) => `${c.name} (${c.points.filter((p) => p.type === 'punkt').length} pkt)`) }),
     openTraining(t, o) {
       say('Pobieram mapę treningu…');
-      loadMap(t.plik, { comp: o && o.comp ? { id: t.id, title: t.nazwa, name: o.name, share: o.share !== false, z: t.zawody || {} } : null, key: 'trening:' + t.id, name: t.plik, title: t.nazwa, preset: t.kalibracja, mode: t.rodzaj, contour: t.ciecie, grid: t.siatka, scale: t.skala, objects: t.obiekty, corners: t.rogi, ocad: t.zrodlo === 'OCAD',
-        courses: Array.isArray(t.trasy) ? t.trasy.map((c) => ({ name: c.nazwa, points: (c.punkty || []).map((p) => ({ x: +p.px, y: +p.py, type: p.typ, code: p.kod })) })) : [] });
+      if (t.tajne && !(o && o.comp)) { // zawody z ukrytą mapą otwierane jako trening: pełną mapę dostaje ten, kto biegł, albo wszyscy po odkryciu przez organizatora
+        BnoTajne.entry(t).then((full) => window.BnoLive.openTraining(full, o), (err) => say(err.denied ? 'Mapa tych zawodów jest ukryta. Zobaczysz ją po swoim starcie albo gdy organizator ją odkryje.' : 'Nie udało się pobrać mapy: ' + err.message));
+        return;
+      }
+      loadMap(t.plik, { comp: o && o.comp ? { id: t.id, title: t.nazwa, name: o.name, share: o.share !== false, z: t.zawody || {}, secret: !!t.tajne } : null, key: 'trening:' + t.id, name: t.plik, title: t.nazwa, preset: t.kalibracja, mode: t.rodzaj, contour: t.ciecie, grid: t.siatka, scale: t.skala, objects: t.obiekty, corners: t.rogi, ocad: t.zrodlo === 'OCAD',
+        courses: Array.isArray(t.trasy) ? t.trasy.map((c) => ({ name: c.nazwa, count: c.ile, points: (c.punkty || []).map((p) => ({ x: +p.px, y: +p.py, type: p.typ, code: p.kod })) })) : [] });
     },
   };
 
@@ -1296,6 +1300,7 @@
   function tickRun() {
     $('lrun').hidden = !run;
     $('lskip').hidden = !(run && run.comp); $('lcourse').disabled = !!(run && run.comp);
+    if (run && run.comp) livePing(false);
     if (run) $('lruntext').textContent = 'Czas ' + mmss(Date.now() - run.t0) + (blocked ? ' · punkt jest za przeszkodą – dobiegnij z właściwej strony' : '');
   }
   function dropRun() {
@@ -1308,6 +1313,7 @@
     $('lresult').hidden = true;
     run = { t0: Date.now(), key: mapKey, title: $('ltitle').textContent || mapName, course: courseName, splits: [], track: [] };
     if (comp) { run.comp = comp.id; run.missing = []; }
+    if (comp && comp.st) { run.off = comp.st.off || 0; if (!comp.st.fresh) run.t0 = comp.st.t; } // off: zegar serwera − zegar telefonu; start zapisany wcześniej: czas liczy od niego
     if (course[0].type === 'start') run.splits.push({ i: 0, type: 'start', code: course[0].code, t: 0 });
     lastPunch = Date.now();
     runTimer = setInterval(tickRun, 1000);
@@ -1318,6 +1324,7 @@
     run.splits.push({ i: courseAt, type: c.type, code: c.code, t: Date.now() - run.t0, auto });
     lastPunch = Date.now();
     signal();
+    livePing(true);
   }
   function advance() {
     blocked = false;
@@ -1342,10 +1349,20 @@
     $('larnext').textContent = b.textContent;
   }
   // Przycisk: przed biegiem startuje zegar, w biegu ręcznie zalicza punkt, do którego biegniesz (gdy GPS go nie złapał).
-  function nextControl() {
+  let starting = false;
+  function nextControl(gated) {
     if (!course) return;
+    if (comp && run) return;
+    if (comp && gated !== true) { // start zawodów: najpierw znacznik startu w bazie (jeden na osobę) i – przy ukrytej mapie – pobranie mapy
+      if (starting) return;
+      if (!compStart()) { describe(); return; }
+      starting = true; compNote = 'Zapisuję start' + (comp.secret ? ' i pobieram mapę' : '') + '… Zegar ruszy, gdy mapa się pokaże.'; describe();
+      const id = comp.id;
+      stampStart().then(() => { starting = false; if (!comp || comp.id !== id) return; compNote = comp.st && !comp.st.fresh ? 'Twój start był już zapisany wcześniej – zegar liczy od tamtej chwili.' : ''; nextControl(true); },
+        (err) => { starting = false; compNote = (err && err.message ? err.message : 'Nie udało się zapisać startu.') + ' Bieg się nie rozpoczął – spróbuj ponownie.'; describe(); });
+      return;
+    }
     const last = courseAt >= course.length - 1;
-    if (comp) { if (run) return; const ok = compStart(); if (!ok) { describe(); return; } compNote = ''; }
     if (last && !run) return;
     initSound();
     if (!run) { const wasPre = preStart(); startRun(); if (wasPre) fitView(); } else if (courseAt >= 0) split(false); // start zawodów odkrywa całą mapę
@@ -1713,7 +1730,9 @@
     if (cz) { // wynik zawodów: do telefonu i do wspólnej tabeli
       const missing = r.missing || [];
       sent = BnoZawody.finish(cz.id, { n: cz.name, c: r.course || '', t: Math.round(total), st: partial ? 'DNF' : missing.length ? 'NKL' : 'OK', m: missing.length,
-        s: r.splits.map((sp) => [sp.i, Math.round(sp.t)]), at: r.t0 + Math.round(total) }, r.track, cz.share, cz.title).catch(() => false); // at − t = prawdziwa chwila startu
+        s: r.splits.map((sp) => [sp.i, Math.round(sp.t)]), at: r.t0 + (r.off || 0) + Math.round(total) }, r.track, cz.share,
+        { title: cz.title, km: cal && ctrl ? Math.round(ctrl.reduce((a, p, i) => a + (i ? Math.hypot(p.x - ctrl[i - 1].x, p.y - ctrl[i - 1].y) : 0), 0) / cal.pxPerM) / 1000 : 0 }).catch(() => false);
+      livePing(true, r, ctrl ? ctrl.length - 1 : 0); // at − t = prawdziwa chwila startu
       compNote = partial ? 'Bieg zakończony przed metą – wynik zapisany jako nieukończony.' : missing.length ? 'Meta! Wynik zapisany jako NKL (pominięte punkty).' : 'Meta! Wynik zapisany.';
     }
     showNext(); refresh();
@@ -1765,6 +1784,8 @@
   function compStart() { // czy wolno teraz wystartować
     const st = BnoZawody.load(comp.id);
     if (st && st.state === 'done') { compNote = 'Masz już zapisany wynik w tych zawodach – drugi start się nie liczy.'; return false; }
+    if (!window.BnoKonto || !BnoKonto.user()) { compNote = 'Zawody wymagają konta. Zaloguj się przyciskiem u góry strony i naciśnij „Start zawodów” jeszcze raz.'; return false; }
+    if (navigator.onLine === false) { compNote = 'Start zawodów wymaga internetu (zapis startu w bazie). Poczekaj na zasięg i spróbuj ponownie.'; return false; }
     const w = BnoZawody.when(comp.z);
     if (w.phase !== 'open') { compNote = w.phase === 'before' ? 'Zawody jeszcze się nie zaczęły (' + BnoZawody.windowText(comp.z) + ').' : 'Zawody już się skończyły.'; return false; }
     if (!fix || !cal) { compNote = 'Najpierw włącz GPS i poczekaj na pozycję – start zawodów działa tylko przy trójkącie startu.'; return false; }
@@ -1772,8 +1793,50 @@
     if (d > Math.max(20, Math.min(fix.acc, 30))) { compNote = `Do startu masz ${Math.round(d)} m. Podejdź do trójkąta startu i naciśnij „Start zawodów” jeszcze raz.`; return false; }
     return true;
   }
+  // ---------- zawody z kontem: znacznik startu, ukryta mapa, podgląd na żywo ----------
+  const mapCourses = (list) => (list || []).map((c) => ({ name: c.nazwa, points: (c.punkty || []).map((p) => ({ x: +p.px, y: +p.py, type: p.typ, code: p.kod })) }));
+  // Podmienia jawny obraz (sam wycinek przy starcie) na pełną mapę z trasami. Wymiary obrazu są te same, więc kalibracja zostaje.
+  function applySecret(b) {
+    return new Promise((resolve, reject) => {
+      const onload = img.onload, onerror = img.onerror;
+      const back = () => { img.onload = onload; img.onerror = onerror; };
+      img.onload = () => {
+        back();
+        if (b.siatka) loadGrid(b.siatka);
+        objects = (b.obiekty || []).map((q) => ({ kind: q[0], x: +q[1], y: +q[2] }));
+        trainCorners = (b.rogi || []).map((q) => ({ kind: q[0], end: !!q[1], x: +q[2], y: +q[3] }));
+        const name = courseName;
+        setCourses(mapCourses(b.trasy));
+        const i = courses.findIndex((c) => c.name === name);
+        if (i > 0) { $('lcourse').value = String(i); setCourse(courses[i].points, courses[i].name); }
+        resolve();
+      };
+      img.onerror = () => { back(); reject(new Error('Nie udało się wyświetlić mapy zawodów.')); };
+      img.src = b.img;
+    });
+  }
+  async function stampStart() {
+    const s = await BnoTajne.start(comp.id, { n: comp.name, c: courseName });
+    comp.st = s;
+    if (!s.fresh && s.c && s.c !== courseName) { const i = courses.findIndex((c) => c.name === s.c); if (i >= 0) { $('lcourse').value = String(i); setCourse(courses[i].points, courses[i].name); } } // trasa wybrana przy pierwszym starcie
+    if (comp.secret) await applySecret(await BnoTajne.bundle(comp.id));
+  }
+  function secretResume() { // powrót do zawodów z ukrytą mapą (bieg w toku albo już po biegu): mapa z telefonu, a gdy jej nie ma – z bazy
+    const st = BnoZawody.load(comp.id);
+    if (!st || (st.state !== 'run' && st.state !== 'done')) return;
+    const id = comp.id;
+    compNote = 'Pobieram mapę zawodów…'; describe();
+    BnoTajne.bundle(id).then(applySecret).then(() => { if (comp && comp.id === id) { compNote = ''; resumeComp(); } },
+      (err) => { if (comp && comp.id === id) { compNote = 'Nie udało się pobrać mapy zawodów (' + (err && err.message) + '). Sprawdź internet i otwórz zawody ponownie.'; describe(); } });
+  }
+  function livePing(force, done, total) { // stan biegu dla organizatora (kto jest w lesie i gdzie)
+    if (!comp || !window.BnoTajne || !run && !done) return;
+    const r = run || done;
+    BnoTajne.ping(comp.id, { n: comp.name, c: r.course || '', i: done ? total : Math.max(0, courseAt), k: done ? total : course ? course.length - 1 : 0, t0: r.t0 + (r.off || 0), st: done ? 'done' : 'run',
+      la: fix ? Math.round(fix.lat * 1e5) / 1e5 : null, lo: fix ? Math.round(fix.lon * 1e5) / 1e5 : null }, force);
+  }
   function saveComp() { // stan biegu do telefonu: po przypadkowym odświeżeniu strony bieg da się wznowić
-    if (run && run.comp && comp) BnoZawody.save(comp.id, { state: 'run', t0: run.t0, course: courseName, at: courseAt, splits: run.splits, missing: run.missing, name: comp.name });
+    if (run && run.comp && comp) BnoZawody.save(comp.id, { state: 'run', off: run.off || 0, t0: run.t0, course: courseName, at: courseAt, splits: run.splits, missing: run.missing, name: comp.name });
   }
   function resumeComp() {
     const st = BnoZawody.load(comp.id);
@@ -1783,7 +1846,7 @@
     if (st.state !== 'run' || i < 0) return;
     $('lcourse').value = String(i);
     setCourse(courses[i].points, courses[i].name);
-    run = { t0: st.t0, key: mapKey, title: $('ltitle').textContent || mapName, course: courseName, splits: st.splits || [], track: [], comp: comp.id, missing: st.missing || [] };
+    run = { t0: st.t0, off: st.off || 0, key: mapKey, title: $('ltitle').textContent || mapName, course: courseName, splits: st.splits || [], track: [], comp: comp.id, missing: st.missing || [] };
     courseAt = Math.max(0, Math.min(st.at, course.length - 1));
     target = { x: course[courseAt].x, y: course[courseAt].y };
     lastPunch = Date.now(); courseRev++;

@@ -375,7 +375,9 @@
        w czasie trwania zawodów; liczy się czas od własnego startu do mety.</p>
     <ol>
       <li>Wpisz imię i nazwisko i naciśnij „Weź udział”. Otworzy się mapa z samym trójkątem startu – trasy jeszcze nie widać.</li>
-      <li>Przed startem widzisz tylko mały wycinek mapy z trójkątem startu i swoją pozycję, żeby do niego dojść. Włącz GPS, podejdź do trójkąta i naciśnij „Start zawodów”. Dopiero wtedy pokazuje się cała mapa z trasą i rusza zegar. Start jest tylko jeden.</li>
+      <li>Przed startem widzisz tylko mały wycinek mapy z trójkątem startu i swoją pozycję, żeby do niego dojść. Włącz GPS, podejdź do trójkąta i naciśnij „Start zawodów”. Dopiero wtedy pokazuje się cała mapa z trasą i rusza zegar. Start jest tylko jeden na osobę.</li>
+      <li>Zawody wymagają konta Google i internetu w chwili startu: start zapisuje się w bazie z czasem serwera. Przy zawodach z ukrytą mapą dopiero wtedy pobiera się mapa.</li>
+      <li>W czasie biegu organizator widzi, przy którym punkcie jesteś i gdzie ostatnio był Twój telefon – dla bezpieczeństwa.</li>
       <li>W biegu na mapie nie ma Twojej pozycji ani żadnych podpowiedzi. Punkty zalicza wyłącznie GPS, po kolei, i tylko z właściwej strony płotu czy muru.
           Zaliczenie potwierdza sygnał i wibracja.</li>
       <li>Jeśli punktu nie możesz zaliczyć, „Pomiń punkt (NKL)” pozwala biec dalej, ale wynik będzie poza klasyfikacją.
@@ -1248,6 +1250,7 @@
 <script src="../info.js"></script>
 <script src="../zawody-config.js"></script>
 <script src="../konto.js"></script>
+<script src="../tajne.js"></script>
 <script src="../zawody.js"></script>
 <script>if (window.BnoKonto) { BnoKonto.mount(document.getElementById('kontobox')); BnoKonto.button(document.getElementById('kontobtn')); }</script>
 <script src="../live.js"></script>
