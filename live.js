@@ -1928,6 +1928,12 @@
     refresh();
   }
 
+  // Ekran nie gaśnie, dopóki GPS jest włączony (przy zgaszonym ekranie przeglądarka przestaje dostawać pozycję).
+  // Telefon sam zwalnia tę blokadę, gdy wyjdziesz z apki, więc po powrocie prosimy o nią ponownie.
+  function keepAwake() {
+    if (navigator.wakeLock) navigator.wakeLock.request('screen').then((w) => { wake = w; }).catch(() => {});
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && watchId != null) keepAwake(); });
   $('lgps').addEventListener('click', () => {
     if (watchId != null) { stopGps(); return; }
     if (!window.isSecureContext || !navigator.geolocation) {
@@ -1935,7 +1941,7 @@
       return;
     }
     startCompass(); initSound();
-    if (navigator.wakeLock) navigator.wakeLock.request('screen').then((w) => { wake = w; }).catch(() => {});
+    keepAwake();
     watchId = navigator.geolocation.watchPosition((p) => {
       fix = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy };
       const last = track[track.length - 1];
