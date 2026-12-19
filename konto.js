@@ -40,7 +40,8 @@
           if (first) { first = false; res(); }
         });
       });
-      try { await auth.getRedirectResult(); } catch (err) { note = message(err); emit(); }
+      // wynik logowania przez przekierowanie; strona otwarta z pliku (testy) tego nie obsługuje i to nie jest błąd dla użytkownika
+      try { await auth.getRedirectResult(); } catch (err) { if ((err && err.code) !== 'auth/operation-not-supported-in-this-environment') { note = message(err); emit(); } }
     })();
     ready.catch(() => { ready = null; }); // np. brak internetu przy starcie: następna próba zacznie od nowa
     return ready;
