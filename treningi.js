@@ -82,7 +82,7 @@
       if (!st.share && st.track) {
         const own = el('button', null, 'Udostępnij mój ślad z telefonu');
         own.addEventListener('click', async () => {
-          try { await BnoZawody.shareOwn(t.id); const now = BnoZawody.load(t.id); note.textContent = now && now.trackSent ? 'Ślad z telefonu udostępniony.' : 'Ślad wyśle się, gdy będzie połączenie z internetem.'; own.remove(); }
+          try { await BnoZawody.shareOwn(t.id); const now = BnoZawody.load(t.id); note.textContent = now && now.trackSent ? 'Ślad z telefonu udostępniony.' : 'Zgoda zapisana. Ślad wyśle się, gdy będzie połączenie z internetem.'; own.remove(); }
           catch (err) { note.textContent = err.message; }
         });
         tools.append(own);
@@ -156,7 +156,9 @@
       const want = /[#&]zawody=([^&]+)/.exec(location.hash);
       if (want) {
         document.getElementById('tabbtn-comp').click();
-        const target = document.getElementById('zaw-' + decodeURIComponent(want[1]));
+        let wanted = want[1];
+        try { wanted = decodeURIComponent(wanted); } catch (err) { /* zepsuty znak % w linku: szukamy po surowym tekście */ }
+        const target = document.getElementById('zaw-' + wanted);
         if (target) { target.classList.add('linked'); setTimeout(() => target.scrollIntoView({ block: 'start' }), 100); }
       }
       window.addEventListener('bno-zawody', draw); // po mecie karta zawodów pokazuje już wynik zamiast zgłoszenia

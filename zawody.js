@@ -8,8 +8,18 @@
   const safe = (id) => String(id).replace(/[^a-zA-Z0-9_-]/g, '_'); // nazwa gałęzi w bazie
 
   // ---------- stan zawodnika w telefonie: { state: 'run' | 'done', ... } ----------
-  function load(id) { try { return JSON.parse(localStorage.getItem(KEY(id))) || null; } catch (err) { return null; } }
-  function save(id, v) { try { localStorage.setItem(KEY(id), JSON.stringify(v)); } catch (err) { /* brak pamięci: wynik zostanie tylko na ekranie */ } }
+  const mem = new Map(); // stan, którego nie udało się zapisać w telefonie (pełna pamięć): żyje do zamknięcia strony, żeby wynik i tak się wysłał
+  function load(id) {
+    if (mem.has(id)) return mem.get(id);
+    try { return JSON.parse(localStorage.getItem(KEY(id))) || null; } catch (err) { return null; }
+  }
+  function save(id, v) {
+    try { localStorage.setItem(KEY(id), JSON.stringify(v)); mem.delete(id); }
+    catch (err) {
+      mem.set(id, v);
+      if (v && v.track) { try { localStorage.setItem(KEY(id), JSON.stringify(Object.assign({}, v, { track: '' }))); } catch (e2) { /* brak miejsca nawet bez śladu */ } }
+    }
+  }
   function device() { // losowy znacznik telefonu: pozwala odróżnić dwa wpisy tej samej osoby, nie zawiera danych o telefonie
     try {
       let d = localStorage.getItem('bno-telefon');
@@ -45,7 +55,16 @@
     const r = await fetch(`${base()}/wyniki/${safe(id)}.json`, { cache: 'no-store' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const data = await r.json();
-    return data ? Object.values(data).filter((v) => v && typeof v.n === 'string' && isFinite(v.t)) : [];
+    const seen = new Set(), out = [];
+    for (const v of data ? Object.values(data) : []) {
+      if (!v || typeof v.n !== 'string' || !isFinite(v.t) || !(v.at > 0 && v.at < 4e12)) continue;
+      const key = v.d + '|' + v.at + '|' + v.n; // ten sam wynik wysłany dwa razy (słaby zasięg) liczy się raz
+      if (seen.has(key)) continue;
+      seen.add(key);
+      v.s = (Array.isArray(v.s) ? v.s : []).filter((q) => Array.isArray(q) && isFinite(q[0]) && isFinite(q[1]));
+      out.push(v);
+    }
+    return out;
   }
   // ---------- ślady GPS ----------
   // Ślad w bazie to napis z liczb po przecinku: szerokość i długość × 1e5 oraz czas w sekundach od startu, każdy kolejny
@@ -82,7 +101,7 @@
     const r = await fetch(`${base()}/slady/${safe(id)}.json`, { cache: 'no-store' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const data = await r.json();
-    return data ? Object.values(data).filter((v) => v && typeof v.p === 'string' && isFinite(v.at)) : [];
+    return data ? Object.values(data).filter((v) => v && typeof v.p === 'string' && v.at > 0 && v.at < 4e12).map((v) => Object.assign(v, { n: String(v.n == null ? '?' : v.n) })) : [];
   }
   const trackRec = (st, p, src) => ({ n: st.result.n, c: st.result.c || '', d: st.result.d, at: st.result.at, t0: st.result.at - st.result.t, src, up: Date.now(), p });
   // Plik GPX (np. z zegarka) -> [{ lat, lon, ms }] z czasem zegarowym; punkty bez czasu są pomijane.
@@ -108,7 +127,8 @@
     }
     const p = encode(cut.map((q) => [q.lat, q.lon, (q.ms - t0) / 1000]));
     await sendTrack(id, trackRec(st, p, 'zegarek'));
-    st.share = true; st.watch = true; save(id, st);
+    const now = load(id) || st;
+    now.watch = true; save(id, now); // zgoda na ślad z telefonu to osobna decyzja – tu jej nie zmieniamy
     return cut.length;
   }
   // Zgoda na pokazanie śladu z apki udzielona po biegu
@@ -116,15 +136,23 @@
     const st = load(id);
     if (!st || st.state !== 'done' || !st.track) throw new Error('W telefonie nie ma śladu z tego biegu.');
     st.share = true; st.trackSent = false; save(id, st);
-    await flush(id);
+    try { await flush(id); } catch (err) { /* brak sieci: zgoda jest zapisana, ślad wyśle się później */ }
   }
   // Zapisany wynik (i ślad), który jeszcze nie doszedł do bazy (brak zasięgu na mecie): próbujemy ponownie.
-  async function flush(id) {
-    const st = load(id);
+  // Naraz trwa najwyżej jedna wysyłka dla danych zawodów: drugie wywołanie w trakcie dostaje tę samą obietnicę (inaczej wynik szedłby dwa razy).
+  const busy = new Map();
+  function flush(id) {
+    if (busy.has(id)) return busy.get(id);
+    const p = doFlush(id).finally(() => busy.delete(id));
+    busy.set(id, p);
+    return p;
+  }
+  async function doFlush(id) {
+    let st = load(id);
     if (!st || st.state !== 'done' || !base()) return !!(st && st.sent);
-    if (!st.sent) { await send(id, st.result); st.sent = true; save(id, st); }
+    if (!st.sent) { await send(id, st.result); st = load(id) || st; st.sent = true; save(id, st); }
     if (st.share && st.track && !st.trackSent) {
-      try { await sendTrack(id, trackRec(st, st.track, 'apka')); st.trackSent = true; save(id, st); } catch (err) { /* ślad wyśle się przy następnej okazji; wynik już jest */ }
+      try { await sendTrack(id, trackRec(st, st.track, 'apka')); st = load(id) || st; st.trackSent = true; save(id, st); } catch (err) { /* ślad wyśle się przy następnej okazji; wynik już jest */ }
     }
     return true;
   }
@@ -165,7 +193,7 @@
     const legsOf = (r) => { const out = new Map(); const sp = Array.isArray(r.s) ? r.s : []; for (let k = 1; k < sp.length; k++) out.set(sp[k - 1][0] + '-' + sp[k][0], sp[k][1] - sp[k - 1][1]); return out; };
     const others = rows.filter((r) => !(r.d === mine.d && r.at === mine.at) && r.st !== 'DNF').map((r) => ({ n: r.n, legs: legsOf(r) }));
     if (!others.length) return null;
-    const last = Math.max(...rows.map((r) => (Array.isArray(r.s) && r.s.length ? r.s[r.s.length - 1][0] : 0)));
+    const last = Math.max(-1, ...rows.filter((r) => r.st !== 'DNF').map((r) => (Array.isArray(r.s) && r.s.length ? r.s[r.s.length - 1][0] : -1))); // meta = ostatni punkt kogoś, kto ukończył
     const lab = (i) => (i === 0 ? 'start' : i === last ? 'meta' : String(i));
     const wrap = mk('div', null, 'tablewrap'), t = mk('table'), head = mk('tr'), body = mk('tbody');
     for (const h of ['Odcinek', 'Twój czas', 'Najlepszy', 'Strata', 'Miejsce']) head.append(mk('th', h));

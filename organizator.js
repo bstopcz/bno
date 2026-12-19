@@ -20,7 +20,8 @@
 
   // ---------- wyniki jako CSV (średniki i znacznik BOM: otwiera się poprawnie w polskim Excelu) ----------
   function csv(t, rows) {
-    const q = (v) => { const s = String(v == null ? '' : v); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    // tekst zaczynający się od = + - @ arkusz potraktowałby jak formułę: poprzedzamy go apostrofem
+    const q = (v) => { let s = String(v == null ? '' : v); if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     const out = [];
     const names = [...new Set(rows.map((r) => r.c || ''))].sort();
     for (const cn of names) {
@@ -239,7 +240,7 @@
       btn.textContent = 'Odśwież ranking';
       box.replaceChildren(mk('p', 'Pobieram wyniki etapów…', 'note'));
       try {
-        const data = await Promise.all(stages.map(async (t) => ({ t, rows: (await BnoZawody.list(t.id)) || [] })));
+        const data = await Promise.all(stages.map(async (t) => { const rows = await BnoZawody.list(t.id); if (rows == null) throw new Error('brak bazy'); return { t, rows }; }));
         const { wrap, count } = rankingTable(data);
         box.replaceChildren();
         if (!count) { box.append(mk('p', 'W tym cyklu nikt jeszcze nie ukończył biegu.', 'note')); return; }

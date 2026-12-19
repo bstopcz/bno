@@ -531,7 +531,7 @@
       if (!W || !cal) return null;
       const pair = (x, y) => { const p = BnoGeo.toLatLon(cal, x, y); return { lat: p.lat, lon: p.lon, px: x, py: y }; };
       return { nazwa: ($('ltitle').textContent || mapName || 'mapa').replace(/\.(png|jpe?g|pdf|gif|webp)$/i, ''), plik: img.src, W, H, key: mapKey, kalibracja: [pair(0, 0), pair(W, 0), pair(0, H), pair(W, H)],
-        trasy: courses.map((c) => ({ nazwa: c.name, punkty: c.points.map((p) => ({ px: p.x, py: p.y, typ: p.type, kod: p.code })) })) };
+        trasy: comp && !run && !reveal ? [] : courses.map((c) => ({ nazwa: c.name, punkty: c.points.map((p) => ({ px: p.x, py: p.y, typ: p.type, kod: p.code })) })) }; // przed startem zawodów trasa jest ukryta
     },
     runImage: (r) => runImage(r), // do testów: obrazek biegu do udostępnienia
     canReach: (c, p, reachM) => canReach(c, p, reachM), // do testów: czy od punktu c da się dojść do pozycji p (piksele obrazu)
@@ -1475,7 +1475,7 @@
     const CW = 1080, PAD = 40, HEAD = 190, ROW = 44, FOOT = 64;
     const pts = r.track.map((p) => toPixel(cal, p[0], p[1]));
     const ctrl = []; // punkty trasy po kolei (z zapisanych odcinków)
-    r.legs.forEach((l, k) => { if (!k && l.p) ctrl.push({ x: l.p[0], y: l.p[1], start: true }); if (l.q) ctrl.push({ x: l.q[0], y: l.q[1] }); });
+    r.legs.forEach((l, k) => { if (!k && l.p) ctrl.push({ x: l.p[0], y: l.p[1], start: true }); if (l.q) ctrl.push({ x: l.q[0], y: l.q[1], label: String(l.name || '').split(' → ').pop() }); });
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const p of pts.concat(ctrl)) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
     const m = 35 * cal.pxPerM;
@@ -1531,7 +1531,7 @@
         else g.arc(X(c), Y(c), RC, 0, 2 * Math.PI);
         g.stroke();
         if (i === ctrl.length - 1 && !r.partial) { g.beginPath(); g.arc(X(c), Y(c), RC * 0.7, 0, 2 * Math.PI); g.stroke(); }
-        else if (!c.start) { g.fillStyle = '#c2189b'; g.font = '700 ' + Math.round(RC * 1.3) + 'px system-ui, sans-serif'; g.fillText(String(ctrl[0].start ? i : i + 1), X(c) + RC * 1.1, Y(c) - RC * 0.7); }
+        else if (!c.start) { g.fillStyle = '#c2189b'; g.font = '700 ' + Math.round(RC * 1.3) + 'px system-ui, sans-serif'; g.fillText(/^\d+$/.test(c.label || '') ? c.label : String(ctrl[0].start ? i : i + 1), X(c) + RC * 1.1, Y(c) - RC * 0.7); }
       });
       g.globalAlpha = 1;
     }
@@ -1686,7 +1686,7 @@
     if (cz) { // wynik zawodów: do telefonu i do wspólnej tabeli
       const missing = r.missing || [];
       sent = BnoZawody.finish(cz.id, { n: cz.name, c: r.course || '', t: Math.round(total), st: partial ? 'DNF' : missing.length ? 'NKL' : 'OK', m: missing.length,
-        s: r.splits.map((sp) => [sp.i, Math.round(sp.t)]), at: Date.now() }, r.track, cz.share).catch(() => false);
+        s: r.splits.map((sp) => [sp.i, Math.round(sp.t)]), at: r.t0 + Math.round(total) }, r.track, cz.share).catch(() => false); // at − t = prawdziwa chwila startu
       compNote = partial ? 'Bieg zakończony przed metą – wynik zapisany jako nieukończony.' : missing.length ? 'Meta! Wynik zapisany jako NKL (pominięte punkty).' : 'Meta! Wynik zapisany.';
     }
     showNext(); refresh();

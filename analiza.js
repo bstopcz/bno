@@ -22,24 +22,37 @@
       }
       return -1;
     };
-    const ctrl = course.punkty, s = [];
-    let at = 0, startIdx = 0, missing = 0;
-    const first = ctrl.findIndex((c) => c.typ !== 'start');
+    // Dopasowanie punktów po kolei od podanego pomiaru; pominięty punkt nie zatrzymuje dalszych.
+    const ctrl = course.punkty;
+    const matchFrom = (startIdx) => {
+      const s = [], t0 = px[startIdx].ms;
+      let at = startIdx, missing = 0;
+      ctrl.forEach((c, i) => {
+        if (c.typ === 'start') { if (i === 0) s.push([0, 0]); return; }
+        const v = visit(c, at);
+        if (v < 0) { missing++; return; }
+        s.push([i, px[v].ms - t0]); at = v;
+      });
+      return { s, missing, t0, startIdx };
+    };
+    // Start: każde wyjście spod trójkąta to kandydat. Wygrywa ten, od którego zalicza się najwięcej punktów, a przy remisie najpóźniejszy
+    // (kręcenie się przy starcie przed biegiem, przejście obok punktu w drodze na start i meta obok startu nie mylą początku biegu).
+    let cands = [0];
     if (ctrl[0] && ctrl[0].typ === 'start') {
-      // start: ostatni pomiar przy trójkącie przed dojściem do pierwszego punktu (stanie na starcie nie wlicza się do czasu)
-      const next = first >= 0 ? visit(ctrl[first], 0) : -1, limit = next >= 0 ? next : px.length - 1;
-      let last = -1;
-      for (let i = 0; i <= limit; i++) if (dist(i, ctrl[0]) <= R) last = i;
-      if (last >= 0) { let best = last; for (let j = last; j >= 0 && dist(j, ctrl[0]) <= R && px[last].ms - px[j].ms < 20000; j--) if (dist(j, ctrl[0]) < dist(best, ctrl[0])) best = j; startIdx = best; }
+      const exits = [];
+      for (let i = 0; i < px.length; i++) if (dist(i, ctrl[0]) <= R && (i === px.length - 1 || dist(i + 1, ctrl[0]) > R)) exits.push(i);
+      if (exits.length) {
+        const step = Math.max(1, Math.ceil(exits.length / 60)); // przy bardzo poszarpanym śladzie sprawdzamy co któreś wyjście
+        cands = [0].concat(exits.filter((e, k) => k % step === 0 || k === exits.length - 1).map((last) => {
+          let best = last; // chwila największego zbliżenia do trójkąta w ostatnich 20 s przed wyjściem
+          for (let j = last; j >= 0 && dist(j, ctrl[0]) <= R && px[last].ms - px[j].ms < 20000; j--) if (dist(j, ctrl[0]) < dist(best, ctrl[0])) best = j;
+          return best;
+        })); // początek nagrania też jest kandydatem: ślad mógł zacząć się już za startem
+      }
     }
-    const t0 = px[startIdx].ms;
-    at = startIdx;
-    ctrl.forEach((c, i) => {
-      if (c.typ === 'start') { if (i === 0) s.push([0, 0]); return; }
-      const v = visit(c, at);
-      if (v < 0) { missing++; return; }
-      s.push([i, px[v].ms - t0]); at = v;
-    });
+    let m = null;
+    for (const c of cands) { const r = matchFrom(c); if (!m || r.missing < m.missing || (r.missing === m.missing && r.startIdx > m.startIdx)) m = r; }
+    const s = m.s, t0 = m.t0, missing = m.missing;
     const lastCtrl = ctrl.length - 1, fin = s.length && s[s.length - 1][0] === lastCtrl ? s[s.length - 1][1] : null;
     return { t0, total: fin != null ? fin : px[px.length - 1].ms - t0, s, ok: missing === 0, missing, finished: fin != null };
   }
@@ -119,6 +132,7 @@
     } else out.append(mk('p', 'Bez trasy odtwarzacz pokazuje same ślady od ich początku. Trasę dodasz plikiem tras przy wczytywaniu mapy albo w zakładce „Budowa tras”.', 'note'));
   }
   function setMap(m) {
+    if (map && m && (map.key !== m.key || map.plik !== m.plik)) tracks = []; // ślady dodane do innej mapy tu nie pasują
     map = m;
     const sel = $('acourse');
     sel.replaceChildren();
@@ -130,7 +144,7 @@
     if (m && !m.W) { const im = new Image(); im.onload = () => { if (map === m) { m.W = im.naturalWidth; m.H = im.naturalHeight; render(); } }; im.src = m.plik; }
     render();
   }
-  const phoneRuns = () => (map && map.key ? BnoStore.runs().filter((r) => r.key === map.key && Array.isArray(r.track) && r.track.length > 2) : []);
+  const phoneRuns = () => (map && map.key ? BnoStore.runs().filter((r) => r.key === map.key && Array.isArray(r.track) && r.track.length > 2 && r.track[0].length >= 3 && isFinite(r.track[0][2])) : []);
   function fillMaps() {
     const sel = $('amap'), keep = sel.value;
     sel.replaceChildren();
@@ -191,7 +205,8 @@
       BnoLive.prepare(files, (text) => { if (!done && text) $('astatus').textContent = text; check(); });
     });
     // mapa z "Na żywo" mogła się zmienić (nowa trasa, kalibracja): przy wejściu do zakładki bierzemy jej aktualny stan
-    const syncLive = () => { fillMaps(); if ($('amap').value === 'live') { const keep = $('acourse').value, had = $('acourse').options.length; setMap(BnoLive.analysis()); if (had === $('acourse').options.length && [...$('acourse').options].some((o) => o.value === keep)) { $('acourse').value = keep; render(); } } };
+    const sig = (m) => (m ? JSON.stringify([m.plik, m.key, m.trasy, m.kalibracja]) : '');
+    const syncLive = () => { fillMaps(); if ($('amap').value === 'live' && sig(BnoLive.analysis()) !== sig(map)) { const keep = $('acourse').value, had = $('acourse').options.length; setMap(BnoLive.analysis()); if (had === $('acourse').options.length && [...$('acourse').options].some((o) => o.value === keep)) { $('acourse').value = keep; render(); } } };
     $('tabbtn-replay').addEventListener('click', () => { syncLive(); if (render.player) setTimeout(() => render.player.draw(), 50); });
     window.addEventListener('bno-courses', () => { if (!$('tab-replay').hidden) syncLive(); });
     fetch('treningi/treningi.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : [])).then((list) => {
@@ -204,12 +219,10 @@
   }
   // Z podsumowania biegu w "Na żywo": otwiera Analizę na tej samej mapie z tym biegiem (i zostawia wcześniej dodane ślady z tej mapy).
   function openRun(r) {
-    if (!BnoLive.analysis() || !Array.isArray(r.track) || r.track.length < 3) return false;
+    if (!BnoLive.analysis() || !Array.isArray(r.track) || r.track.length < 3 || !(r.track[0].length >= 3)) return false;
     $('tabbtn-replay').click();
     fillMaps();
-    const same = map && map.key === BnoLive.analysis().key;
     $('amap').value = 'live'; setMap(BnoLive.analysis());
-    if (!same) tracks = [];
     const ci = map.trasy.findIndex((c) => (c.nazwa || '') === (r.course || ''));
     if (ci >= 0) $('acourse').value = String(ci); else if (!r.course && map.trasy.length) $('acourse').value = '-1';
     if (!tracks.some((x) => x.id === 'r' + r.id)) tracks.push({ id: 'r' + r.id, n: 'Ja ' + new Date(r.id).toLocaleDateString('pl-PL', { day: 'numeric', month: 'numeric' }), src: 'apka', pts: r.track.map((p) => [p[0], p[1], r.id + p[2] * 1000]) });

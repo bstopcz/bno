@@ -23,7 +23,7 @@
       const row = (rows || []).find((r) => r.d === tr.d && r.at === tr.at) || null;
       const px = pts.map((p) => { const q = BnoGeo.toPixel(cal, p[0], p[1]); return { x: q.x, y: q.y, t: p[2] }; });
       const total = row ? row.t / 1000 : px[px.length - 1].t;
-      out.push({ n: (row && row.n) || tr.n || '?', c: (row ? row.c : tr.c) || '', st: row ? row.st : '', total, t0: tr.t0 || (tr.at - total * 1000), src: tr.src || 'apka',
+      out.push({ n: String((row && row.n) || tr.n || '?'), c: (row ? row.c : tr.c) || '', st: row ? row.st : '', total, t0: tr.t0 || (tr.at - total * 1000), src: tr.src || 'apka',
         splits: new Map((row && Array.isArray(row.s) ? row.s : []).map((s) => [s[0], s[1] / 1000])), px, end: Math.max(total, px[px.length - 1].t) });
     }
     out.sort((a, b) => (a.st === 'OK' ? 0 : 1) - (b.st === 'OK' ? 0 : 1) || a.total - b.total);
@@ -42,6 +42,7 @@
   }
 
   function mount(box, t, rows, tracks) {
+    if (box._rpStop) { box._rpStop(); box._rpStop = null; } // poprzedni odtwarzacz w tym pudełku: zatrzymujemy pętlę i zdejmujemy nasłuch
     box.replaceChildren();
     const all = runners(t, rows, tracks);
     if (!all.length) { box.append(mk('p', 'Nikt jeszcze nie udostępnił śladu z tych zawodów.', 'note')); return null; }
@@ -88,7 +89,7 @@
     }
     function range() {
       const rs = shown();
-      state.base = Math.min(...inCourse().map((r) => r.t0));
+      state.base = Math.min(...(rs.length ? rs : inCourse()).map((r) => r.t0)); // czas rzeczywisty rusza od pierwszego z pokazanych zawodników
       let max = 1;
       for (const r of rs) max = Math.max(max, r.end - offset(r));
       state.max = Math.ceil(max);
@@ -189,7 +190,7 @@
         g.fillStyle = 'rgba(255,255,255,0.88)'; g.fillRect(x - 3, y - 9, tw + 6, 18);
         g.fillStyle = m.r.color; g.fillText(label, x, y);
       }
-      clock.textContent = (state.mode === 'real' ? new Date(state.base + state.T * 1000).toLocaleTimeString('pl-PL') : mmss(state.T)) + ' / ' + mmss(state.max)
+      clock.textContent = (state.mode === 'real' ? new Date(state.base + state.T * 1000).toLocaleString('pl-PL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : mmss(state.T)) + ' / ' + mmss(state.max)
         + (state.mode === 'mass' ? ' od startu' : state.mode === 'real' ? ' (zegar)' : ' od punktu');
       slider.value = Math.round(state.T);
     }
@@ -199,7 +200,8 @@
     let last = 0, raf = 0;
     function tick(now) {
       if (!state.playing) return;
-      state.T += (now - last) / 1000 * state.speed; last = now;
+      if (!cv.isConnected) { state.playing = false; return; }
+      state.T += Math.min(0.25, (now - last) / 1000) * state.speed; last = now; // po powrocie z tła nie przeskakujemy o całą przerwę
       if (state.T >= state.max) { state.T = state.max; setPlaying(false); }
       draw();
       if (state.playing) raf = requestAnimationFrame(tick);
@@ -238,7 +240,9 @@
     const up = (e) => ptrs.delete(e.pointerId);
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     cv.addEventListener('wheel', (e) => { e.preventDefault(); const p = local(e); zoom(p.x, p.y, e.deltaY < 0 ? 1.2 : 1 / 1.2); draw(); }, { passive: false });
-    window.addEventListener('resize', () => { if (cv.isConnected) draw(); });
+    const onResize = () => { if (cv.isConnected) draw(); };
+    window.addEventListener('resize', onResize);
+    box._rpStop = () => { state.playing = false; cancelAnimationFrame(raf); window.removeEventListener('resize', onResize); };
 
     state.on = new Set(inCourse());
     fit(); refresh();
