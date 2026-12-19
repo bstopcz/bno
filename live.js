@@ -1264,16 +1264,25 @@
       if (audio.state === 'suspended') audio.resume();
     } catch (err) { /* zostaje wibracja */ }
   }
+  // Sygnał zaliczenia punktu na wzór chipa bezdotykowego: seria krótkich, wysokich piknięć, wibracja i miganie ramki mapy.
+  // Dźwięk jest syntezowany (żadnego nagrania), więc działa bez internetu.
   function signal() {
-    try { if (navigator.vibrate) navigator.vibrate([150, 80, 150]); } catch (err) { /* brak wibracji */ }
+    const N = 10, STEP = 0.13, LEN = 0.06;
+    try { if (navigator.vibrate) navigator.vibrate(Array.from({ length: N * 2 - 1 }, (_, k) => (k % 2 ? 70 : 60))); } catch (err) { /* brak wibracji */ }
+    stage.classList.remove('punch'); void stage.offsetWidth; stage.classList.add('punch'); // miganie widać także przy wyciszonym telefonie
+    setTimeout(() => stage.classList.remove('punch'), N * STEP * 1000 + 200);
     if (!audio) return;
     try {
-      [0, 0.18].forEach((d, i) => {
-        const o = audio.createOscillator(), g = audio.createGain();
-        o.frequency.value = i ? 1320 : 990; g.gain.value = 0.25;
+      if (audio.state === 'suspended') audio.resume();
+      const t0 = audio.currentTime + 0.02;
+      for (let k = 0; k < N; k++) {
+        const o = audio.createOscillator(), g = audio.createGain(), at = t0 + k * STEP;
+        o.type = 'square'; o.frequency.value = 2900;
+        g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(0.22, at + 0.004);
+        g.gain.setValueAtTime(0.22, at + LEN - 0.008); g.gain.linearRampToValueAtTime(0, at + LEN);
         o.connect(g); g.connect(audio.destination);
-        o.start(audio.currentTime + d); o.stop(audio.currentTime + d + 0.14);
-      });
+        o.start(at); o.stop(at + LEN + 0.01);
+      }
     } catch (err) { /* jw. */ }
   }
 
