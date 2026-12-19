@@ -206,7 +206,7 @@
   .kontobtn { margin-left: auto; flex: none; max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font: 600 14px var(--body, inherit); cursor: pointer; }
   .konto label.f { display: block; margin: 10px 0 0; font-size: 13px; color: var(--muted); } .konto label.f input, .konto label.f textarea { display: block; width: 100%; margin-top: 4px; }
   .konto .who { margin: 0; font: 700 26px/1.1 var(--display); } .konto .stats { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 10px 0; } .konto .stats b { display: block; font: 700 22px/1 var(--display); color: var(--accent); }
-  td small.club { color: var(--muted); }
+  td small.club { color: var(--muted); } td a.who-link { color: inherit; text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
   .konto { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin: 0 0 16px; background: var(--surface); } .konto h3 { margin: 0 0 6px; }
   .footlinks { display: block; margin-top: 8px; } .footlinks a { color: var(--muted); }
   .sharebox { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--muted); } .sharebox input { width: auto; margin: 0; }
@@ -359,6 +359,7 @@
 
 <main id="tab-profile" hidden>
   <h2>Profil</h2>
+  <section id="profilbox" class="konto" hidden></section>
   <section id="kontobox" class="konto" hidden></section>
 </main>
 

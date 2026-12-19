@@ -188,6 +188,11 @@
       if (r.st === 'OK') { shown++; if (r.t !== prev) place = shown; prev = r.t; pos = String(place); }
       const note = r.st === 'OK' ? '' : r.st === 'NKL' ? `NKL – pominięte punkty: ${r.m || '?'}` : 'nie ukończył(a)';
       for (const v of [pos, r.n, r.st === 'DNF' ? '—' : mmss(r.t), note]) tr.append(mk('td', v));
+      if (typeof r.u === 'string' && /^[A-Za-z0-9]{1,128}$/.test(r.u) && window.BnoKonto && BnoKonto.available()) { // zawodnik z kontem: nazwisko otwiera jego profil (o ile go udostępnia)
+        const a = mk('a', r.n, 'who-link'); a.href = '#'; a.title = 'Profil zawodnika';
+        a.addEventListener('click', (e) => { e.preventDefault(); BnoKonto.open(r.u); });
+        tr.children[1].replaceChildren(a);
+      }
       if (typeof r.k === 'string' && r.k) { tr.children[1].append(' ', mk('small', r.k.slice(0, 40), 'club')); } // klub z profilu zawodnika
       if (mine && r.d === mine.d && r.at === mine.at) tr.className = 'mine';
       body.append(tr);

@@ -206,7 +206,7 @@
   .kontobtn { margin-left: auto; flex: none; max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font: 600 14px var(--body, inherit); cursor: pointer; }
   .konto label.f { display: block; margin: 10px 0 0; font-size: 13px; color: var(--muted); } .konto label.f input, .konto label.f textarea { display: block; width: 100%; margin-top: 4px; }
   .konto .who { margin: 0; font: 700 26px/1.1 var(--display); } .konto .stats { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 10px 0; } .konto .stats b { display: block; font: 700 22px/1 var(--display); color: var(--accent); }
-  td small.club { color: var(--muted); }
+  td small.club { color: var(--muted); } td a.who-link { color: inherit; text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
   .konto { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin: 0 0 16px; background: var(--surface); } .konto h3 { margin: 0 0 6px; }
   .footlinks { display: block; margin-top: 8px; } .footlinks a { color: var(--muted); }
   .sharebox { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--muted); } .sharebox input { width: auto; margin: 0; }
@@ -359,6 +359,7 @@
 
 <main id="tab-profile" hidden>
   <h2>Profil</h2>
+  <section id="profilbox" class="konto" hidden></section>
   <section id="kontobox" class="konto" hidden></section>
 </main>
 
@@ -1250,6 +1251,7 @@
     const m = /^https:\/\/mock\.test\/(.*?)\.json(?:\?auth=(.*))?$/.exec(u), path = m[1], tok = m[2] || '', method = (o && o.method) || 'GET';
     window.CALLS.push(method + ' ' + path + (tok ? ' [auth]' : ''));
     const res = (ok, body) => ({ ok, status: ok ? 200 : 401, json: async () => body });
+    if (/^biegacze\/[A-Za-z0-9]+$/.test(path) && method === 'GET') { const pr = window.DB[path + '/profil']; if (!pr || pr.pub !== true) return res(false, null); const st = {}; for (const k in window.DB) if (k.startsWith(path + '/starty/')) st[k.slice(path.length + 8)] = window.DB[k]; return res(true, { profil: pr, starty: st }); }
     if (path.startsWith('biegacze/')) { if (window.DENY_HIST || tok !== 'TOK1' || !path.startsWith('biegacze/UID1/')) return res(false, null); }
     if (method === 'GET' && path in window.DB) return res(true, window.DB[path]);
     if (method === 'GET') { const pre = path + '/', out = {}; for (const k in window.DB) if (k.startsWith(pre)) out[k.slice(pre.length)] = window.DB[k]; return res(true, Object.keys(out).length ? out : null); }
@@ -1334,6 +1336,20 @@ setTimeout(async () => { const p = document.createElement('pre'); p.id = 'simlog
   log('P3 wynik z klubem: k=' + re.k + ' | lista: ' + rows.map((r) => r.n + ' [' + r.k + ']').join(', '));
   localStorage.removeItem('bno-profil'); BnoKonto.mount(box); await wait(500);
   log('P4 drugi telefon (bez kopii): ' + box.querySelector('.who').textContent + ' | formularz zwiniety: ' + !box.querySelector('details').open + ' | pola: ' + inp().map((i) => i.value).join(' / '));
+  const pb = $('profilbox'), ptxt = () => pb.textContent.replace(/\s+/g, ' ').slice(0, 200);
+  log('Q1 prywatny: ' + JSON.stringify(await BnoKonto.publicProfile('UID1')) + ' | zly uid: ' + await BnoKonto.publicProfile('../x'));
+  box.querySelector('.sharebox input').checked = true; btn('Zapisz dane').click(); await wait(500);
+  const pp = await BnoKonto.publicProfile('UID1');
+  log('Q2 po zgodzie: pub=' + DB['biegacze/UID1/profil'].pub + ' | ' + pp.profil.imie + ' ' + pp.profil.klub + ' startow ' + pp.starty.length);
+  DB['biegacze/UID2/profil'] = { imie: 'Ola', nazwisko: 'Inna', klub: 'Klub X', miasto: '', o: '', pub: true }; DB['biegacze/UID2/starty/a__1'] = { d: 'zawA', nz: 'Zawody A', c: 'T1', t: 500000, st: 'OK', m: 0, at: 1766000500000 };
+  DB['wyniki/zawE/x2'] = { n: 'Ola Inna', t: 500000, st: 'OK', at: 1766000500000, d: 'dd', u: 'UID2', k: 'Klub X', c: 'T1' }; DB['wyniki/zawE/x3'] = { n: 'Bez Konta', t: 600000, st: 'OK', at: 1766000600000, d: 'de', c: 'T1' }; DB['wyniki/zawE/x4'] = { n: 'Prywatny', t: 700000, st: 'OK', at: 1766000700000, d: 'df', u: 'UID3', c: 'T1' };
+  const tw = document.createElement('div'); document.body.append(tw); await BnoZawody.show(tw, 'zawE').catch((e) => log('show: ' + e.message)); await wait(500);
+  const links = [...tw.querySelectorAll('a.who-link')];
+  log('Q3 tabela: linki ' + links.map((a) => a.textContent).join(', ') + ' | wiersze ' + [...tw.querySelectorAll('tbody tr')].map((r) => r.children[1].textContent).join(' ; '));
+  const lk = (n) => links.find((a) => a.textContent === n);
+  if (lk('Ola Inna')) { lk('Ola Inna').click(); await wait(500); log('Q4 cudzy profil: ' + ptxt() + ' | wlasny ukryty ' + box.hidden + ' | zakladka ' + !$('tab-profile').hidden); }
+  if (lk('Prywatny')) { lk('Prywatny').click(); await wait(500); log('Q5 prywatny: ' + ptxt()); }
+  [...pb.querySelectorAll('button')].pop().click(); log('Q6 powrot: wlasny widoczny ' + !box.hidden + ' cudzy ukryty ' + pb.hidden);
   btn('Wyloguj').click(); await wait(500);
   log('9 wylogowany: ' + txt().slice(0, 60) + ' | profil w telefonie ' + localStorage.getItem('bno-profil') + ' | przycisk ' + $('kontobtn').textContent + ' | konto ' + localStorage.getItem('bno-konto') + ' | token ' + await BnoKonto.token());
   log('bledy: ' + JSON.stringify(window.ERRS || []));
