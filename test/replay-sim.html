@@ -8,10 +8,17 @@
 <link rel="icon" href="logo.jpg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
+<script>
+  // Jedna strona, dwie wersje: apka biegacza (domyślnie) i wersja organizatora (adres z ?org, wejście przez organizator.html)
+  // z narzędziami do map, tras i zawodów. Strony testowe w folderze test/ działają w wersji organizatora (?biegacz ją wyłącza).
+  window.BNO_ORG = (/[?&]org\b/.test(location.search) || /\/test\//.test(location.pathname)) && !/[?&]biegacz\b/.test(location.search);
+  if (window.BNO_ORG) { document.documentElement.classList.add('org'); document.querySelector('link[rel=manifest]').href = '../organizator.webmanifest'; document.title = 'BKS Wataha BnO – organizator'; }
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap">
 <style>
+  html:not(.org) .orgonly { display: none !important; } html.org .runonly { display: none !important; }
   /* Układ: ciemny, jednokolumnowy ekran terenowy. Zieleń tylko dla akcji i stanu "włączone";
      kolory na samej mapie (fiolet celu, czerwień trasy, błękit pozycji) zostają funkcjonalne. */
   :root {
@@ -194,6 +201,7 @@
     #tab-info th:nth-child(4), #tab-info td:nth-child(4), #tab-info .note { display: none; }
   }
   .badge.ended { opacity: 0.6; }
+  .footlinks { display: block; margin-top: 8px; } .footlinks a { color: var(--muted); }
   .sharebox { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--muted); } .sharebox input { width: auto; margin: 0; }
   .replay { display: flex; flex-direction: column; gap: 8px; min-width: 0; } .replay:empty { display: none; }
   .rp-bar { margin: 0; align-items: center; } .rp-bar select { width: auto; } .card .replay button { margin-top: 0; }
@@ -314,9 +322,9 @@
       <button id="tabbtn-live" data-tab="live">Na żywo</button>
       <button id="tabbtn-replay" data-tab="replay">Analiza</button>
       <button id="tabbtn-cal" data-tab="cal">Kalendarz</button>
-      <button id="tabbtn-tools" aria-expanded="false" aria-controls="subnav">Narzędzia ▾</button>
+      <button id="tabbtn-tools" class="orgonly" aria-expanded="false" aria-controls="subnav">Narzędzia ▾</button>
     </nav>
-    <nav id="subnav" hidden aria-label="Narzędzia">
+    <nav id="subnav" class="orgonly" hidden aria-label="Narzędzia">
       <button id="tabbtn-routes" data-tab="routes">Warianty</button>
       <button id="tabbtn-info" data-tab="info">Założenia</button>
       <button id="tabbtn-build" data-tab="build">Budowa tras</button>
@@ -367,7 +375,7 @@
     <p class="note">Do tabeli trafia imię i nazwisko, które wpiszesz, czasy na punktach i losowy znacznik telefonu. Ślad GPS trafia do wspólnej bazy tylko wtedy,
        gdy przy zgłoszeniu zostawisz zaznaczone „Pokaż mój ślad GPS innym po biegu” albo sam wgrasz ślad z zegarka; inaczej zostaje w Twoim telefonie.</p>
   </details>
-  <details id="korg">
+  <details id="korg" class="orgonly">
     <summary>Dla organizatora</summary>
     <p>Narzędzia do zawodów z tej zakładki. Wyniki są pobierane ze wspólnej tabeli w chwili kliknięcia.</p>
     <div id="korgbox"></div>
@@ -710,7 +718,7 @@
   <h2>Budowa tras</h2>
   <p class="lead">Apka sama układa trasę o wybranym poziomie trudności. Ty wskazujesz start i długość, a potem oglądasz wynik,
      losujesz inną wersję albo dodajesz trasę do mapy. Wszystko liczy się na tym urządzeniu.</p>
-  <label class="pick">Wybierz pliki: mapa OCAD + obraz/PDF tej samej mapy
+  <label class="pick orgonly">Wybierz pliki: mapa OCAD + obraz/PDF tej samej mapy
     <input id="bfile" type="file" multiple accept="image/*,application/pdf,.pdf,.ocd,.jgw,.jpgw,.pgw,.pngw,.tfw,.wld">
   </label>
   <div class="tools"><button id="buse">Użyj mapy otwartej w „Na żywo” (także mapy treningu)</button></div>
@@ -1174,7 +1182,10 @@
   </div>
 </main>
 
-<footer>To pomoc treningowa. Na zawodach korzystanie z nawigacji jest zabronione.</footer>
+<footer>To pomoc treningowa. Na zawodach korzystanie z nawigacji jest zabronione.
+  <span class="runonly footlinks"><a href="#" id="flroutes">Warianty na zdjęciu mapy</a> · <a href="#" id="flinfo">Ustawienia i założenia</a> · <a href="organizator.html">Dla organizatorów</a></span>
+  <span class="orgonly footlinks"><a href="./">Wróć do apki biegacza</a></span>
+</footer>
 
 <script>
   (function () {
@@ -1202,7 +1213,8 @@
     };
     for (const b of document.querySelectorAll('nav button[data-tab]')) b.addEventListener('click', () => { if (!TOOLS.includes(b.dataset.tab)) toolsOpen = false; show(b.dataset.tab); });
     let start = 'open';
-    try { const saved = localStorage.getItem('bno-tab'); if (TABS.includes(saved)) start = saved; } catch (e) { /* jw. */ }
+    try { const saved = localStorage.getItem('bno-tab'); if (TABS.includes(saved) && (window.BNO_ORG || !TOOLS.includes(saved))) start = saved; } catch (e) { /* jw. */ }
+    for (const [id, tab] of [['flroutes', 'routes'], ['flinfo', 'info']]) document.getElementById(id).addEventListener('click', (e) => { e.preventDefault(); show(tab); window.scrollTo(0, 0); });
     show(start);
     // działanie bez internetu: kopia apki i otwartych map w pamięci telefonu
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -1259,12 +1271,11 @@
 <script src="../odtwarzacz.js"></script>
 <script src="../treningi.js"></script>
 <script src="../budowa.js"></script>
-<script src="../gen.js"></script>
 <script src="../budowa-ui.js"></script>
-<script src="../mapgen.js"></script>
-<script src="../mapgen-wzorce.js"></script>
-<script src="../mapgen-config.js"></script>
-<script src="../mapgen-ui.js"></script>
+<script>
+  // narzędzia organizatora (paczki treningów, generator map) wczytują się tylko w wersji organizatora
+  if (window.BNO_ORG) for (const s of ['gen.js', 'mapgen.js', 'mapgen-wzorce.js', 'mapgen-config.js', 'mapgen-ui.js']) document.write('<script src="../' + s + '"><\/script>');
+</script>
 <script src="../kalendarz.js"></script>
 <script src="../analiza.js"></script>
 <script src="../app.js"></script>

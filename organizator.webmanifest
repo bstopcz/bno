@@ -1,0 +1,24 @@
+{
+  "id": "./?org",
+  "name": "BKS Wataha BnO – organizator",
+  "short_name": "Wataha org",
+  "description": "Narzędzia organizatora: trasy, mapy, zawody",
+  "start_url": "./?org",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0a0d0b",
+  "theme_color": "#0a0d0b",
+  "lang": "pl",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

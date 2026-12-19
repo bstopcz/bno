@@ -2,7 +2,7 @@
 // Kod i lista treningów: najpierw sieć (żeby od razu widać było nowe wersje), a gdy nie odpowiada w 3 s – kopia.
 // Obrazy map, siatki terenu i czcionki: od razu kopia, a w tle odświeżenie.
 const CACHE = 'bno-v1';
-const SHELL = ['./', 'index.html', 'logo.jpg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest',
+const SHELL = ['./', 'index.html', 'logo.jpg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'organizator.html', 'organizator.webmanifest',
   'geo.js', 'mapfile.js', 'align.js', 'lines.js', 'core.js', 'store.js', 'ocad.js', 'symbols.js', 'course.js', 'opis.js', 'budowa.js', 'budowa-ui.js', 'mapgen.js', 'mapgen-wzorce.js', 'mapgen-config.js', 'mapgen-ui.js', 'wzorce/las-isom2017.bin', 'wzorce/sprint-issprom2019.bin',
   'info.js', 'zawody-config.js', 'zawody.js', 'organizator.js', 'odtwarzacz.js', 'analiza.js', 'live.js', 'treningi.js', 'gen.js', 'kalendarz.js', 'app.js', 'treningi/treningi.json', 'kalendarz.json'];
 
