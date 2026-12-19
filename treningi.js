@@ -28,7 +28,7 @@
     name.type = 'text'; name.maxLength = 40; name.placeholder = 'Imię i nazwisko (do tabeli wyników)';
     try { name.value = (st && st.name) || localStorage.getItem('bno-imie') || ''; } catch (err) { /* nieistotne */ }
     const join = el('button', 'on', st && st.state === 'run' ? 'Wróć do biegu' : 'Weź udział');
-    const warn = el('p', 'note', 'Na mapie nie będzie Twojej pozycji ani podpowiedzi. Trasa pokaże się po naciśnięciu „Start zawodów” przy trójkącie startu. Punkty zalicza GPS, po kolei. Start jest tylko jeden.');
+    const warn = el('p', 'note', 'Przed startem widać tylko wycinek mapy z trójkątem startu i Twoją pozycję. Cała mapa z trasą pokaże się po naciśnięciu „Start zawodów” przy trójkącie; w biegu nie ma Twojej pozycji ani podpowiedzi. Punkty zalicza GPS, po kolei. Start jest tylko jeden.');
     const shareBox = el('label', 'sharebox'), share = el('input');
     share.type = 'checkbox';
     try { share.checked = localStorage.getItem('bno-slad') !== 'nie'; } catch (err) { share.checked = true; }
