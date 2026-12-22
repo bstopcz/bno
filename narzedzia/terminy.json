@@ -4,10 +4,20 @@
 "g": [],
 "t": "Abentojra"
 },
+"http://maratonkierat.pl/": {
+"d": "2026-12-22",
+"g": [],
+"t": "KIERAT"
+},
 "http://maratony.home.pl/masakra/": {
 "d": "2026-12-19",
 "g": [],
 "t": "Nocna Masakra | „NOCNA MASAKRA 2026”"
+},
+"http://o-psc.pl/": {
+"d": "2026-12-22",
+"g": [],
+"t": "Aktualności / NEWS"
 },
 "http://orientujsienawat.pl": {
 "d": "2026-12-19",
@@ -70,12 +80,14 @@
 "t": "Silesiarace | Silesia Race"
 },
 "http://www.wesolino2027.team360.pl/": {
-"d": "2026-12-19",
-"e": 1
+"d": "2026-12-22",
+"g": [],
+"t": "team360.pl | team360.pl"
 },
 "http://zima.rajdkonwalii.pl/": {
-"d": "2026-12-19",
-"e": 1
+"d": "2026-12-22",
+"g": [],
+"t": "Śnieżne Konwalie – zimowa wyprawa z mapą dla każdego | Świętno, k. Wolsztyna 6 lutego 2027"
 },
 "https://akinokrakow.wordpress.com/": {
 "d": "2026-12-19",
@@ -83,16 +95,18 @@
 "t": "Akademicki Klub Imprez na Orientację PTTK w Krakowie | Akademicki Klub Imprez na Orientację PTTK w Krakowie | Akademicki Klub Imprez na Orientację PTTK w Krakowie"
 },
 "https://amberoweek.lv/en/aow/": {
-"d": "2026-12-19",
+"d": "2026-12-22",
 "e": 1
 },
 "https://bg2027.team360.pl/": {
-"d": "2026-12-19",
-"e": 1
+"d": "2026-12-22",
+"g": [],
+"t": "team360.pl | team360.pl"
 },
 "https://bg2027.team360.pl/pl": {
-"d": "2026-12-19",
-"e": 1
+"d": "2026-12-22",
+"g": [],
+"t": "team360.pl | team360.pl"
 },
 "https://bno.bydgoszcz.pl/": {
 "d": "2026-12-19",
@@ -100,7 +114,7 @@
 "t": "Fundacja Bydgoszcz na Orientację — biegi na orientację dla każdego | Bieg na orientację dla każdego | Fundacja Bydgoszcz na Orientację"
 },
 "https://bno.bydgoszcz.pl/cykl": {
-"d": "2026-12-19",
+"d": "2026-12-22",
 "g": [],
 "t": "Cykl Jesienno-Zimowy 2026/27 — Fundacja Bydgoszcz na Orientację | Bydgoszcz na Orientację 2026/27 | Fundacja Bydgoszcz na Orientację"
 },
@@ -125,11 +139,11 @@
 "t": "Úvod - EMTBOC 27 | Hradec Králové 5–8 May 2027 | Úvod - EMTBOC 27"
 },
 "https://eventor.orienteering.sport/Events/Show/8905": {
-"d": "2026-12-19",
+"d": "2026-12-22",
 "e": 1
 },
 "https://eventor.orienteering.sport/Events/Show/8958": {
-"d": "2026-12-19",
+"d": "2026-12-22",
 "e": 1
 },
 "https://fundacjazielonysport.pl/": {
@@ -138,22 +152,22 @@
 "t": "Fundacja Zielony Sport | Orientacja sportowa - najbardziej proekologiczny sport | Fundacja Zielony Sport | Orientacja sportowa"
 },
 "https://gcom.orientacioncanarias.com/?lang=en": {
-"d": "2026-12-19",
+"d": "2026-12-22",
 "g": [],
 "t": "index-page - GCOM - Gran Canaria O-Meeting | Welcome to Gran Canaria O-Meeting TOP Edition 2026 | index-page - GCOM - Gran Canaria O-Meeting"
 },
 "https://gd4caminhos.com/naom/en/": {
-"d": "2026-12-19",
+"d": "2026-12-22",
 "g": [],
 "t": "NAOM | Castelo de Vide"
 },
 "https://gorywlodzi.pl/": {
-"d": "2026-12-19",
+"d": "2026-12-22",
 "g": [],
 "t": "News | News"
 },
 "https://lucznik.org.pl/2026/xxv-marsze-na-orientacje-jakuza/": {
-"d": "2026-12-19",
+"d": "2026-12-22",
 "g": [
 [
 [
@@ -194,7 +208,7 @@
 "t": "Winter Orienteering Training in Madrid–Ávila | Maximus Winter O-Camp | Train where the terrain matters. | Winter Orienteering Training in Madrid–Ávila | Maximus Winter O-Camp"
 },
 "https://mosir.elk.pl/imprezy/elcka-zmarzlina-2027-2/": {
-"d": "2026-12-19",
+"d": "2026-12-22",
 "g": [],
 "t": "Ełcka Zmarzlina 2027 - MOSiR Ełk | MOSiR Ełk | Ełcka Zmarzlina 2027 - MOSiR Ełk"
 },
@@ -234,7 +248,7 @@
 "t": "Provence Orienteering Meeting - PROVOM 24-28 Feb 2027 | Provence Orienteering Meeting | Provence Orienteering Meeting - PROVOM 24-28 Feb 2027"
 },
 "https://rajdbeskidy.pl/": {
-"d": "2026-12-19",
+"d": "2026-12-22",
 "g": [],
 "t": "Rajd Beskidy | Sponsors & Partners"
 },
@@ -244,11 +258,12 @@
 "t": "Strzeliński Rogaining - Strzelin Rogaining | STRZELIŃSKI ROGAINING pieszy rajd na orientację"
 },
 "https://sklep.wesolebaloniki.pl/,80.html": {
-"d": "2026-12-19",
-"e": 1
+"d": "2026-12-22",
+"g": [],
+"t": "🧭🗺️ HAŁA 🗺️🧭 - Wesołe Baloniki - sklep | 🧭🗺️ HAŁA 🗺️🧭"
 },
 "https://stowarzysze.om.pttk.pl/": {
-"d": "2026-12-19",
+"d": "2026-12-22",
 "g": [
 [
 [
@@ -273,7 +288,7 @@
 "t": ""
 },
 "https://wawelbno.pl/smocze-noce/": {
-"d": "2026-12-19",
+"d": "2026-12-22",
 "g": [
 [
 [
@@ -363,7 +378,7 @@
 "t": "Harce Prezesa – Marsze na Orientację"
 },
 "https://www.harpagan.pl/harp-camp/": {
-"d": "2026-12-19",
+"d": "2026-12-22",
 "g": [
 [
 [
@@ -393,12 +408,12 @@
 "t": "Wyspa O-Cup – Mocny start sezonu | Wyspa O-Cup – biegi na orientację w nadmorskich lasach"
 },
 "https://www.madeiraorienteering.com/en": {
-"d": "2026-12-19",
+"d": "2026-12-22",
 "g": [],
 "t": "Home | Madeira Orienteering | Home | Madeira Orienteering"
 },
 "https://www.orienteering.waw.pl/pl/node/5133": {
-"d": "2026-12-19",
+"d": "2026-12-22",
 "g": [],
 "t": "FalInO 2027 | orienteering.waw.pl | orienteering.waw.pl"
 },
@@ -408,17 +423,17 @@
 "t": "Prymulek | orienteering.waw.pl | orienteering.waw.pl"
 },
 "https://www.orienteering.waw.pl/pl/node/7845": {
-"d": "2026-12-19",
+"d": "2026-12-22",
 "g": [],
 "t": "Zimowe Biegi Górskie 2027 | orienteering.waw.pl | orienteering.waw.pl"
 },
 "https://www.orienteering.waw.pl/pl/node/7864": {
-"d": "2026-12-19",
+"d": "2026-12-22",
 "g": [],
 "t": "Starują zapisy na ZBG 2027 | orienteering.waw.pl | orienteering.waw.pl"
 },
 "https://www.orienteering.waw.pl/pl/node/7895": {
-"d": "2026-12-19",
+"d": "2026-12-22",
 "g": [],
 "t": "Pierwszy termin zgłoszeń zamknięty | orienteering.waw.pl | orienteering.waw.pl"
 },
@@ -433,12 +448,12 @@
 "t": "Grand Prix Dzielnicy Wawer w RJnO 2027 | orienteering.waw.pl | orienteering.waw.pl"
 },
 "https://www.orienteering.waw.pl/pl/node/7923": {
-"d": "2026-12-19",
+"d": "2026-12-22",
 "g": [],
 "t": "Trening BnO 27.12.2026 Zielonka i 3.01.2027 Las Sobieskiego | orienteering.waw.pl | orienteering.waw.pl"
 },
 "https://www.orienteering.waw.pl/pl/node/7926": {
-"d": "2026-12-19",
+"d": "2026-12-22",
 "g": [],
 "t": "ZAZU Tour Zima 2027 | orienteering.waw.pl | orienteering.waw.pl"
 },
@@ -468,7 +483,7 @@
 "t": "Bajkowy spacer VI - Śladem warszawskich legend | orienteering.waw.pl | orienteering.waw.pl"
 },
 "https://www.orienteering.waw.pl/pl/node/838": {
-"d": "2026-12-19",
+"d": "2026-12-22",
 "g": [],
 "t": "XXIII Zimowe Biegi Górskie Falenica 2027 | orienteering.waw.pl | orienteering.waw.pl"
 },
@@ -488,8 +503,9 @@
 "t": "English info | Stockholm Indoor Cup | English info"
 },
 "https://www.team360.pl/": {
-"d": "2026-12-19",
-"e": 1
+"d": "2026-12-22",
+"g": [],
+"t": "team360.pl | team360.pl"
 },
 "https://www.wmzos.eu/": {
 "d": "2026-12-19",
