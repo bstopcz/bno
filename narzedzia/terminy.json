@@ -59,6 +59,21 @@
 ],
 "t": "Klub InO STOWARZYSZE | Koło nr 44 przy Oddziale Międzyuczelnianym PTTK w Warszawie | Klub InO STOWARZYSZE"
 },
+"http://unts.waw.pl/": {
+"d": "2026-12-24",
+"g": [
+[
+[
+0,
+5,
+21,
+2025,
+0
+]
+]
+],
+"t": "UNTS Warszawa - Strona główna"
+},
 "http://www.harpagan.pl/rajd/": {
 "d": "2026-12-19",
 "g": [],
@@ -213,7 +228,7 @@
 "t": "Ełcka Zmarzlina 2027 - MOSiR Ełk | MOSiR Ełk | Ełcka Zmarzlina 2027 - MOSiR Ełk"
 },
 "https://nbno.my.canva.site/": {
-"d": "2026-12-19",
+"d": "2026-12-24",
 "g": [],
 "t": "Narciarskie Biegi na Orientację | Narciarskie Biegi na Orientację"
 },
@@ -483,9 +498,34 @@
 "t": "Kolejny cykl FalInO 2027 | orienteering.waw.pl | orienteering.waw.pl"
 },
 "https://www.orienteering.waw.pl/pl/node/7932": {
-"d": "2026-12-21",
+"d": "2026-12-24",
 "g": [],
 "t": "Bajkowy spacer VI - Śladem warszawskich legend | orienteering.waw.pl | orienteering.waw.pl"
+},
+"https://www.orienteering.waw.pl/pl/node/7933": {
+"d": "2026-12-24",
+"g": [
+[
+[
+0,
+12,
+26,
+2026,
+0
+]
+]
+],
+"t": "Trening BnO: 27 grudnia 2026 | orienteering.waw.pl | orienteering.waw.pl"
+},
+"https://www.orienteering.waw.pl/pl/node/7934": {
+"d": "2026-12-24",
+"g": [],
+"t": "Treningi UNTS 27.12, 29.12 | orienteering.waw.pl | orienteering.waw.pl"
+},
+"https://www.orienteering.waw.pl/pl/node/7935": {
+"d": "2026-12-24",
+"g": [],
+"t": "Noworoczne-Bąbelkowe 1.01.2027 | orienteering.waw.pl | orienteering.waw.pl"
 },
 "https://www.orienteering.waw.pl/pl/node/838": {
 "d": "2026-12-22",
