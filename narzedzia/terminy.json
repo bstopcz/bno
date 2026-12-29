@@ -4,12 +4,17 @@
 "g": [],
 "t": "Abentojra"
 },
+"http://azymutpabianice.pl/": {
+"d": "2026-12-29",
+"g": [],
+"t": "UKS Azymut Pabianice – Pabianicki klub Biegu na Orientację i Lekkoatletyki"
+},
 "http://lucznik.pttk.radom.pl/": {
 "d": "2026-12-28",
 "e": 1
 },
 "http://maratonkierat.pl/": {
-"d": "2026-12-22",
+"d": "2026-12-29",
 "g": [],
 "t": "KIERAT"
 },
@@ -19,7 +24,7 @@
 "t": "Nocna Masakra | „NOCNA MASAKRA 2026”"
 },
 "http://o-psc.pl/": {
-"d": "2026-12-22",
+"d": "2026-12-29",
 "g": [],
 "t": "Aktualności / NEWS"
 },
@@ -63,6 +68,10 @@
 ],
 "t": "Klub InO STOWARZYSZE | Koło nr 44 przy Oddziale Międzyuczelnianym PTTK w Warszawie | Klub InO STOWARZYSZE"
 },
+"http://ukswloczykij.pl/": {
+"d": "2026-12-29",
+"e": 1
+},
 "http://unts.waw.pl/": {
 "d": "2026-12-27",
 "g": [
@@ -104,7 +113,7 @@
 "t": "team360.pl | team360.pl"
 },
 "http://zima.rajdkonwalii.pl/": {
-"d": "2026-12-22",
+"d": "2026-12-29",
 "g": [],
 "t": "Śnieżne Konwalie – zimowa wyprawa z mapą dla każdego | Świętno, k. Wolsztyna 6 lutego 2027"
 },
@@ -119,7 +128,7 @@
 "t": "Proszę czekać…"
 },
 "https://bg2027.team360.pl/": {
-"d": "2026-12-22",
+"d": "2026-12-29",
 "g": [],
 "t": "team360.pl | team360.pl"
 },
@@ -278,7 +287,7 @@
 "t": "Strzeliński Rogaining - Strzelin Rogaining | STRZELIŃSKI ROGAINING pieszy rajd na orientację"
 },
 "https://sklep.wesolebaloniki.pl/,80.html": {
-"d": "2026-12-22",
+"d": "2026-12-29",
 "g": [],
 "t": "🧭🗺️ HAŁA 🗺️🧭 - Wesołe Baloniki - sklep | 🧭🗺️ HAŁA 🗺️🧭"
 },
@@ -478,7 +487,7 @@
 "t": "Dystans Stołeczny VII - świąteczny etap 1 na Dąbkowiźnie | orienteering.waw.pl | orienteering.waw.pl"
 },
 "https://www.orienteering.waw.pl/pl/node/7931": {
-"d": "2026-12-26",
+"d": "2026-12-29",
 "g": [
 [
 [
@@ -527,6 +536,11 @@
 "g": [],
 "t": "Świąteczny Dystans Stołeczny - szczegóły! | orienteering.waw.pl | orienteering.waw.pl"
 },
+"https://www.orienteering.waw.pl/pl/node/7938": {
+"d": "2026-12-29",
+"g": [],
+"t": "Informacje | orienteering.waw.pl | orienteering.waw.pl"
+},
 "https://www.orienteering.waw.pl/pl/node/838": {
 "d": "2026-12-28",
 "g": [],
@@ -548,7 +562,7 @@
 "t": "English info | Stockholm Indoor Cup | English info"
 },
 "https://www.team360.pl/": {
-"d": "2026-12-22",
+"d": "2026-12-29",
 "g": [],
 "t": "team360.pl | team360.pl"
 },
