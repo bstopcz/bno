@@ -1329,7 +1329,7 @@
   const k = [[300, 300], [2000, 1100], [300, 1100]].map(([x, y]) => ({ lat: ll(x, y)[0], lon: ll(x, y)[1], px: x, py: y }));
   const P = (px, py, typ, kod) => ({ px, py, typ, kod });
   const trasy = [{ nazwa: 'A', punkty: [P(750, 290, 'start', 'S'), P(890, 339, 'punkt', '31'), P(780, 300, 'punkt', '32'), P(760, 292, 'meta', 'M')] }];
-  window.LIST = [{ id: 'e1', nazwa: 'Zawody testowe', plik: '../przyklad-mapa.png', kalibracja: k, zawody: {}, trasy }];
+  window.LIST = [{ id: 'e1', nazwa: 'Zawody testowe', plik: '../przyklad-mapa.png', kalibracja: k, zawody: {}, trasy }, { id: 'otw', nazwa: 'Otwarta mapa', plik: '../przyklad-mapa.png', kalibracja: k, trasy }];
   const AT = 1797638400000;
   // ślad: przez podane punkty mapy ze stałą prędkością, punkt co 1 s; zwraca [[lat, lon, t]] i czasy dojścia do punktów
   const walk = (via, speed) => { const out = [], at = [0]; let t = 0; out.push([...ll(via[0][0], via[0][1]), 0]);
@@ -1348,6 +1348,14 @@
   window.fetch = (u, o) => {
     u = String(u);
     if (u.includes('treningi.json')) return Promise.resolve(new Response(JSON.stringify(window.LIST)));
+    const an = /firebaseio\.com\/analiza\/([^.\/]+)(?:\/([^.\/]+))?\.json(\?auth=)?/.exec(u);
+    if (an) { const A = window.AN = window.AN || {}, J = (v, s) => Promise.resolve(new Response(JSON.stringify(v), { status: s || 200 })); A[an[1]] = A[an[1]] || {};
+      if (!o || !o.method || o.method === 'GET') return J(A[an[1]]);
+      const b = JSON.parse(o.body);
+      if (!an[3]) return J({ error: 'Permission denied' }, 401);
+      if (o.method === 'POST') { if (b.u !== window.BNO_TEST_USER.uid) return J({ error: 'Permission denied' }, 401); const key = 'a' + Object.keys(A[an[1]]).length; b.up = 1; A[an[1]][key] = b; return J({ name: key }); }
+      if (b === null) { const cur = A[an[1]][an[2]]; if (!cur || (cur.u !== window.BNO_TEST_USER.uid && !window.ORG)) return J({ error: 'Permission denied' }, 401); delete A[an[1]][an[2]]; return J(null); }
+      return J({ error: 'Permission denied' }, 401); }
     const m = /firebaseio\.com\/(wyniki|slady)\/([^.\/]+)(?:\/([^.\/]+))?\.json/.exec(u);
     if (m) { const br = window.DB[m[1]]; br[m[2]] = br[m[2]] || {};
       if (o && (o.method === 'POST' || o.method === 'PUT')) { if (window.DENY === m[1]) return Promise.resolve(new Response('{"error":"Permission denied"}', { status: 401 })); const key = m[3] || 'k' + window.POSTS.length; br[m[2]][key] = JSON.parse(o.body); window.POSTS.push(m[1] + ':' + o.body.length); return Promise.resolve(new Response(JSON.stringify({ name: key }))); }
@@ -1438,6 +1446,22 @@ setTimeout(async () => { const p = document.createElement('pre'); p.id = 'simlog
   $('acourse').value = '0'; $('acourse').dispatchEvent(new Event('change')); await wait(800);
   [...$('atracks').querySelectorAll('button')].pop().click(); await wait(800);
   const pl2 = BnoAnaliza.player(); pl2.setMode('k1'); pl2.state.tail = 0; pl2.seek(18);
+  // --- otwarta mapa klubu: ślady wspólne w bazie
+  window.AN = { otw: { a0: { n: 'Kolega z klubu', u: 'UIDINNY', t0: 1797000000000, at: 1797000090000, src: 'zegarek', up: 1, p: BnoZawody.encode(RUNS.a.out.map((q) => [q[0], q[1], q[2]])) } } };
+  const optO = [...$('amap').options].find((o) => /Otwarta mapa/.test(o.textContent));
+  log.push('mapy na liscie: ' + [...$('amap').options].map((o) => o.textContent).join(' | '));
+  $('amap').value = optO.value; $('amap').dispatchEvent(new Event('change')); await wait(1500);
+  log.push('otwarta mapa: ' + [...$('atracks').children].map((c) => c.textContent).join(' ; ') + ' | ' + $('astatus').textContent.slice(0, 60));
+  BnoAnaliza.addTrack('moj-zegarek', RUNS.b.out.map((q) => [q[0], q[1], 1797100000000 + q[2] * 1000])); await wait(800);
+  log.push('z moim sladem: ' + [...$('atracks').children].map((c) => c.textContent).join(' ; '));
+  [...$('atracks').querySelectorAll('button')].find((b) => b.textContent === 'udostępnij innym').click(); await wait(1500);
+  const mine = Object.values(window.AN.otw).find((v) => v.u === 'UIDME');
+  log.push('po udostepnieniu: w bazie ' + Object.keys(window.AN.otw).length + ' | moj wpis ' + (mine ? mine.n + ' punktow ' + BnoZawody.decode(mine.p).length + ' src ' + mine.src : 'BRAK') + ' | wiersze: ' + [...$('atracks').children].map((c) => c.textContent).join(' ; '));
+  log.push('odtwarzacz na otwartej mapie: ' + BnoAnaliza.player().all.map((r) => r.n + ':' + r.st).join(', '));
+  const rmB = [...$('atracks').querySelectorAll('button')].filter((b) => b.textContent === 'usuń z bazy');
+  log.push('przyciski kasowania z bazy: ' + rmB.length + ' (tylko przy wlasnym)');
+  rmB[0].click(); await wait(200); rmB[0].click(); await wait(1200);
+  log.push('po skasowaniu: w bazie ' + Object.keys(window.AN.otw).join(',') + ' | wiersze: ' + [...$('atracks').children].map((c) => c.textContent).join(' ; '));
   const z = document.createElement('pre'); z.id = 'imgb64'; z.hidden = true; z.textContent = $('aout').querySelector('canvas').toDataURL('image/png').split(',')[1]; document.body.append(z);
   log.push('KONIEC');
  } catch (e) { log.push('FAIL ' + e.message + ' ' + (e.stack || '').slice(0, 400)); }

@@ -238,6 +238,15 @@
     try { const tr = await call(`slady/${safe(id)}`, 'GET', null, true, { q: 'orderBy=%22u%22&equalTo=%22' + encodeURIComponent(uid) + '%22' }); for (const k of Object.keys(tr || {})) await call(`slady/${safe(id)}/${k}`, 'PUT', null, true); } catch (err) { /* stare ślady bez konta zostają */ }
     for (const p of ['wyniki', 'nazywo', 'starty']) await call(`${p}/${safe(id)}/${uid}`, 'PUT', null, true);
   }
+  // ---------- Analiza: ślady udostępnione na otwartych mapach klubu (każdy widzi, dopisuje zalogowany) ----------
+  async function shared(id) { const d = await call(`analiza/${safe(id)}`, 'GET', null, 'anon', { ms: 30000 }); return Object.entries(d || {}).filter(([, v]) => v && typeof v.p === 'string' && v.t0 > 0).map(([k, v]) => Object.assign({ key: k }, v)); }
+  async function share(id, rec) {
+    const u = me();
+    if (!u) throw new Error('Zaloguj się (przycisk u góry strony), żeby udostępnić ślad.');
+    const r = await call(`analiza/${safe(id)}`, 'POST', Object.assign({}, rec, { u: u.uid, up: { '.sv': 'timestamp' } }), true, { ms: 60000 });
+    return r && r.name;
+  }
+  const unshare = (id, key) => call(`analiza/${safe(id)}/${key}`, 'PUT', null, true);
   const upload = (id, secret) => call(`mapy/${safe(id)}`, 'PUT', secret, true, { ms: 300000 });
   const setOpen = (id, on) => call(`jawne/${safe(id)}`, 'PUT', !!on, true);
   const isOpen = async (id) => { try { return (await call(`jawne/${safe(id)}`, 'GET', null, false)) === true; } catch (err) { return false; } };
@@ -256,5 +265,5 @@
     return Object.values(d || {}).filter((v) => v && typeof v.n === 'string' && v.up > 0).sort((a, b) => (a.st === 'done') - (b.st === 'done') || b.up - a.up);
   }
 
-  window.BnoTajne = { startDone, list, resolve, savedOffline, publish, unpublish, edit, starts, dropStart, splitEntry, start, myStart, bundle, entry, isOrg, unzip, split, upload, setOpen, isOpen, ping, live, cached };
+  window.BnoTajne = { shared, share, unshare, startDone, list, resolve, savedOffline, publish, unpublish, edit, starts, dropStart, splitEntry, start, myStart, bundle, entry, isOrg, unzip, split, upload, setOpen, isOpen, ping, live, cached };
 })();
