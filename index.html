@@ -227,6 +227,9 @@
   .rp-run.on { opacity: 1; } .rp-run.off { text-decoration: line-through; }
   .rp-sw { width: 12px; height: 12px; border-radius: 50%; flex: none; }
   .rp-run button { border: 0; background: none; padding: 6px 4px; min-height: 0; font-size: 14px; color: var(--fg); } .rp-run .rp-solo { color: var(--accent); font-weight: 700; padding-right: 8px; }
+  #witaj { border: 1px solid var(--line); border-radius: 14px; padding: 6px 16px 16px; margin: 0 0 16px; max-width: 900px; }
+  .kroki3 { padding-left: 22px; margin: 6px 0; } .kroki3 li { margin: 6px 0; }
+  .rekord { margin: 2px 0 6px; font-size: 14px; } .rekord b { color: var(--accent); }
   #comps.one { grid-template-columns: minmax(0, 760px); } #comps.one > button { justify-self: start; }
   .card.linked { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
   details > p.note { margin-inline: 14px; }
@@ -358,6 +361,8 @@
       <button id="tabbtn-replay" data-tab="replay">Analiza</button>
       <button id="tabbtn-profile" data-tab="profile" data-ukryta="1" style="display:none" tabindex="-1" aria-hidden="true">Profil</button>
       <button id="tabbtn-build" data-tab="build" data-ukryta="1" style="display:none" tabindex="-1" aria-hidden="true">Ułóż trasę</button>
+      <button id="tabbtn-about" data-tab="about" data-ukryta="1" style="display:none" tabindex="-1" aria-hidden="true">O projekcie</button>
+      <button id="tabbtn-privacy" data-tab="privacy" data-ukryta="1" style="display:none" tabindex="-1" aria-hidden="true">Prywatność</button>
     </nav>
   </div>
 </header>
@@ -370,8 +375,18 @@
 
 <main id="tab-comp" hidden>
   <h2>Zawody</h2>
-  <p class="lead">Trasy na orientację, które biegniesz z telefonem, kiedy chcesz – jak segmenty na Stravie. Startujesz sam,
-     punkty zalicza GPS, a Twój czas trafia do wspólnej tabeli. Wejdź w zawody z mapy albo z listy, wybierz trasę i startuj. Kto woli biec z kartką, po wyborze trasy może wydrukować mapę.</p>
+  <p class="lead">Stałe trasy na orientację, które biegniesz, kiedy chcesz – jak segmenty na Stravie.</p>
+  <section id="witaj" class="runonly" hidden>
+    <h3>Jak to działa</h3>
+    <ol class="kroki3">
+      <li><b>Wejdź w zawody</b> – wybierz pinezkę na mapie albo pozycję z listy. Pinezka stoi w miejscu startu.</li>
+      <li><b>Wybierz trasę</b> – krótszą albo dłuższą. Mapę z trasą możesz wydrukować i biec z kartką.</li>
+      <li><b>Biegnij</b> – z telefonem: punkty zalicza GPS, telefon pika na każdym punkcie, a Twój czas trafia do tabeli.</li>
+    </ol>
+    <p class="note">Na telefonie najwygodniej dodać stronę do ekranu głównego (menu przeglądarki → „Dodaj do ekranu głównego”) – działa wtedy jak aplikacja.
+       To narzędzie treningowe i jest bezpłatne.</p>
+    <button id="witajok">Rozumiem, pokaż zawody</button>
+  </section>
   <div id="cmap"></div>
   <p id="comps-note" class="status">Pobieram listę zawodów…</p>
   <div id="comps"></div>
@@ -714,8 +729,166 @@
   </details>
 </main>
 
+<main id="tab-about" hidden>
+  <h2>O projekcie</h2>
+  <p class="lead">Internetowy Punkt Kontrolny to stałe, ogólnodostępne zawody na orientację. Wybierasz zawody na mapie, wybierasz trasę i biegniesz wtedy, kiedy chcesz – z telefonem albo z wydrukowaną mapą. Trochę jak segmenty na Stravie, tylko z mapą i punktami kontrolnymi.</p>
+
+  <h3>Dla kogo</h3>
+  <ul>
+    <li>dla biegaczy na orientację, którzy chcą potrenować na gotowej trasie bez czekania na zawody,</li>
+    <li>dla początkujących, rodzin i szkół, które chcą spróbować biegu na orientację we własnym tempie,</li>
+    <li>dla klubów i trenerów, którzy chcą udostępnić trening na stałe, bez rozwieszania sprzętu i obsługi.</li>
+  </ul>
+
+  <h3>Jak to działa</h3>
+  <ol>
+    <li><b>Wejdź w zawody</b> – pinezki na mapie pokazują miejsca startu. Po wejściu widzisz opis, dojazd i trasy do wyboru.</li>
+    <li><b>Wybierz trasę</b> – możesz od razu pobrać mapę z trasą do druku (PDF, A4) albo biec z mapą w telefonie.</li>
+    <li><b>Biegnij</b> – po zalogowaniu i naciśnięciu „Start zawodów” przy trójkącie startu telefon mierzy czas, a punkty zalicza GPS, z piknięciem i wibracją. Na mecie wynik trafia do wspólnej tabeli, a bieg można potem odtworzyć i porównać z innymi.</li>
+  </ol>
+  <p class="note">Z wydrukowaną mapą można biec bez telefonu i bez konta – wtedy bez pomiaru czasu i bez wyniku w tabeli.</p>
+
+  <h3>Ile to kosztuje</h3>
+  <p>Nic. Oglądanie zawodów, wydruk mapy, start, wyniki i analiza biegu są bezpłatne. W apce nie ma reklam ani płatnych funkcji.</p>
+
+  <h3>To narzędzie treningowe</h3>
+  <p>Mapę i trasę widać przed biegiem i każdy może ją wydrukować – to celowe. Na prawdziwych zawodach korzystanie z nawigacji i telefonu jest zabronione; tutaj telefon zastępuje punkt kontrolny i sędziego.</p>
+
+  <h3>Kto to robi</h3>
+  <p>Projekt prowadzi klub biegu na orientację BKS Wataha. Zawody publikują organizatorzy z klubu w <a href="organizator/">panelu organizatora</a>; dodatkowe narzędzia do map i tras są w <a href="pracownia/">pracowni</a>.</p>
+  <p>Kontakt: przez klub BKS Wataha (adres kontaktowy dopiszemy tu wkrótce).</p>
+
+  <h3>Technicznie</h3>
+  <ul>
+    <li>Apka jest stroną internetową – działa w przeglądarce telefonu i komputera, można ją dodać do ekranu głównego.</li>
+    <li>Kod jest otwarty: <a href="https://github.com/bstopcz/bno" rel="noopener">github.com/bstopcz/bno</a>.</li>
+    <li>Mapa podkładowa z pinezkami: © autorzy <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a>.</li>
+    <li>Mapy do biegu na orientację należą do ich autorów i są udostępnione do treningu.</li>
+  </ul>
+  <p class="note">Co apka zapisuje i kto to widzi: <a href="#" onclick="document.getElementById('tabbtn-privacy').click();scrollTo(0,0);return false">Prywatność i zasady</a>.</p>
+</main>
+
+<main id="tab-privacy" hidden>
+  <h2>Prywatność i zasady</h2>
+  <p class="lead">Krótko: bez logowania apka niczego o Tobie nie wysyła do bazy. Po starcie w zawodach Twoje imię i nazwisko, czas i międzyczasy są w tabeli wyników widocznej dla wszystkich. Nie ma reklam, statystyk odwiedzin ani śledzących ciasteczek.</p>
+
+  <h3>Kto odpowiada za dane</h3>
+  <p>Administrator danych: klub BKS Wataha. Pełne dane klubu dopiszemy tu wkrótce.</p>
+  <p>Kontakt w sprawach danych (wgląd, poprawienie, usunięcie): przez klub BKS Wataha; adres e-mail dopiszemy tu wkrótce.</p>
+  <p>Dane leżą w bazie Firebase Realtime Database firmy Google (projekt <code>bno-wataha</code>), a logowanie obsługuje Firebase Authentication, również Google’a.</p>
+
+  <h3>Bez logowania</h3>
+  <ul>
+    <li>Możesz oglądać zawody, wyniki i odtwarzane biegi, drukować mapy i korzystać z „Na żywo” oraz „Analizy” na własnej mapie.</li>
+    <li>Wszystko, co wtedy robisz (własne mapy, biegi, ślady, ustawienia), zostaje tylko w pamięci Twojej przeglądarki.</li>
+    <li>Pozycja GPS jest używana w telefonie do pokazania Cię na mapie i zaliczania punktów. Nigdzie nie jest wysyłana.</li>
+  </ul>
+
+  <h3>Co trafia do bazy po zalogowaniu</h3>
+
+  <details open>
+    <summary>Konto Google</summary>
+    <ul>
+      <li><b>Co:</b> logujesz się kontem Google. Usługa logowania Google’a (Firebase Authentication) zna Twój adres e-mail i nazwę konta. Apka pokazuje e-mail tylko Tobie, w profilu, i nie zapisuje go w bazie zawodów.</li>
+      <li><b>W bazie:</b> przy Twoich danych zapisywany jest identyfikator konta – ciąg znaków, z którego nie da się odczytać e-maila.</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary>Profil</summary>
+    <ul>
+      <li><b>Co:</b> to, co sam wpiszesz: imię, nazwisko, klub, miejscowość, kilka słów o sobie. Do tego historia Twoich startów (zawody, trasa, czas, status).</li>
+      <li><b>Kto widzi:</b> domyślnie tylko Ty. Gdy włączysz profil publiczny, profil i historię startów zobaczy każdy, kto kliknie Twoje nazwisko w wynikach.</li>
+      <li><b>Jak zmienić:</b> pola możesz w każdej chwili wyczyścić, a profil publiczny wyłączyć. Klub z profilu jest dopisywany do Twoich wyników.</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary>Start i wynik w zawodach</summary>
+    <ul>
+      <li><b>Start:</b> po naciśnięciu „Start zawodów” w bazie zapisuje się Twoje imię i nazwisko (wpisane przed startem), trasa i chwila startu. Widzi to organizator.</li>
+      <li><b>Wynik:</b> na mecie (albo po „Zakończ bieg”) do bazy trafia imię i nazwisko, klub, trasa, czas, międzyczasy na punktach, status (ukończony, pominięty punkt, nieukończony), chwila mety, identyfikator konta i losowy identyfikator telefonu.</li>
+      <li><b>Kto widzi wynik:</b> wszyscy – tabela wyników jest publiczna, także dla niezalogowanych.</li>
+      <li><b>Jak długo:</b> do usunięcia. Apka nie kasuje wyników sama.</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary>Ślad GPS z biegu w zawodach</summary>
+    <ul>
+      <li><b>Co:</b> trasa, którą przebiegłeś, z czasem – od startu do mety.</li>
+      <li><b>Kiedy jest wysyłany:</b> tylko gdy przed startem zostawisz zaznaczone „Pokaż mój ślad GPS innym po biegu”. Pole jest domyślnie zaznaczone – odznacz je, jeśli nie chcesz udostępniać śladu. Apka pamięta Twój wybór na następne zawody.</li>
+      <li><b>Ślad z zegarka:</b> trafia do bazy tylko wtedy, gdy sam wgrasz plik GPX; apka przycina go do czasu Twojego biegu.</li>
+      <li><b>Kto widzi:</b> każdy, kto otworzy „Odtwórz biegi” w tych zawodach – razem z Twoim imieniem i nazwiskiem.</li>
+      <li><b>Bez zgody:</b> ślad zostaje tylko w telefonie. Możesz go udostępnić później.</li>
+    </ul>
+    <p class="note">Ślad zaczyna się na starcie zawodów, nie pod domem – ale pokazuje, gdzie i kiedy biegałeś.</p>
+  </details>
+
+  <details>
+    <summary>Pozycja w trakcie biegu („Na żywo” dla organizatora)</summary>
+    <ul>
+      <li><b>Co:</b> w czasie biegu w zawodach telefon co około 25 sekund wysyła do bazy: imię i nazwisko, trasę, liczbę zaliczonych punktów, chwilę startu oraz aktualną pozycję GPS (z dokładnością do około metra).</li>
+      <li><b>Po co:</b> żeby organizator widział, kto jest w terenie i czy wrócił.</li>
+      <li><b>Kto widzi:</b> organizator w swoim panelu. W biegu treningowym poza zawodami nic takiego nie jest wysyłane.</li>
+      <li><b>Jak długo:</b> w bazie zostaje ostatni wysłany stan (po mecie: „ukończył”), do usunięcia przez organizatora.</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary>Ślady udostępnione w „Analizie”</summary>
+    <ul>
+      <li><b>Co:</b> ślad GPS z czasem i podpis, który sam wpiszesz – tylko gdy zalogowany klikniesz udostępnienie śladu na otwartej mapie klubu.</li>
+      <li><b>Kto widzi:</b> każdy, kto otworzy tę mapę w „Analizie”.</li>
+      <li><b>Jak usunąć:</b> sam, przyciskiem „usuń z bazy” przy swoim śladzie.</li>
+    </ul>
+    <p class="note">Ślady wczytane w „Analizie” bez udostępniania zostają wyłącznie w Twojej przeglądarce.</p>
+  </details>
+
+  <h3>Co zostaje w telefonie</h3>
+  <ul>
+    <li>stan trwającego i zakończonego biegu (także ślad GPS, który czeka na wysłanie albo nie ma być wysłany),</li>
+    <li>imię i nazwisko wpisane do wyników, kopia profilu, losowy identyfikator telefonu,</li>
+    <li>ustawienia apki, własne mapy i biegi treningowe, pobrane mapy zawodów i pliki apki do działania bez internetu.</li>
+  </ul>
+  <p>To pamięć przeglądarki, nie ciasteczka śledzące. Usuniesz ją w ustawieniach przeglądarki („wyczyść dane witryny”) albo odinstalowując apkę z ekranu głównego.</p>
+
+  <h3>Zewnętrzne serwery</h3>
+  <p>Apka nie ma reklam, liczników odwiedzin ani skryptów śledzących. Żeby działać, pobiera jednak pliki z kilku miejsc – każdy z tych serwerów widzi Twój adres IP, jak przy każdej stronie internetowej:</p>
+  <ul>
+    <li><b>GitHub Pages</b> – stąd ładuje się sama apka,</li>
+    <li><b>Google</b> – logowanie i baza (Firebase) oraz kroje pisma (Google Fonts),</li>
+    <li><b>OpenStreetMap</b> – kafelki mapy z pinezkami,</li>
+    <li><b>cdnjs (Cloudflare)</b> – biblioteki do wyświetlania mapy i plików PDF.</li>
+  </ul>
+  <p class="note">Odnośnik „dojazd” otwiera Mapy Google dopiero po kliknięciu. <a href="pracownia/">Pracownia</a> przy generowaniu map pobiera dodatkowo dane z Geoportalu i serwerów OpenStreetMap.</p>
+
+  <h3>Usunięcie danych</h3>
+  <ul>
+    <li><b>Sam usuniesz:</b> treść profilu (wyczyść pola, wyłącz profil publiczny), ślady udostępnione w „Analizie”, wszystko, co jest w pamięci telefonu.</li>
+    <li><b>Na prośbę:</b> wynik, start, ślad z zawodów, historię startów i konto usuwa organizator albo administrator bazy. Zgłoś to klubowi – w apce nie ma jeszcze przycisku „usuń moje konto”.</li>
+    <li>Usunięcie startu przez organizatora kasuje razem: start, wynik, pozycję „na żywo” i Twoje ślady z tych zawodów.</li>
+  </ul>
+
+  <h3>Dzieci</h3>
+  <p>Start z pomiarem czasu wymaga konta Google. Dziecko powinno korzystać z apki za zgodą i pod opieką rodzica lub opiekuna; pamiętaj, że imię i nazwisko w wynikach jest widoczne publicznie – można wpisać samo imię z inicjałem.</p>
+
+  <h3>Zasady korzystania</h3>
+  <ul>
+    <li>Biegasz na własną odpowiedzialność. Trasy nie są zabezpieczone, a na punktach zwykle nikogo nie ma.</li>
+    <li>Przestrzegaj przepisów ruchu drogowego – przez ulice i tory przechodź tylko w dozwolonych miejscach. Żaden wynik nie jest wart ryzyka.</li>
+    <li>Szanuj zakazy wstępu i teren prywatny. To, że coś jest na mapie, nie znaczy, że wolno tam wejść. Nie przechodź przez płoty, ogrody i uprawy.</li>
+    <li>Dzieci biegają pod opieką dorosłych.</li>
+    <li>Patrz pod nogi, a nie w telefon. Ekran musi być włączony w biegu, ale mapę czytaj z głową.</li>
+    <li>Mapy są własnością ich autorów. Służą do treningu – nie kopiuj ich dalej i nie używaj do celów zarobkowych bez zgody autora.</li>
+    <li>W wynikach podawaj prawdziwe dane i nie biegaj za kogoś. Organizator może usunąć start lub wynik.</li>
+    <li>To pomoc treningowa. Na prawdziwych zawodach korzystanie z nawigacji jest zabronione.</li>
+  </ul>
+  <p class="note">Apka jest rozwijana – może mieć przerwy i błędy, a GPS w telefonie bywa niedokładny. Ten opis zmienimy, gdy zmieni się to, co apka zapisuje.</p>
+</main>
+
 <footer>To pomoc treningowa. Na zawodach korzystanie z nawigacji jest zabronione.
-  <span class="footlinks"><a href="organizator/">Dla organizatorów</a> · <a href="pracownia/">Pracownia map i tras</a></span>
+  <span class="footlinks"><a href="#" onclick="document.getElementById('tabbtn-about').click();scrollTo(0,0);return false">O projekcie</a> · <a href="#" onclick="document.getElementById('tabbtn-privacy').click();scrollTo(0,0);return false">Prywatność i zasady</a> · <a href="organizator/">Dla organizatorów</a> · <a href="pracownia/">Pracownia map i tras</a></span>
 </footer>
 
 <script>

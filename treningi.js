@@ -147,10 +147,12 @@
     });
     return lwait;
   }
+  let lhere = [];
   function pins(list, pick) {
     const mbox = document.getElementById('cmap');
     const here = list.filter((t) => t.dojazd && isFinite(t.dojazd.lat) && isFinite(t.dojazd.lon));
-    if (!mbox || !here.length) return;
+    if (!mbox || (!here.length && box)) return;
+    lhere = here; // na nowych stronach mapa jest zawsze – bez zawodów pokazuje Polskę
     loadLeaflet().then(() => {
       if (!lmap) {
         const d = el('div', 'kleaf'); mbox.replaceChildren(d);
@@ -170,12 +172,39 @@
         m.on('click', () => pick(t));
         m.addTo(lpins);
       }
-      const sig = here.map((t) => t.id).join('|');
+      const sig = here.map((t) => t.id).join('|') || '-';
       if (sig !== lfit) { lfit = sig; fitAll(); }
     }).catch(() => { /* bez internetu zostaje sama lista */ });
-    function fitAll() { const b = L.latLngBounds(here.map((t) => [t.dojazd.lat, t.dojazd.lon])); if (lmap.getSize().x) lmap.fitBounds(b.pad(0.3), { maxZoom: 13 }); }
+    // lhere: pinezki z ostatniego rysowania (obserwator rozmiaru żyje dłużej niż jedno wywołanie)
+    function fitAll() { if (!lmap.getSize().x) return; if (!lhere.length) { lmap.setView([52.05, 19.4], 6); return; } lmap.fitBounds(L.latLngBounds(lhere.map((t) => [t.dojazd.lat, t.dojazd.lon])).pad(0.3), { maxZoom: 13 }); }
   }
 
+  // Rekord trasy i własne miejsce: wyniki zawodów pobierane raz na wizytę i liczone osobno dla każdej trasy.
+  const statCache = new Map();
+  const stats = (id) => { if (!statCache.has(id)) statCache.set(id, BnoZawody.list(id).catch(() => null)); return statCache.get(id); };
+  const clock = (ms) => { const s = Math.max(0, Math.round(ms / 1000)), m = Math.floor(s / 60); return (m >= 60 ? Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
+  const runsText = (n) => n + (n === 1 ? ' bieg' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? ' biegi' : ' biegów');
+  function courseStats(t, rows, name) {
+    const all = (rows || []).filter((r) => t.trasy.length === 1 || (r.c || '') === name), ok = all.filter((r) => r.st === 'OK').sort((a, b) => a.t - b.t);
+    const me = window.BnoKonto && BnoKonto.user && BnoKonto.user(), st = BnoZawody.load(t.id), own = st && st.state === 'done' && st.result ? st.result : null;
+    const mine = ok.find((r) => (me && r.u === me.uid) || (own && r.at === own.at && r.d === own.d));
+    return { runs: all.length, best: ok[0] || null, mine: mine || null, place: mine ? ok.filter((r) => r.t < mine.t).length + 1 : 0 };
+  }
+  function recordLine(p, t, rows, name) {
+    const s = courseStats(t, rows, name);
+    p.replaceChildren();
+    if (!s.runs) { p.textContent = 'Na tej trasie nikt jeszcze nie biegł – rekord czeka.'; return; }
+    if (s.best) p.append('Rekord trasy: ', el('b', null, clock(s.best.t)), ' – ' + s.best.n + ' · '); else p.append('Nikt jeszcze nie ukończył tej trasy · ');
+    p.append(runsText(s.runs));
+    if (s.mine) p.append(' · Twoje miejsce: ', el('b', null, String(s.place)), ' (' + clock(s.mine.t) + ')');
+  }
+  const hello = document.getElementById('witaj');
+  if (hello) {
+    let seen = false;
+    try { seen = !!localStorage.getItem('bno-witaj'); } catch (err) { /* brak pamięci: powitanie pokaże się ponownie */ }
+    hello.hidden = seen;
+    document.getElementById('witajok').addEventListener('click', () => { hello.hidden = true; try { localStorage.setItem('bno-witaj', '1'); } catch (err) { /* jw. */ } });
+  }
   let opened = '', redraw = () => {}; // zawody, w które wszedł biegacz (na nowych stronach lista pokazuje krótkie karty, szczegóły są po wejściu)
   const enter = (id) => { opened = id; redraw(); const top = document.getElementById('cmap') || cbox; if (id) setTimeout(() => (document.getElementById('zaw-' + id) || top).scrollIntoView({ block: 'start', behavior: 'smooth' }), 50); };
   // Krótka karta na liście: nazwa, najważniejsze fakty i wejście.
@@ -190,6 +219,15 @@
     if (zw && (zw.from || zw.to)) facts.push(BnoZawody.windowText(t.zawody));
     c.append(el('p', 'facts', facts.join(' · ')));
     if (t.opis) c.append(el('p', null, t.opis));
+    if (isComp(t)) { // liczba biegów i rekord (przy jednej trasie) od razu na karcie
+      const rec = el('p', 'facts rekord', '');
+      c.append(rec);
+      stats(t.id).then((rows) => {
+        if (!rows || !rows.length) { rec.remove(); return; }
+        if (t.trasy.length === 1) recordLine(rec, t, rows, t.trasy[0].nazwa);
+        else { const done = rows.filter((r) => r.st === 'OK').length; rec.textContent = runsText(rows.length) + (done ? ', w tym ukończonych: ' + done : ''); }
+      });
+    }
     const go = el('button', 'on', 'Wejdź');
     go.addEventListener('click', () => enter(t.id));
     c.append(go);
@@ -215,6 +253,12 @@
       try { const last = +sessionStorage.getItem('bno-trasa:' + t.id); if (last > 0 && last < t.trasy.length) sel.value = String(last); } catch (err) { /* nieistotne */ }
       sel.addEventListener('change', () => { try { sessionStorage.setItem('bno-trasa:' + t.id, sel.value); } catch (err) { /* jw. */ } });
       lab.append(sel); c.append(lab);
+      if (t.zawody) {
+        const rec = el('p', 'facts rekord', '');
+        c.append(rec);
+        const show = () => stats(t.id).then((rows) => { if (rows) recordLine(rec, t, rows, t.trasy[+sel.value].nazwa); else rec.remove(); });
+        sel.addEventListener('change', show); show();
+      }
     } else if (Array.isArray(t.trasy) && t.trasy.length) c.append(el('p', 'facts', (t.trasy.length > 1 ? 'Trasy do wyboru: ' : 'Trasa: ') + t.trasy.map((k) => { const n = k.ile || (k.punkty || []).filter((q) => q.typ === 'punkt').length; return k.nazwa + (n ? ' (' + n + ' PK)' : ''); }).join(', ')));
     else if (!box) c.insertBefore(el('span', 'badge ended', 'Sama mapa – bez trasy i pomiaru czasu'), c.firstChild);
 

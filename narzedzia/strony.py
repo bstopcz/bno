@@ -23,8 +23,8 @@ PAGES = {
     'biegacz': {
         'out': 'index.html', 'title': 'Internetowy Punkt Kontrolny – BKS Wataha', 'manifest': 'manifest.webmanifest', 'cls': '',
         'tabs': [('comp', 'Zawody', 1), ('live', 'Na żywo', 1), ('replay', 'Analiza', 1),
-                 ('profile', 'Profil', 0), ('build', 'Ułóż trasę', 0)],
-        'foot': '<a href="organizator/">Dla organizatorów</a> · <a href="pracownia/">Pracownia map i tras</a>',
+                 ('profile', 'Profil', 0), ('build', 'Ułóż trasę', 0), ('about', 'O projekcie', 0), ('privacy', 'Prywatność', 0)],
+        'foot': '<a href="#" onclick="document.getElementById(\'tabbtn-about\').click();scrollTo(0,0);return false">O projekcie</a> · <a href="#" onclick="document.getElementById(\'tabbtn-privacy\').click();scrollTo(0,0);return false">Prywatność i zasady</a> · <a href="organizator/">Dla organizatorów</a> · <a href="pracownia/">Pracownia map i tras</a>',
     },
     'organizator': {
         'out': 'organizator/index.html', 'title': 'BKS Wataha BnO – organizator', 'manifest': 'organizator.webmanifest', 'cls': 'org',

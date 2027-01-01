@@ -227,6 +227,9 @@
   .rp-run.on { opacity: 1; } .rp-run.off { text-decoration: line-through; }
   .rp-sw { width: 12px; height: 12px; border-radius: 50%; flex: none; }
   .rp-run button { border: 0; background: none; padding: 6px 4px; min-height: 0; font-size: 14px; color: var(--fg); } .rp-run .rp-solo { color: var(--accent); font-weight: 700; padding-right: 8px; }
+  #witaj { border: 1px solid var(--line); border-radius: 14px; padding: 6px 16px 16px; margin: 0 0 16px; max-width: 900px; }
+  .kroki3 { padding-left: 22px; margin: 6px 0; } .kroki3 li { margin: 6px 0; }
+  .rekord { margin: 2px 0 6px; font-size: 14px; } .rekord b { color: var(--accent); }
   #comps.one { grid-template-columns: minmax(0, 760px); } #comps.one > button { justify-self: start; }
   .card.linked { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
   details > p.note { margin-inline: 14px; }
@@ -510,8 +513,18 @@
 
 <main id="tab-comp" hidden>
   <h2>Zawody</h2>
-  <p class="lead">Trasy na orientację, które biegniesz z telefonem, kiedy chcesz – jak segmenty na Stravie. Startujesz sam,
-     punkty zalicza GPS, a Twój czas trafia do wspólnej tabeli. Wejdź w zawody z mapy albo z listy, wybierz trasę i startuj. Kto woli biec z kartką, po wyborze trasy może wydrukować mapę.</p>
+  <p class="lead">Stałe trasy na orientację, które biegniesz, kiedy chcesz – jak segmenty na Stravie.</p>
+  <section id="witaj" class="runonly" hidden>
+    <h3>Jak to działa</h3>
+    <ol class="kroki3">
+      <li><b>Wejdź w zawody</b> – wybierz pinezkę na mapie albo pozycję z listy. Pinezka stoi w miejscu startu.</li>
+      <li><b>Wybierz trasę</b> – krótszą albo dłuższą. Mapę z trasą możesz wydrukować i biec z kartką.</li>
+      <li><b>Biegnij</b> – z telefonem: punkty zalicza GPS, telefon pika na każdym punkcie, a Twój czas trafia do tabeli.</li>
+    </ol>
+    <p class="note">Na telefonie najwygodniej dodać stronę do ekranu głównego (menu przeglądarki → „Dodaj do ekranu głównego”) – działa wtedy jak aplikacja.
+       To narzędzie treningowe i jest bezpłatne.</p>
+    <button id="witajok">Rozumiem, pokaż zawody</button>
+  </section>
   <div id="cmap"></div>
   <p id="comps-note" class="status">Pobieram listę zawodów…</p>
   <div id="comps"></div>
