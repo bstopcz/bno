@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- Plik składany przez narzedzia/strony.py z szablon.html – zmiany rób w szablonie. -->
 <html lang="pl">
 <head>
 <meta charset="utf-8">
@@ -8,16 +9,8 @@
 <link rel="icon" href="logo.jpg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<script>
-  // Jedna strona, dwie wersje: apka biegacza (domyślnie) i wersja organizatora (adres z ?org, wejście przez organizator.html)
-  // z narzędziami do map, tras i zawodów. Strony testowe w folderze test/ działają w wersji organizatora (?biegacz ją wyłącza).
-  window.BNO_ORG = (/[?&]org\b/.test(location.search) || /\/test\//.test(location.pathname)) && !/[?&]biegacz\b/.test(location.search);
-  // trzy wejścia: apka biegacza (adres główny), organizator (?org) i pracownia map i tras (?lab). Pracownia korzysta z tych samych narzędzi co organizator.
-  window.BNO_LAB = /[?&]lab\b/.test(location.search);
-  if (window.BNO_LAB) window.BNO_ORG = true;
-  if (window.BNO_ORG) { document.documentElement.classList.add('org'); document.querySelector('link[rel=manifest]').href = 'organizator.webmanifest'; document.title = 'BKS Wataha BnO – organizator'; }
-  if (window.BNO_LAB) { document.documentElement.classList.add('lab'); document.querySelector('link[rel=manifest]').href = 'pracownia.webmanifest'; document.title = 'BKS Wataha BnO – pracownia map i tras'; }
-</script>
+<script>if (/[?&]org\b/.test(location.search)) location.replace('organizator/' + location.hash); else if (/[?&]lab\b/.test(location.search)) location.replace('pracownia/' + location.hash);</script>
+<script>window.BNO_PAGE = 'biegacz'; window.BNO_ORG = false; window.BNO_LAB = false;</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap">
@@ -350,18 +343,13 @@
       <button id="kontobtn" class="kontobtn" hidden>Zaloguj się</button>
     </div>
     <nav>
-      <button id="tabbtn-open" class="nolab" data-tab="open">Treningi</button>
-      <button id="tabbtn-comp" class="nolab" data-tab="comp">Zawody</button>
-      <button id="tabbtn-live" class="nolab" data-tab="live">Na żywo</button>
-      <button id="tabbtn-replay" class="nolab" data-tab="replay">Analiza</button>
-      <button id="tabbtn-cal" class="nolab" data-tab="cal">Kalendarz</button>
-      <button id="tabbtn-profile" data-tab="profile" style="display:none" tabindex="-1" aria-hidden="true">Profil</button>
-      <button id="tabbtn-gen" class="orgonly nolab" data-tab="gen">Publikacja</button>
-      <button id="tabbtn-help" class="orgonly nolab" data-tab="help">Instrukcja</button>
-      <button id="tabbtn-mapgen" class="labonly" data-tab="mapgen">Generator map</button>
-      <button id="tabbtn-build" class="labonly" data-tab="build">Budowa tras</button>
-      <button id="tabbtn-routes" class="labonly" data-tab="routes">Warianty</button>
-      <button id="tabbtn-info" class="labonly" data-tab="info">Założenia</button>
+      <button id="tabbtn-open" data-tab="open">Treningi</button>
+      <button id="tabbtn-comp" data-tab="comp">Zawody</button>
+      <button id="tabbtn-live" data-tab="live">Na żywo</button>
+      <button id="tabbtn-replay" data-tab="replay">Analiza</button>
+      <button id="tabbtn-cal" data-tab="cal">Kalendarz</button>
+      <button id="tabbtn-profile" data-tab="profile" data-ukryta="1" style="display:none" tabindex="-1" aria-hidden="true">Profil</button>
+      <button id="tabbtn-build" data-tab="build" data-ukryta="1" style="display:none" tabindex="-1" aria-hidden="true">Ułóż trasę</button>
     </nav>
   </div>
 </header>
@@ -377,89 +365,6 @@
     <p>Listę treningów i mapy trzyma repozytorium strony. Zmienić je może tylko administrator, czyli osoba
        z prawem zapisu do tego repozytorium – nikt inny nie doda ani nie podmieni mapy.</p>
     <p>Paczkę treningu (jeden plik ZIP) przygotowuje się w zakładce „Publikacja” i przekazuje administratorowi.</p>
-  </details>
-</main>
-
-<main id="tab-help" hidden>
-  <h2>Instrukcja</h2>
-  <p class="lead">Jak przejść każdą ścieżkę od początku do końca. Nazwy w cudzysłowach to przyciski i zakładki apki.</p>
-  <details open>
-    <summary>Gdzie co leży</summary>
-    <ul>
-      <li><b>Strona:</b> apka, lista treningów i zawodów, mapy treningów, jawne wycinki map zawodów, kalendarz.</li>
-      <li><b>Baza:</b> wyniki, ślady GPS, zapisane starty, pełne mapy zawodów, podgląd na żywo, profile i historia startów, lista organizatorów.</li>
-      <li><b>Telefon:</b> biegi treningowe, stan trwającego biegu, mapy zapisane offline.</li>
-      <li>Są trzy wejścia: apka biegacza (adres główny), ten panel organizatora (zakładki „Publikacja” i „Instrukcja” oraz panel na dole „Zawodów”) i osobna <a href="pracownia.html">pracownia map i tras</a> (generator map, budowa tras, warianty).</li>
-    </ul>
-  </details>
-  <details>
-    <summary>1. Pobiegać na żywo na własnej mapie</summary>
-    <ol>
-      <li>„Na żywo” → wczytaj plik mapy (obraz albo PDF; opcjonalnie plik OCAD lub plik georeferencji).</li>
-      <li>Mapa bez georeferencji: „Dodaj punkt kalibracji” dwa razy, w miejscach odległych o co najmniej 100 m.</li>
-      <li>„Włącz GPS” – na mapie pojawia się pozycja.</li>
-      <li>Trasa: „Narysuj trasę”, „Ułóż trasę” (apka układa sama) albo bez trasy z „Ustaw cel”.</li>
-      <li>„Start” → punkty zalicza GPS z sygnałem → meta.</li>
-      <li>Podsumowanie: odcinki, tempo, nadłożona droga, postoje; stąd „Odtwórz bieg na mapie”, „Pobierz ślad GPX”, „Udostępnij obrazek”.</li>
-    </ol>
-    <p class="note">Wszystko zostaje w telefonie, konto nie jest potrzebne.</p>
-  </details>
-  <details>
-    <summary>2. Trening klubowy</summary>
-    <p><b>Biegacz</b></p>
-    <ol>
-      <li>„Treningi” → karta treningu → w domu można kliknąć „Zapisz na telefon (offline)”.</li>
-      <li>„Otwórz mapę” → „Włącz GPS” (kalibracja jest gotowa).</li>
-      <li>Trasa gotowa albo „Ułóż trasę” → bieg jak w punkcie 1.</li>
-    </ol>
-    <p><b>Organizator</b></p>
-    <ol>
-      <li>Zakładka „Publikacja” → wczytaj mapę OCAD i obraz lub PDF tej samej mapy.</li>
-      <li>Wpisz nazwę, opis, miejsce i współrzędne dojazdu. Pola „To są zawody” nie zaznaczaj.</li>
-      <li>„Opublikuj w apce” – trening pojawia się u wszystkich. Publikować może konto organizatora.</li>
-      <li>Dla kopii zapasowej: „Przygotuj paczkę treningu (ZIP)”.</li>
-    </ol>
-  </details>
-  <details>
-    <summary>3. Zawody</summary>
-    <p><b>Organizator</b></p>
-    <ol>
-      <li>Przygotuj mapę i trasę (punkt 4 albo 5).</li>
-      <li>„Publikacja” → zaznacz „To są zawody” → termin albo „Bez terminu”, opcjonalnie nazwa cyklu.</li>
-      <li>„Opublikuj w apce” – zawody pojawiają się u wszystkich, mapa jest od razu ukryta (pełną zawodnik dostaje po starcie). Warto też kliknąć „Przygotuj paczkę treningu (ZIP)” i zachować plik jako kopię.</li>
-      <li>Link dla zawodników wyświetla się po publikacji; jest też pod „Kopiuj link do zawodów”. Opis i termin poprawisz, a zawody usuniesz w „Zawody” → „Dla organizatora” → „Opublikowane z apki”.</li>
-      <li>W trakcie: „Na żywo” (kto biegnie i gdzie). Po zawodach: „Wyniki do CSV”, „Paczka do Liveloxa”, „Odkryj mapę dla wszystkich”. „Starty zawodników” pozwala usunąć czyjś start razem z wynikiem (np. po awarii telefonu) – ta osoba może wtedy pobiec ponownie.</li>
-    </ol>
-    <p><b>Zawodnik</b></p>
-    <ol>
-      <li>Link do zawodów → „Zaloguj się” (Google) → „Weź udział”.</li>
-      <li>Przed startem widać tylko wycinek mapy przy trójkącie i własną pozycję.</li>
-      <li>Przy trójkącie „Start zawodów” (potrzebny internet): zapisuje się start, pobiera mapa, rusza zegar.</li>
-      <li>W biegu nie ma pozycji ani podpowiedzi; punkty zalicza GPS po kolei.</li>
-      <li>Meta → wynik w tabeli, międzyczasy na tle innych, start w „Profilu”.</li>
-      <li>Potem: „Odtwórz biegi”, „Wgraj ślad z zegarka (GPX)”.</li>
-    </ol>
-    <p class="note">Start jest jeden na konto. Organizatorem jest konto wpisane w bazie w gałęzi „organizatorzy”.</p>
-  </details>
-  <details>
-    <summary>4. Generator tras do zawodów</summary>
-    <ol>
-      <li><a href="pracownia.html">Pracownia</a> → „Budowa tras” → wczytaj mapę OCAD i obraz albo „Użyj mapy otwartej w »Na żywo«”.</li>
-      <li>„Ustaw start” (i ewentualnie „Ustaw metę”), wybierz rodzaj i długość trasy.</li>
-      <li>„Ułóż trasę”; „Ułóż inną” losuje kolejną wersję.</li>
-      <li>„Dodaj trasę do mapy” – powtórz dla każdej kategorii.</li>
-      <li>Opcjonalnie „Pobierz PDF do druku” albo „Pobierz trasę (IOF XML)”.</li>
-      <li>„Przejdź do paczki treningu” → w „Publikacji” widać trasy, które trafią do paczki → dalej punkt 3 od kroku 2.</li>
-    </ol>
-  </details>
-  <details>
-    <summary>5. Zawody z własną trasą</summary>
-    <p>Trasę można wprowadzić na trzy sposoby, potem zawsze punkt 3 od kroku 2:</p>
-    <ul>
-      <li><b>Plik z OCAD-a:</b> w „Publikacji” wczytaj razem mapę, obraz i plik tras (plik OCAD z trasami albo IOF XML).</li>
-      <li><b>Rysowanie:</b> w „Na żywo” otwórz mapę → „Narysuj trasę” → „Gotowe”.</li>
-      <li><b>Trasa z generatora:</b> jak w punkcie 4.</li>
-    </ul>
   </details>
 </main>
 
@@ -651,192 +556,6 @@
   </details>
 </main>
 
-<main id="tab-routes" hidden>
-  <label class="pick">Wybierz plik mapy (OCAD / PDF / JPG / PNG)
-    <input id="file" type="file" accept="image/*,application/pdf,.pdf,.ocd">
-  </label>
-  <label class="mode">Rodzaj mapy:
-    <select id="mode">
-      <option value="forest">leśna (czarne linie = ścieżki)</option>
-      <option value="sprint">sprint / miasto (czarne linie = mury i płoty)</option>
-    </select>
-  </label>
-  <label class="mode">Cięcie warstwicowe:
-    <select id="contour">
-      <option value="0">bez przewyższeń</option>
-      <option value="2">2 m</option>
-      <option value="2.5" selected>2,5 m</option>
-      <option value="5">5 m</option>
-    </select>
-  </label>
-  <label class="mode">Skala mapy:
-    <select id="scale">
-      <option value="4000">1:4 000</option>
-      <option value="5000">1:5 000</option>
-      <option value="7500">1:7 500</option>
-      <option value="10000" selected>1:10 000</option>
-      <option value="15000">1:15 000</option>
-    </select>
-  </label>
-  <label class="mode">Rozdzielczość pliku w DPI (taka, jaką ustawiono przy eksporcie z OCAD; odczytuję ją z pliku, jeśli jest zapisana):
-    <input id="dpi" type="text" inputmode="decimal" value="300">
-  </label>
-  <div id="scaleinfo" class="status"></div>
-  <div id="status" class="status">Zacznij od zdjęcia mapy – równo z góry, bez cieni i odblasków.</div>
-  <div id="tools" class="tools" hidden>
-    <button id="undo">Cofnij punkt</button>
-    <button id="clear">Wyczyść</button>
-    <button id="toggle">Pokaż co widzę</button>
-    <button id="ocadregion" hidden>Wybierz obszar</button>
-    <button id="ocadwhole" hidden>Cała mapa</button>
-    <button id="zoomOut">−</button>
-    <button id="zoomIn">+</button>
-  </div>
-  <div id="legend" hidden></div>
-  <div id="wrap"><canvas id="map"></canvas></div>
-  <div id="info"></div>
-  <details id="ocadsyms" hidden>
-    <summary>Symbole z pliku OCAD</summary>
-    <p id="ocadsymnote"></p>
-    <div class="tablewrap">
-      <table>
-        <thead><tr><th>Nr</th><th>Nazwa w pliku</th><th>Typ</th><th>Obiektów</th><th>Traktowany jako</th></tr></thead>
-        <tbody id="ocadsymrows"></tbody>
-      </table>
-    </div>
-  </details>
-</main>
-
-<main id="tab-info" hidden>
-  <h2>Jak szybko biegnie się po czym</h2>
-  <p class="lead">Silnik liczy czas, nie dystans. Ścieżka to prędkość 100%, a każdy inny teren jest od niej wolniejszy
-     o stały mnożnik. Wariant wygrywa, gdy suma „odcinek × mnożnik” plus podejścia jest najmniejsza.</p>
-  <div class="tablewrap">
-    <table>
-      <thead><tr><th>Teren na mapie</th><th>Mnożnik czasu</th><th>Prędkość</th><th>100 m kosztuje jak</th></tr></thead>
-      <tbody id="speeds"></tbody>
-    </table>
-  </div>
-  <p class="note">Ostatnia kolumna: ile metrów ścieżki zajmuje tyle samo czasu, co 100 m tego terenu.</p>
-
-  <h2>Twoje tempo</h2>
-  <p class="lead">Po każdym biegu z trasą apka sprawdza na Twoim śladzie GPS, jak szybko naprawdę biegłeś w każdym terenie,
-     i gdy zbierze dość danych, podmienia mnożniki z tabeli na Twoje. Warianty są wtedy liczone pod Ciebie.</p>
-  <label class="mode"><input id="pon" type="checkbox"> Licz warianty według mojego tempa</label>
-  <p id="pstate" class="status"></p>
-  <div class="tablewrap">
-    <table>
-      <thead><tr><th>Teren</th><th>Standard</th><th>Twoje</th><th>Zebrane dane</th></tr></thead>
-      <tbody id="pace"></tbody>
-    </table>
-  </div>
-  <ul>
-    <li>Liczą się tylko kawałki śladu, na których byłeś w ruchu, GPS miał dokładność do 15 m i cały kawałek leżał w jednym
-        rodzaju terenu. Postoje i odcinki na granicy dwóch terenów odpadają.</li>
-    <li>Gdy w zasięgu błędu GPS (6 m) jest ścieżka, apka przyjmuje, że biegłeś ścieżką.</li>
-    <li>Mnożnik terenu to Twoje tempo w nim podzielone przez Twoje tempo po ścieżce. Przelicznik przewyższeń wychodzi
-        z odcinków, na których przeciąłeś warstwice (wymaga ustawionego cięcia warstwicowego).</li>
-    <li>To pomiar z GPS, więc przybliżony: w wąskich pasach terenu bywa zawyżony albo zaniżony. Jeśli wyniki wyglądają
-        dziwnie, wyłącz własne tempo albo je wyzeruj.</li>
-  </ul>
-  <div class="tools"><button id="preset">Wyzeruj moje tempo</button></div>
-
-  <h2>Gdzie są Twoje dane</h2>
-  <p>Przebiegi, własne tempo, kalibracje i ustawienia zapisują się w pamięci przeglądarki <b>tego telefonu</b>.
-     Odświeżenie strony, zamknięcie przeglądarki ani wyłączenie telefonu ich nie kasuje. Nic nie jest wysyłane na serwer.</p>
-  <ul>
-    <li>Dane znikną, gdy wyczyścisz dane przeglądarki dla tej strony, odinstalujesz przeglądarkę albo otworzysz stronę
-        w trybie prywatnym, w innej przeglądarce lub na innym telefonie.</li>
-    <li>iPhone potrafi sam skasować dane strony nieużywanej przez kilka tygodni. Chroni przed tym dodanie strony do
-        ekranu głównego (Udostępnij → „Do ekranu początkowego”).</li>
-    <li>Apka pamięta 25 ostatnich przebiegów. Kopia do pliku zabezpiecza je i pozwala przenieść dane na inny telefon.</li>
-  </ul>
-  <div class="tools">
-    <button id="bexport">Zapisz kopię do pliku</button>
-    <label class="pick">Wczytaj kopię z pliku
-      <input id="bimport" type="file" accept=".json,application/json">
-    </label>
-  </div>
-  <p id="bstate" class="note"></p>
-
-  <h2>Bez internetu</h2>
-  <p>Po pierwszym otwarciu strona działa bez zasięgu. Mapa treningu jest dostępna offline, jeśli wcześniej ją otworzyłeś
-     albo kliknąłeś przy niej „Zapisz na telefon”. Najwygodniej dodać stronę do ekranu głównego – otwiera się wtedy jak aplikacja.
-     Nowa wersja strony pojawia się przy pierwszym otwarciu z internetem.</p>
-
-  <h2>Skąd te liczby</h2>
-  <ul>
-    <li>Specyfikacja map ISOM 2017-2 dzieli teren na kategorie prędkości względem zwykłego lasu: las 80–100%,
-        wolny bieg 60–80%, marsz 20–60%, przedzieranie poniżej 20%, a ścieżki, nawierzchnie i teren otwarty ponad 100%.</li>
-    <li>Mnożniki w tabeli to środki tych przedziałów przeliczone względem ścieżki: zielony jasny i podszyt „wolny bieg” ok. 70% lasu,
-        zielony średni i podszyt „marsz” ok. 40%, zielony ciemny ok. 13%.</li>
-    <li>Dla bagna, rumowisk i skarp specyfikacja nie podaje procentów, więc te mnożniki są moim oszacowaniem.</li>
-    <li>Przy pliku OCAD przeszkody „nie do przejścia” to symbole opisane w specyfikacji jako nieprzekraczalne (skała 201, woda 301,
-        bagno 307, mur 515, płot 518, budynek 521) oraz tereny i granice zakazane przepisami (520, 708, 709, w sprincie też 411 i 714).</li>
-    <li>Na mapach leśnych także zwykła ściana skalna (symbol 202, w dawnej numeracji 203) jest nie do przejścia, choć specyfikacja
-        uznaje ją za przekraczalną. W sprincie symbol 202 to niska ścianka i zostaje przeszkodą do przejścia.</li>
-  </ul>
-
-  <h2>Przewyższenia</h2>
-  <ul>
-    <li>1 m w górę liczy się jak <b><span data-climb></span> m po płaskim w tym samym terenie</b>. Podejście w średniej zieleni
-        kosztuje więc tyle, co <span data-climb></span> m średniej zieleni, nie białego lasu.</li>
-    <li>Z obrazu mapy nie widać, po której stronie warstwicy jest góra. Dlatego każda przecięta warstwica liczy się jako
-        <b>pół cięcia warstwicowego w górę</b>. Do porównania wariantów to wystarcza: różnica wysokości między startem
-        a celem jest dla każdej drogi ta sama, więc mniej przecięć oznacza dokładnie o tyle mniej podejść.</li>
-    <li>Zbiegi nie dają premii ani kary.</li>
-    <li>Przykład: cięcie 5 m, biały las. Jedna warstwica to 2,5 m w górę, czyli <span data-climb></span> × 2,5 = 15 m lasu więcej.</li>
-  </ul>
-
-  <h2>Jak czytana jest zieleń</h2>
-  <ul>
-    <li>Odcień ocenia się względem najciemniejszej zieleni na mapie, którą silnik przyjmuje za pełną (100%).
-        Poniżej ok. 8% tej wartości to biały las, do 36% jasna zieleń, do 75% średnia, wyżej ciemna.</li>
-    <li>Kolor jest uśredniany z małego otoczenia, więc pionowe paski podszytu wychodzą jako jaśniejszy odcień,
-        a nie jako ciemne kreski na białym.</li>
-    <li>Małe zielone znaki (× wykrot, ○ drzewo) są wycinane i nie spowalniają.</li>
-    <li>Na mapie bez ani jednego ciemnozielonego elementu odcienie mogą wyjść o stopień za ciemne.</li>
-  </ul>
-
-  <h2>Rodzaj mapy</h2>
-  <ul>
-    <li><b>Leśna:</b> ciemna zieleń jest tylko bardzo wolna, a czarne linie ocenia się jak niżej.</li>
-    <li><b>Sprint:</b> ciemna zieleń jest zakazana, a o czarnych liniach decyduje głównie grubość.</li>
-  </ul>
-
-  <h2>Czarne linie</h2>
-  <p class="lead">Silnik ogląda kształt każdej czarnej linii w powiększeniu i porównuje jej grubość z innymi liniami na tej samej mapie.</p>
-  <ul>
-    <li><b>Krótkie kreski w rzędzie</b> (linia przerywana): ścieżka.</li>
-    <li><b>Ciągła gruba linia</b> bez znaczków: na mapie leśnej droga, w sprincie mur nie do przejścia.</li>
-    <li><b>Linia wyraźnie grubsza niż drogi</b> albo <b>samotna gruba kreska</b> (mapa leśna): skała nie do przejścia.</li>
-    <li><b>Ciągła cienka linia</b> bez znaczków: bez wpływu na bieg (granica, przecinka, krawędź, linia północy).</li>
-    <li><b>Linia z kreseczkami albo kropkami z boku</b>: płot lub mur. Pojedyncze znaczki na cienkiej linii to przeszkoda
-        do przejścia (liczona jak kilkanaście metrów biegu), podwójne znaczki albo gruba linia to przeszkoda nie do przejścia.</li>
-    <li><b>Poprzeczki przecinające linię</b> (słupy linii energetycznej, tory): nie są traktowane jak płot.</li>
-    <li>Jeśli wszystkie linie na mapie mają tę samą grubość, silnik nie ma jak odróżnić cienkich od grubych: na mapie leśnej
-        uznaje je wtedy za ścieżki, a w sprincie za mury.</li>
-  </ul>
-
-  <h2>Drugi wariant</h2>
-  <ul>
-    <li>Silnik szuka go, „zniechęcając” się do środkowej części najlepszej trasy (teren w jej pobliżu liczy trzy razy drożej).</li>
-    <li>Pokazuje go tylko wtedy, gdy przynajmniej w połowie biegnie inaczej i nie jest wolniejszy o więcej niż 50%.</li>
-  </ul>
-
-  <h2>Czego silnik nie wie</h2>
-  <ul>
-    <li>Czy linia o grubości drogi to droga, czy skała narysowana tak samo grubo. Skałę rozpoznaje tylko wtedy,
-        gdy jest wyraźnie grubsza od dróg, stoi osobno albo ma „zęby”.</li>
-    <li>Szczegółów mniejszych niż jedno pole siatki. Mapa jest dzielona na siatkę o dłuższym boku 3200 pól
-        (2400 na urządzeniach z mniejszą pamięcią); na mapie 2 × 1,5 km jedno pole to ok. 0,6–0,8 m.</li>
-    <li>Co oznaczają linie na obrazie o małej rozdzielczości: kreseczki płotu muszą mieć co najmniej 2–3 piksele, żeby je zobaczył.</li>
-    <li>Jaka jest jakość ścieżki: droga, dukt i ledwie widoczna ścieżka mają ten sam mnożnik.</li>
-    <li>Jakie jest podłoże, pora roku i Twoja forma. Mnożniki są stałe i takie same dla każdego.</li>
-    <li>Że pod górę w gęstym biegnie się jeszcze wolniej, niż wynika z samego mnożenia.</li>
-  </ul>
-</main>
-
 <main id="tab-build" hidden>
   <h2>Budowa tras</h2>
   <p class="lead">Apka sama układa trasę o wybranym poziomie trudności. Ty wskazujesz start i długość, a potem oglądasz wynik,
@@ -962,145 +681,6 @@
   </details>
 </main>
 
-<main id="tab-mapgen" hidden>
-  <h2>Generator map</h2>
-  <p class="lead">Zaznaczasz obszar w Polsce, a apka układa z publicznych danych podkład mapy do biegu na orientację i zapisuje go jako plik OCAD.
-     To podkład do dalszej pracy w OCAD-zie i w terenie, nie gotowa mapa.</p>
-  <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-    <input id="mplace" type="text" placeholder="Szukaj miejscowości, np. Izabelin" style="flex:1 1 220px">
-    <button id="mfind">Szukaj</button>
-    <button id="mclear">Zaznacz obszar od nowa</button>
-  </div>
-  <ol id="msteps"><li id="mstep1"></li><li id="mstep2"></li><li id="mstep3"></li></ol>
-  <div id="mmap"></div>
-  <p id="marea" class="note"></p>
-  <label class="mode">Rodzaj mapy i skala:
-    <select id="mtype">
-      <option value="10000">las, 1:10 000</option>
-      <option value="15000">las, 1:15 000</option>
-      <option value="7500">las, 1:7 500</option>
-      <option value="4000">sprint, 1:4 000</option>
-    </select>
-  </label>
-  <label class="mode">Cięcie warstwicowe:
-    <select id="mint">
-      <option value="2">2 m</option>
-      <option value="2.5">2,5 m</option>
-      <option value="5" selected>5 m</option>
-    </select>
-  </label>
-  <label class="mode">Co ma powstać
-    <select id="mmode">
-      <option value="ready">Gotowa mapa – sam plik OCAD</option>
-      <option value="mapper">Tryb kartografa – plik OCAD + podkład spadków + ortofotomapa (paczka ZIP)</option>
-    </select>
-  </label>
-  <label class="mode" style="display:flex;gap:8px;align-items:center"><input id="mpits" type="checkbox" style="width:auto"> Dołki (V) i małe zagłębienia (U) wykryte w modelu terenu – do sprawdzenia</label>
-  <label class="mode" style="display:flex;gap:8px;align-items:center"><input id="mparc" type="checkbox" checked style="width:auto"> Sprint: tereny prywatne (oliwkowe) i płoty z działek ewidencyjnych</label>
-  <label class="mode">Rzeźba z usługi GUGiK (gdy nie wczytasz arkuszy NMT):
-    <select id="mrelief">
-      <option value="fast">szybka – siatka co 4–10 m</option>
-      <option value="fine">dokładniejsza – siatka co 2 m (tylko do 1,5 km², kilka minut)</option>
-    </select>
-  </label>
-  <label class="pick" style="margin-top:12px">Dokładna rzeźba: wczytaj arkusze NMT z geoportalu (pliki .asc)
-    <input id="mdem" type="file" multiple accept=".asc,.txt">
-  </label>
-  <p id="mdeminfo" class="note">Bez arkuszy apka sama pobierze wysokości z usługi GUGiK. Z arkuszami 1 m rzeźba jest najdokładniejsza i liczy się od ręki.</p>
-  <p id="mdemneed" class="note"></p>
-  <label class="mode">Nazwa pliku:
-    <input id="mname" type="text" placeholder="np. Izabelin-las">
-  </label>
-  <details style="margin-top:12px">
-    <summary>Pośrednik do geoportalu (pełna rzeźba i roślinność)</summary>
-    <label class="mode">Adres pośrednika:
-      <input id="mproxy" type="text" placeholder="http://127.0.0.1:8787 albo https://nazwa.twoje-konto.workers.dev">
-    </label>
-    <label class="mode" style="display:flex;gap:8px;align-items:center"><input id="mveg" type="checkbox" checked style="width:auto"> Rysuj roślinność (teren otwarty, zarośla) z modelu pokrycia terenu</label>
-    <p class="note">Z pośrednikiem apka sama pobiera z geoportalu pełny model terenu (siatka 1–3 m) i model pokrycia terenu, z którego wylicza teren otwarty
-       i zarośla. Bez pośrednika rzeźba pochodzi z usługi punktowej albo z arkuszy wczytanych ręcznie, a roślinności nie ma.
-       Pośrednik może działać na Twoim komputerze: uruchom plik <code>uruchom-posrednik.bat</code> z folderu projektu i wpisz tu <code>http://127.0.0.1:8787</code>
-       (działa tylko na tym komputerze i tylko, gdy okno pośrednika jest otwarte). Adres wpisany tutaj jest pamiętany tylko na tym urządzeniu.</p>
-  </details>
-  <details style="margin-top:12px">
-    <summary>Własne symbole (opcjonalnie)</summary>
-    <label class="pick">Wybierz własny wzorzec symboli: plik mapy OCAD 10 albo 11
-      <input id="mtpl" type="file" accept=".ocd">
-    </label>
-    <p id="mtplinfo" class="note">Apka ma wbudowane symbole: ISOM 2017 dla lasu i ISSprOM 2019 dla sprintu, więc nic nie trzeba wybierać.
-       Jeśli wolisz własne (np. z własnymi kolorami albo dawną numeracją), wskaż dowolną swoją mapę – apka skopiuje z niej tylko symbole i kolory.
-       Plik nie opuszcza Twojego komputera.</p>
-  </details>
-  <div class="tools" style="margin-top:12px"><button id="mgo" class="on">Generuj mapę</button></div>
-  <div id="mstatus" class="status" role="status"></div>
-  <div id="mresult" hidden>
-    <p><a id="mlink" class="maplink"></a></p>
-    <div id="mshadebox" hidden>
-      <p><a id="mziplink" class="maplink"></a></p>
-      <p id="mzipinfo" class="note"></p>
-      <p class="note">Rozpakuj paczkę do jednego folderu i nie zmieniaj nazw plików. W OCAD-zie otwórz mapę, potem dwa razy
-         Mapa podkładowa → Otwórz: raz plik „-spadki.png”, raz „-orto.jpg”. Oba ustawią się same pod mapą (pliki .pgw i .jgw mówią
-         OCAD-owi, gdzie leżą). Na podkładzie spadków teren płaski jest kremowy, im stromiej, tym ciemniejszy niebieski;
-         dołek widać jako niebieski pierścień, skarpę jako ciemną kreskę.</p>
-    </div>
-    <ul id="mreport" class="note"></ul>
-    <canvas id="mpreview" hidden></canvas>
-    <p class="note">Podgląd pokazuje teren tak, jak rozumie go apka (te same kolory co w „Założeniach”), a nie wygląd w OCAD-zie.</p>
-  </div>
-  <details>
-    <summary>Skąd są dane i czego się spodziewać</summary>
-    <ol>
-      <li><b>Warstwice</b> – z numerycznego modelu terenu GUGiK (pomiar laserowy z samolotu). Apka pobiera wysokości siatką co 4–10 m, zależnie od wielkości obszaru,
-          wygładza je i rysuje warstwice; co piąta jest pogrubiona. Im mniejszy obszar, tym gęstsza siatka i dokładniejsza rzeźba.</li>
-      <li><b>Dokładna rzeźba z arkuszy NMT.</b> Strona nie może sama pobrać pełnego modelu terenu (geoportal nie pozwala na to stronom z innych adresów),
-          ale Ty możesz: wejdź na <a class="maplink" href="https://mapy.geoportal.gov.pl" target="_blank" rel="noopener">mapy.geoportal.gov.pl</a>, w warstwach włącz
-          „Dane do pobrania” → „Numeryczny Model Terenu”, kliknij swój teren, wybierz arkusz o rozdzielczości 1 m w formacie ARC/INFO ASCII GRID i pobierz plik <code>.asc</code>.
-          Wskaż pobrane pliki przyciskiem „Dokładna rzeźba”. Apka podaje pod nim godła arkuszy dla zaznaczonego obszaru; w miastach arkusze 1 m
-          mają inne nazwy (np. 7.176.19.14) – wybieraj po położeniu na mapie. Apka czyta arkusze w układach 1992 i 2000.</li>
-      <li><b>Drogi, ścieżki, budynki, płoty, mury, wody, bagna, teren otwarty i pola</b> – z OpenStreetMap. Jakość zależy od tego, jak dokładnie ktoś
-          narysował daną okolicę: budynki i drogi są zwykle kompletne, ścieżki w lesie różnie, płotów często brakuje.</li>
-      <li><b>Tereny prywatne</b> (oliwkowe) – z oznaczeń zabudowy, ogródków działkowych, terenów przemysłowych i wojskowych w OpenStreetMap.
-          Na mapie sprinterskiej oliwkowe są tylko tereny wyraźnie zamknięte; resztę trzeba dorysować.</li>
-      <li><b>Tereny prywatne i płoty w sprincie</b> (opcja do odznaczenia) – płotów nie ma w żadnych publicznych danych, więc apka je wnioskuje.
-          Dla każdego domu jednorodzinnego (albo małego budynku bez podanego rodzaju) pyta ewidencję gruntów GUGiK o działkę, na której stoi.
-          Sąsiednie działki skleja w oliwkowy teren prywatny, a po jego obrysie rysuje płot. Tak samo traktuje szkoły, przedszkola, ogródki działkowe
-          i zakłady oznaczone w OpenStreetMap. Dobrze działa na osiedlach domów, słabiej w centrum. Bram, furtek i posesji bez ogrodzenia stąd nie widać.</li>
-      <li><b>Tryb kartografa</b> – oprócz pliku OCAD dostajesz paczkę ZIP z dwoma podkładami do rysowania: podkładem spadków
-          i ortofotomapą (zdjęciem lotniczym z geoportalu), każdy z plikiem georeferencji. Sama mapa jest taka sama jak w trybie
-          „Gotowa mapa”: apka nigdy nie zamalowuje terenu, którego nie rozpoznała – las i wszystko nieznane zostaje puste,
-          więc w OCAD-zie widać tam podkład. Podkład zasłaniają tylko obiekty powierzchniowe (woda, teren otwarty, zarośla,
-          budynki, tereny prywatne); w OCAD-zie możesz je chwilowo ukryć albo włączyć widok szkicowy.
-          Ortofotomapa nie wymaga pośrednika, podkład spadków tak.</li>
-      <li><b>Podkład spadków</b> (w trybie kartografa) – obraz, z którego kartografowie rysują drobną rzeźbę: teren płaski kremowy,
-          im stromiej, tym ciemniejszy niebieski, plus cienkie warstwice pomocnicze co 0,5 m. Apka liczy go z modelu terenu co 1 m
-          i daje do pobrania razem z plikiem georeferencji, żeby OCAD ustawił go dokładnie pod mapą. Dołki, kopczyki, skarpy i rowy
-          rysujesz na nim ręcznie. Działa tylko z pełnym modelem terenu (lokalny pośrednik albo arkusze NMT).</li>
-      <li><b>Dołki i małe zagłębienia</b> (opcja do odznaczenia) – apka szuka w modelu terenu co 1 m miejsc bez odpływu.
-          Głębokie od 1 m i o stromych ścianach stawia jako dołek (V), płytsze od 0,5 m albo łagodne jako małe zagłębienie (U).
-          Niecki większe niż 250 m² zostają dla warstwic, a rowy, koleiny i zagłębienia przy drogach, w wodzie i na bagnach są pomijane.
-          Działa tylko z pełnym modelem terenu (lokalny pośrednik albo arkusze NMT) i jest domyślnie wyłączone.
-          <b>Jak dobrze to działa:</b> sprawdzone na dwóch mapach Mazury Cup z dołkami narysowanymi przez kartografów. Automat znajduje
-          mniej więcej co trzeci dołek z mapy, a z jego wskazań od jednej czwartej do połowy to dołki z mapy – reszta to miejsca,
-          których kartograf nie oznaczył. Każde wskazanie sprawdź na podkładzie spadków albo w terenie.</li>
-      <li><b>Obszary zamknięte w sprincie</b> – miejsce odcięte ze wszystkich stron budynkami, płotami, murami albo terenem prywatnym
-          (patio, dziedziniec bez przejścia), do którego nie prowadzi żadna ulica, chodnik ani ścieżka, apka maluje na oliwkowo.
-          Jeśli w OpenStreetMap brakuje bramy albo przejścia, obszar wyjdzie zamknięty, choć w terenie da się wejść – sprawdź to.</li>
-      <li><b>Sprint</b> – ulice, chodniki i place są łączone w jedną sieć powierzchni utwardzonej z czarną krawędzią; budynki mają czarną obwódkę.
-          Szerokość ulicy wynika z rodzaju drogi w OpenStreetMap (to przybliżenie, nie pomiar), więc krawędzie trzeba potem poprawić według terenu.</li>
-      <li><b>Roślinność</b> (tylko z pośrednikiem) – z różnicy modelu pokrycia terenu i modelu terenu, czyli z wysokości tego, co rośnie: poniżej 1 m teren otwarty (żółty),
-          1–4,5 m zarośla i młodniki (zielony), wyżej las (biały). To wysokość roślin, a nie przebieżność: gęstego podszytu pod wysokim lasem nie widać.</li>
-      <li><b>Czego nie ma</b> – kamieni, wykrotów, małych form terenu, przebieżności lasu. Tego nie da się odczytać z tych danych.</li>
-      <li><b>Symbole</b> – apka ma wbudowane zestawy ISOM 2017 (las, rozmiary jak dla mapy 1:10 000) i ISSprOM 2019 (sprint). Można też wskazać własny plik OCAD jako wzorzec.
-          Jeśli zestaw nie ma symbolu dla jakiegoś rodzaju obiektów, te obiekty są pomijane i raport o tym mówi.</li>
-      <li><b>Georeferencja</b> – układ PUWG 1992. W OCAD-zie można od razu podłożyć ortofotomapę albo własny podkład. Mapa jest zorientowana na północ siatki,
-          bez obrotu do północy magnetycznej.</li>
-      <li><b>Czas</b> – od niecałej minuty do kilku minut. Publiczne usługi bywają przeciążone, a usługa wysokości czasem zwraca błędne odpowiedzi i trzeba ją pytać ponownie.</li>
-    </ol>
-    <p class="note">Dane: wysokości – Główny Urząd Geodezji i Kartografii; obiekty – © autorzy OpenStreetMap, licencja ODbL (na mapie trzeba podać to źródło).
-       Map Google apka nie używa: ich regulamin nie pozwala na tworzenie na ich podstawie własnych map.</p>
-  </details>
-</main>
-
 <main id="tab-replay" hidden>
   <h2>Analiza biegów</h2>
   <p class="lead">Wgraj mapę i ślady GPS (z zegarka albo z apki), a zobaczysz biegi na mapie: razem od startu, od wybranego punktu
@@ -1208,141 +788,27 @@
   </div>
 </main>
 
-<main id="tab-gen" hidden>
-  <h2>Publikacja treningu lub zawodów</h2>
-  <p class="lead">Tu administrator zamienia mapę z OCAD-a na komplet plików do zakładki „Treningi”. Wszystko liczy się
-     na tym komputerze: pliki OCAD i PDF nigdzie nie są wysyłane i nie trafiają na stronę.</p>
-
-  <h2>Krok 1. Przygotuj pliki z OCAD-a</h2>
-  <ol>
-    <li><b>Plik mapy <code>.ocd</code></b> – ten, z którego drukujesz mapę. Z niego brany jest teren (co jest ścieżką,
-        płotem, budynkiem, terenem zakazanym), warstwice, skala i położenie mapy na świecie.</li>
-    <li><b>Obraz tej samej mapy</b> – to, co zobaczy uczestnik. W OCAD-zie: <i>Plik → Eksport</i> i wybierz PDF albo JPG.
-        Eksportuj w skali mapy, w co najmniej 300 dpi, bez obracania. Może to być wycinek mapy (np. jeden arkusz A4).
-        Eksportuj <b>czystą mapę, bez nadruku tras</b> – punkty wybranej trasy apka rysuje sama.</li>
-    <li><b>Plik tras</b> – projekt tras <code>.ocd</code> zapisany w OCAD Course Setting. Trasy muszą być ułożone
-        <b>na tej samej mapie</b>: plik mapy z punktu 1 ma być podkładem projektu tras. Każda trasa powinna mieć start i metę
-        (generator ostrzeże, gdy ich brakuje). Wszystkie trasy z pliku trafiają do treningu: uczestnik wybiera swoją z listy,
-        apka rysuje ją na mapie (trójkąt startu, kółka z numerami, meta) i daje przycisk „Następny punkt”.
-        Zamiast projektu tras można dołączyć eksport <i>Trasy (IOF XML 3.0)</i>, czyli plik <code>.xml</code> – ta droga
-        nie była jeszcze sprawdzona na pliku z OCAD-a.</li>
-    <li><b>Opcjonalnie plik georeferencji obrazu</b> (<code>.jgw</code> do JPG, <code>.pgw</code> do PNG). OCAD zapisuje go
-        obok obrazu, gdy przy eksporcie zaznaczysz tworzenie pliku World. Z nim obraz jest osadzany co do piksela;
-        bez niego apka sama dopasowuje obraz do mapy z OCAD-a.</li>
-  </ol>
-  <p class="note">Mapa w OCAD-zie musi mieć ustawioną georeferencję (<i>Mapa → Ustaw skalę i układ współrzędnych</i>) w układzie
-     PUWG 1992, PUWG 2000 albo UTM. Bez niej apka nie wyznaczy położenia i trzeba będzie kalibrować ręcznie.</p>
-
-  <h2>Krok 2. Wczytaj pliki</h2>
-  <p>Kliknij przycisk i zaznacz <b>wszystkie pliki naraz</b> (przytrzymaj Ctrl): mapę <code>.ocd</code>, obraz lub PDF,
-     plik tras (projekt tras <code>.ocd</code> albo <code>.xml</code>) i ewentualnie plik georeferencji.
-     Przeliczenie trwa kilkanaście sekund.</p>
-  <label class="pick">Wybierz pliki: mapa OCAD + obraz/PDF + trasa
-    <input id="gfile" type="file" multiple accept="image/*,application/pdf,.pdf,.ocd,.xml,.jgw,.jpgw,.pgw,.pngw,.tfw,.wld">
-  </label>
-  <p id="gchosen" class="note"></p>
-  <div id="gstatus" class="status" role="status"></div>
-  <ul class="note">
-    <li>W komunikacie zobaczysz też <b>„Trasy z pliku: …”</b> z nazwami tras i liczbą punktów. Jeśli tego nie ma,
-        plik trasy nie został dołączony albo jego punkty nie leżą na tym obrazie.</li>
-    <li><b>„Kalibracja automatyczna…”</b> oznacza, że mapa jest gotowa. Sprawdź „zgodność terenu”: zwykle 60–90%.
-        Poniżej 35% apka ostrzega – najpewniej obraz nie pochodzi z tego pliku OCAD.</li>
-    <li>Bez pliku OCAD (sam obraz) teren zostanie rozpoznany z kolorów, mniej dokładnie, a mapę trzeba skalibrować ręcznie
-        w zakładce „Na żywo”, zanim wygenerujesz pliki.</li>
-  </ul>
-
-  <div id="gform" hidden>
-    <p id="gcourses" class="status" role="status"></p>
-    <h2>Krok 3. Opisz trening</h2>
-    <label class="mode">Nazwa treningu (widoczna na liście):
-      <input id="gname" type="text" placeholder="np. Bielany – sprint">
-    </label>
-    <label class="mode">Krótki opis (długość, trudność, do kiedy wiszą punkty):
-      <input id="gdesc" type="text" placeholder="np. 3,2 km, 14 punktów, lampiony do 15 grudnia">
-    </label>
-    <label class="mode">Gdzie to jest i jak dojechać (parking, przystanek, miejsce startu):
-      <input id="gplace" type="text" placeholder="np. Parking przy ul. Marymonckiej 34, start przy bramie parku">
-    </label>
-    <label class="mode">Współrzędne miejsca startu do nawigacji w Mapach Google (puste = środek mapy):
-      <input id="gstart" type="text" placeholder="np. 52.2747, 20.9306">
-    </label>
-    <label class="mode" style="display:flex;gap:8px;align-items:center"><input id="gcomp" type="checkbox" style="width:auto"> To są zawody (trasa ukryta do startu, wspólna tabela wyników)</label>
-    <div id="gcompbox" hidden>
-      <label class="mode" style="display:flex;gap:8px;align-items:center"><input id="gnolimit" type="checkbox" style="width:auto"> Bez terminu – zawody stałe, można biec w dowolnym dniu</label>
-      <div id="gdates">
-        <label class="mode">Zawody trwają od (puste = od razu): <input id="gfrom" type="date"></label>
-        <label class="mode">do końca dnia (puste = bez końca): <input id="gto" type="date"></label>
-      </div>
-      <label class="mode">Cykl / liga (puste = pojedyncze zawody): <input id="gcycle" type="text" maxlength="40" placeholder="np. Zimowa Liga Watahy 2027"></label>
-      <p class="note">Zawody z tą samą nazwą cyklu dostają wspólny ranking z sumą punktów. Wpisuj nazwę za każdym razem identycznie.</p>
-      <p class="note">Po terminie zawody stają się zwykłym treningiem z widoczną trasą, a tabela wyników zostaje.</p>
-    </div>
-    <label class="mode">Cięcie warstwicowe mapy:
-      <select id="gcontour">
-        <option value="0">bez przewyższeń</option>
-        <option value="2">2 m</option>
-        <option value="2.5" selected>2,5 m</option>
-        <option value="5">5 m</option>
-      </select>
-    </label>
-
-    <h2>Krok 4. Wygeneruj i sprawdź</h2>
-    <div class="tools">
-      <button id="ggen" class="on">Przygotuj paczkę treningu (ZIP)</button>
-      <button id="gpub" class="on">Opublikuj w apce</button>
-      <button id="gpreview">Zobacz mapę w „Na żywo”</button>
-    </div>
-    <div id="gfiles"></div>
-    <textarea id="gout" rows="12" readonly hidden aria-label="Wpis treningu (jest też w paczce ZIP)"></textarea>
-    <div class="tools"><button id="gcopy" hidden>Kopiuj wpis</button></div>
-
-    <h2>Krok 5. Przekaż do publikacji</h2>
-    <ol>
-      <li>Pobierz plik <b>ZIP</b>. Jest w nim wszystko, czego potrzeba: obraz mapy (<code>.jpg</code>), siatka terenu
-          (<code>.siatka.png</code>) i wpis treningu (<code>.json</code>) z nazwą, opisem, dojazdem, kalibracją i trasami.
-          Wpis zawiera też listę obiektów punktowych z mapy (rodzaj i położenie kamieni, górek, wykrotów itp.) –
-          z niej apka układa opis wariantu. Te pozycje będą publiczne razem z treningiem.</li>
-      <li>Przekaż ten jeden plik osobie, która publikuje stronę (albo zapisz go w folderze <code>treningi/mapytrening</code> projektu).
-          Ona rozpakowuje go do folderu <code>treningi</code> i dopisuje wpis do <code>treningi/treningi.json</code>.</li>
-      <li>Po opublikowaniu trening pojawi się w zakładce „Treningi”. Uczestnik dostaje gotowy obraz, teren i kalibrację –
-          jego telefon niczego nie przelicza. Paczka z pliku OCAD zawiera też położenia rogów i końców płotów, murów i budynków,
-          żeby uczestnik mógł na tej mapie sam ułożyć sobie trasę („Ułóż trasę”).</li>
-    </ol>
-    <p class="note">Samo wygenerowanie niczego nie publikuje: strona nie ma jak zapisać plików na serwerze, więc trening
-       pojawia się dopiero po ręcznym dodaniu. Co jest w paczce: obraz to mapa zmniejszona do 4000 pikseli na dłuższym boku.
-       Siatka terenu to tabela kategorii (droga, las, płot, budynek…) w polach po kilkadziesiąt centymetrów oraz ślad warstwic –
-       nie da się z niej odtworzyć pliku OCAD. Plików <code>.ocd</code> i <code>.pdf</code> nie dołączaj.</p>
-  </div>
-</main>
-
 <footer>To pomoc treningowa. Na zawodach korzystanie z nawigacji jest zabronione.
-  <span class="runonly footlinks"><a href="#" id="flroutes">Warianty na zdjęciu mapy</a> · <a href="#" id="flinfo">Ustawienia i założenia</a> · <a href="organizator.html">Dla organizatorów</a></span>
-  <span class="orgonly nolab footlinks"><a href="./">Apka biegacza</a> · <a href="pracownia.html">Pracownia map i tras</a></span>
-  <span class="labonly footlinks"><a href="organizator.html">Panel organizatora</a> · <a href="./">Apka biegacza</a></span>
+  <span class="footlinks"><a href="organizator/">Dla organizatorów</a> · <a href="pracownia/">Pracownia map i tras</a></span>
 </footer>
 
 <script>
   (function () {
-    const TABS = ['open', 'comp', 'live', 'replay', 'cal', 'profile', 'routes', 'info', 'build', 'mapgen', 'gen', 'help'];
-    // zakładki pracowni (mapy i trasy) i organizatora; biegacz dochodzi do niektórych tylko odnośnikami, bez przycisku w pasku
-    const LABT = ['routes', 'info', 'build', 'mapgen'], ORGT = ['gen', 'help'];
-    const KEY = 'bno-tab' + (window.BNO_LAB ? '-lab' : window.BNO_ORG ? '-org' : '');
+    // każda strona (biegacz, organizator, pracownia) ma tylko swoje zakładki; przyciski z data-ukryta nie są w pasku, otwiera je inny przycisk na stronie
+    const TABS = [...document.querySelectorAll('main[id^="tab-"]')].map((m) => m.id.slice(4));
+    const KEY = 'bno-tab' + (window.BNO_PAGE === 'biegacz' ? '' : '-' + window.BNO_PAGE);
+    const btn = (t) => document.getElementById('tabbtn-' + t);
     const show = (name) => {
       for (const t of TABS) {
         document.getElementById('tab-' + t).hidden = t !== name;
-        document.getElementById('tabbtn-' + t).classList.toggle('on', t === name);
+        if (btn(t)) btn(t).classList.toggle('on', t === name);
       }
       try { localStorage.setItem(KEY, name); } catch (e) { /* nieistotne */ }
       window.dispatchEvent(new Event('resize')); // mapa wczytana w tle dopasuje się do okna, gdy zakładka się pojawi
     };
     for (const b of document.querySelectorAll('nav button[data-tab]')) b.addEventListener('click', () => show(b.dataset.tab));
-    let start = window.BNO_LAB ? 'mapgen' : 'open';
-    try {
-      const saved = localStorage.getItem(KEY);
-      const ok = window.BNO_LAB ? LABT.includes(saved) : TABS.includes(saved) && !LABT.includes(saved) && (window.BNO_ORG || !ORGT.includes(saved));
-      if (ok) start = saved;
-    } catch (e) { /* jw. */ }
-    for (const [id, tab] of [['flroutes', 'routes'], ['flinfo', 'info']]) document.getElementById(id).addEventListener('click', (e) => { e.preventDefault(); show(tab); window.scrollTo(0, 0); });
+    let start = document.querySelector('nav button[data-tab]:not([data-ukryta])').dataset.tab;
+    try { const saved = localStorage.getItem(KEY); if (TABS.includes(saved) && btn(saved) && (!btn(saved).dataset.ukryta || saved === 'profile')) start = saved; } catch (e) { /* jw. */ }
     show(start);
     // działanie bez internetu: kopia apki i otwartych map w pamięci telefonu
     if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -1358,10 +824,10 @@
 <script src="symbols.js"></script>
 <script src="course.js"></script>
 <script src="opis.js"></script>
-<script src="info.js"></script>
 <script src="zawody-config.js"></script>
 <script src="konto.js"></script>
 <script src="tajne.js"></script>
+<script src="zip.js"></script>
 <script src="zawody.js"></script>
 <script>if (window.BnoKonto) { BnoKonto.mount(document.getElementById('kontobox')); BnoKonto.button(document.getElementById('kontobtn')); }</script>
 <script src="live.js"></script>
@@ -1370,12 +836,7 @@
 <script src="treningi.js"></script>
 <script src="budowa.js"></script>
 <script src="budowa-ui.js"></script>
-<script>
-  // narzędzia organizatora (paczki treningów, generator map) wczytują się tylko w wersji organizatora
-  if (window.BNO_ORG) for (const s of ['gen.js', 'mapgen.js', 'mapgen-wzorce.js', 'mapgen-config.js', 'mapgen-ui.js']) document.write('<script src="' + s + '"><\/script>');
-</script>
 <script src="kalendarz.js"></script>
 <script src="analiza.js"></script>
-<script src="app.js"></script>
 </body>
 </html>

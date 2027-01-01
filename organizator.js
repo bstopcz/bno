@@ -173,7 +173,7 @@
     const jpg = await r.blob(), { W, H } = await imageSize(jpg), id = fileId(t), wf = worldFile(t, W, H);
     const png = /\.png$/i.test(t.plik), ext = png ? 'png' : 'jpg', wext = png ? 'pgw' : 'jgw';
     const text = (s) => new Blob([s], { type: 'text/plain' });
-    const kmz = await BnoMapGenUi.zipStore([['doc.kml', text(kml(t, W, H, 'files/mapa.' + ext))], ['files/mapa.' + ext, jpg]]);
+    const kmz = await (window.BnoZip || window.BnoMapGenUi).zipStore([['doc.kml', text(kml(t, W, H, 'files/mapa.' + ext))], ['files/mapa.' + ext, jpg]]);
     const info = [
       'Paczka do Liveloxa: ' + (t.nazwa || id), '',
       '1. Mapa: ' + id + '-mapa.kmz (mapa od razu ułożona na terenie).',
@@ -190,7 +190,7 @@
     const files = [[id + '-mapa.kmz', kmz], [id + '-mapa.' + ext, jpg], [id + '-mapa.' + wext, text(wf.text)], [id + '-trasy.xml', text(iofCourses(t))]];
     if (rows && rows.length) files.push([id + '-wyniki.xml', text(iofResults(t, rows))]);
     files.push(['CZYTAJ.txt', text(info)]);
-    return { name: id + '-livelox.zip', blob: await BnoMapGenUi.zipStore(files), files: files.map((f) => f[0]) };
+    return { name: id + '-livelox.zip', blob: await (window.BnoZip || window.BnoMapGenUi).zipStore(files), files: files.map((f) => f[0]) };
   }
 
   // ---------- ranking cyklu ----------
@@ -286,7 +286,7 @@
         const parts = await BnoTajne.split(await BnoTajne.unzip(f));
         info.textContent = 'Wysyłam mapę do bazy…';
         await BnoTajne.upload(parts.id, parts.secret);
-        const zip = await BnoMapGenUi.zipStore(parts.pub);
+        const zip = await (window.BnoZip || window.BnoMapGenUi).zipStore(parts.pub);
         download(parts.id + '-jawna.zip', zip);
         info.textContent = `Gotowe. Mapa zawodów „${parts.entry.nazwa}” jest w bazie, a pobrana paczka ${parts.id}-jawna.zip nadaje się do opublikowania na stronie (zamiast pierwotnej).`;
       } catch (err) { info.textContent = err && err.denied ? 'Baza odmówiła zapisu. Zaloguj się kontem organizatora (identyfikator konta musi być wpisany w bazie w gałęzi „organizatorzy”).' : 'Nie udało się: ' + (err && err.message); }

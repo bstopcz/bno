@@ -1,10 +1,10 @@
 {
-  "id": "./?lab",
+  "id": "./pracownia/",
   "name": "BKS Wataha BnO – pracownia",
   "short_name": "Wataha mapy",
   "description": "Pracownia: generator map, budowa tras, warianty",
-  "start_url": "./?lab",
-  "scope": "./",
+  "start_url": "./pracownia/",
+  "scope": "./pracownia/",
   "display": "standalone",
   "background_color": "#0a0d0b",
   "theme_color": "#0a0d0b",

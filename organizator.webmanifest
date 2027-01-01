@@ -1,10 +1,10 @@
 {
-  "id": "./?org",
+  "id": "./organizator/",
   "name": "BKS Wataha BnO – organizator",
   "short_name": "Wataha org",
   "description": "Panel organizatora: publikacja treningów i zawodów, starty, wyniki",
-  "start_url": "./?org",
-  "scope": "./",
+  "start_url": "./organizator/",
+  "scope": "./organizator/",
   "display": "standalone",
   "background_color": "#0a0d0b",
   "theme_color": "#0a0d0b",

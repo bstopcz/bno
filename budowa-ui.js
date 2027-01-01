@@ -250,6 +250,7 @@
     const all = BnoLive.state().courseInfo;
     $('bdone').textContent = `Dodano. Trasy na tej mapie: ${all.join(', ')}. Widać je w „Na żywo” (narysowane na mapie, wybór z listy) i w „Publikacji” na górze kroku 3 – trafią do paczki treningu. Wczytanie innej mapy usuwa dodane trasy.`;
   });
+  if (!$('tabbtn-gen')) $('btogen').style.display = 'none'; // apka biegacza nie ma publikacji
   $('btogen').addEventListener('click', () => { $('tabbtn-gen').click(); $('gcourses').scrollIntoView({ block: 'center' }); });
   $('bxml').addEventListener('click', () => {
     if (!result) return;

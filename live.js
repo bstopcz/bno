@@ -765,6 +765,7 @@
   // ---------- trasa rysowana ręcznie ----------
   $('ldraw').addEventListener('click', () => setTapMode('draw'));
   // "Ułóż trasę": zakładka "Budowa tras" na mapie, która jest właśnie otwarta (także na mapie treningu)
+  if (!$('tabbtn-build')) $('lbuild').style.display = 'none'; // strona bez budowy tras (panel organizatora)
   $('lbuild').addEventListener('click', () => { $('tabbtn-build').click(); window.scrollTo(0, 0); if (window.BnoBudowaUi) BnoBudowaUi.useMap(); });
   $('ldrawundo').addEventListener('click', () => { strokes.pop(); drawMarkers(); });
   $('ldrawdone').addEventListener('click', () => {
