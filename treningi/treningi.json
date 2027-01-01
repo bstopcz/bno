@@ -1,1 +1,87 @@
-[]
+[
+ {
+  "id": "przyklad",
+  "demo": true,
+  "nazwa": "Przykład do zabawy (dwa fikcyjne biegi)",
+  "opis": "Zmyślona trasa i dwa zmyślone biegi – do wypróbowania odtwarzania.",
+  "plik": "treningi/okolica-2026.jpg",
+  "rodzaj": "sprint",
+  "skala": 4000,
+  "kalibracja": [
+   {
+    "lat": 52.3604268,
+    "lon": 20.8590707,
+    "px": 0,
+    "py": 0
+   },
+   {
+    "lat": 52.3604524,
+    "lon": 20.8825591,
+    "px": 3182.55,
+    "py": 0
+   },
+   {
+    "lat": 52.3423529,
+    "lon": 20.8591282,
+    "px": 0,
+    "py": 4000
+   },
+   {
+    "lat": 52.3423786,
+    "lon": 20.882607,
+    "px": 3182.55,
+    "py": 4000
+   }
+  ],
+  "trasy": [
+   {
+    "nazwa": "Przykładowa",
+    "punkty": [
+     {
+      "px": 345,
+      "py": 1347,
+      "typ": "start",
+      "kod": ""
+     },
+     {
+      "px": 597,
+      "py": 1191,
+      "typ": "punkt",
+      "kod": "31"
+     },
+     {
+      "px": 697,
+      "py": 894,
+      "typ": "punkt",
+      "kod": "32"
+     },
+     {
+      "px": 1002,
+      "py": 994,
+      "typ": "punkt",
+      "kod": "33"
+     },
+     {
+      "px": 1558,
+      "py": 1321,
+      "typ": "punkt",
+      "kod": "34"
+     },
+     {
+      "px": 902,
+      "py": 1495,
+      "typ": "punkt",
+      "kod": "35"
+     },
+     {
+      "px": 419,
+      "py": 1402,
+      "typ": "meta",
+      "kod": ""
+     }
+    ]
+   }
+  ],
+  "slady": "treningi/przyklad-slady.json"
+ }
+]

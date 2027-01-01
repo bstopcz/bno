@@ -1157,13 +1157,13 @@
 
 <main id="tab-replay" hidden>
   <h2>Analiza biegów</h2>
-  <p class="lead">Wgraj mapę i ślady GPS (z zegarka albo z apki), a zobaczysz biegi na mapie: razem od startu, od wybranego punktu
-     albo każdy osobno, z międzyczasami policzonymi ze śladu. Na mapach klubu widać też ślady udostępnione przez innych.
-     Twoje pliki zostają w przeglądarce – do bazy trafia tylko ślad, przy którym klikniesz „udostępnij innym”.</p>
-  <h3>1. Mapa</h3>
+  <p class="lead">Obejrzyj swój bieg na mapie – sam albo razem z innymi, od startu albo od wybranego punktu. Wybierz zawody, dodaj swój ślad GPX z zegarka
+     (biegi z telefonu w zawodach wczytują się same) i odtwarzaj. Twoje pliki zostają w przeglądarce, dopóki sam nie klikniesz „udostępnij innym”.</p>
+  <h3>1. Zawody</h3>
+  <div id="alist" class="tools"></div>
   <div class="tools">
     <select id="amap" style="width:auto;max-width:100%"></select>
-    <label class="pick">Wczytaj własną mapę<input id="afile" type="file" multiple hidden accept=".ocd,.pdf,.png,.jpg,.jpeg,.gif,.webp,.jgw,.jpgw,.pgw,.pngw,.tfw,.wld,.xml"></label>
+    <label class="pick">albo wczytaj własną mapę<input id="afile" type="file" multiple hidden accept=".ocd,.pdf,.png,.jpg,.jpeg,.gif,.webp,.jgw,.jpgw,.pgw,.pngw,.tfw,.wld,.xml"></label>
     <select id="acourse" style="width:auto;max-width:100%" hidden></select>
   </div>
   <p class="note">Własna mapa: wybierz naraz obraz mapy (JPG, PNG albo PDF) i plik OCAD tej mapy albo plik georeferencji obrazu (JGW/PGW).
@@ -1185,7 +1185,9 @@
           „Od punktu…” ustawia wszystkich na wybranym punkcie, „sam” zostawia jednego zawodnika.</li>
       <li><b>Plik GPX z zegarka:</b> eksport aktywności z Garmin Connect, Suunto, Coros, Polar albo Stravy. Rozgrzewka przed startem nie przeszkadza –
           czas rusza przy trójkącie startu.</li>
-      <li><b>Otwarte mapy klubu:</b> wybierz „Mapa klubu: …”, dodaj swój GPX i kliknij „udostępnij innym” (wymaga zalogowania). Każdy, kto otworzy tę mapę,
+      <li><b>Siebie samego:</b> przy swoim nazwisku pod mapą kliknij „sam”. <b>Razem z innymi:</b> „Wszyscy” albo dotykaj nazwisk.</li>
+      <li><b>Od punktu:</b> kliknij punkt kontrolny na mapie – wszyscy ruszają z niego razem i widać, kto wybrał lepszy wariant. Kliknięcie trójkąta wraca do startu.</li>
+      <li><b>Zawody:</b> wybierz zawody z listy, dodaj swój GPX i kliknij „udostępnij innym” (wymaga zalogowania). Każdy, kto otworzy tę mapę,
           zobaczy Twój ślad obok pozostałych i może je porównać. Wysyła się tylko bieg od startu do mety. Swój ślad usuniesz przyciskiem „usuń z bazy”.</li>
       <li><b>Biegi z apki:</b> jeśli biegałeś na tej mapie z zakładką „Na żywo”, przycisk „Dodaj moje biegi z telefonu” wczyta je bez plików.</li>
     </ul>

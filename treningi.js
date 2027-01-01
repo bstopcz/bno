@@ -318,7 +318,7 @@
   fetch('treningi/treningi.json', { cache: 'no-cache' })
     .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
     .then((fixed) => {
-      fixed = Array.isArray(fixed) ? fixed : [];
+      fixed = (Array.isArray(fixed) ? fixed : []).filter((x) => x && !x.demo); // przykład z fikcyjnymi biegami jest tylko w Analizie
       // pozycje opublikowane z apki leżą w bazie: najpierw rysujemy to, co już jest w telefonie (lista ze strony + ostatnia znana lista z bazy),
       // a świeża lista z bazy dochodzi, gdy przyjdzie – słaby zasięg nie blokuje kart ani powrotu do biegu
       let ok = [], comps = [], cycles = new Map(), linked = '';

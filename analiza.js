@@ -62,6 +62,7 @@
   function build(course) {
     const cal = BnoGeo.fit(map.kalibracja), rows = [], recs = [], info = [];
     for (const tr of tracks) {
+      if (course && tr.c != null && tr.c !== '' && map.trasy.length > 1 && tr.c !== (course.nazwa || '')) continue; // ślad z zawodów z innej trasy
       const d = course ? detect(tr.pts, course, cal) : { t0: tr.pts[0][2], total: tr.pts[tr.pts.length - 1][2] - tr.pts[0][2], s: [], ok: true, missing: 0, finished: true };
       const endMs = d.t0 + d.total, rel = tr.pts.filter((p) => p[2] >= d.t0 - 15000 && p[2] <= endMs + 15000).map((p) => [p[0], p[1], (p[2] - d.t0) / 1000]);
       const cname = course ? course.nazwa || '' : '';
@@ -110,14 +111,16 @@
       const row = mk('div', null, 'rp-run on'), name = mk('span', tr.n + (tr.src === 'apka' ? ' (z telefonu)' : ''), 'rp-name'), del = mk('button', 'usuń', 'rp-solo');
       del.addEventListener('click', () => { tracks = tracks.filter((x) => x !== tr); render(); });
       row.append(name);
-      if (tr.src === 'baza') name.textContent = tr.n + ' (udostępniony)';
       const me = window.BnoKonto && BnoKonto.user();
-      if (openId() && tr.src !== 'baza' && !tr.shared) { // własny ślad na otwartej mapie: można pokazać go innym
+      if (tr.src === 'baza') name.textContent = tr.n + ' (udostępniony)';
+      if (tr.zaw) name.textContent = tr.n + (tr.c && map && map.trasy.length > 1 ? ' · ' + tr.c : '') + (tr.demo ? ' (przykład)' : ' (z zawodów)');
+      if (me && tr.u === me.uid) name.textContent += ' – Ty';
+      if (openId() && tr.src !== 'baza' && !tr.shared && !tr.zaw && !map.demo) { // własny ślad na otwartej mapie: można pokazać go innym
         const sh = mk('button', 'udostępnij innym', 'rp-solo');
         sh.addEventListener('click', () => shareTrack(tr, sh));
         row.append(sh);
       }
-      if (tr.src === 'baza' && me && (tr.u === me.uid || isOrg)) { // swój ślad (albo organizator) – kasowanie z bazy
+      if (tr.src === 'baza' && !tr.zaw && me && (tr.u === me.uid || isOrg)) { // swój ślad (albo organizator) – kasowanie z bazy
         const rm = mk('button', 'usuń z bazy', 'rp-solo');
         rm.addEventListener('click', async () => {
           if (rm.dataset.sure !== '1') { rm.dataset.sure = '1'; rm.textContent = 'na pewno?'; setTimeout(() => { rm.dataset.sure = ''; rm.textContent = 'usuń z bazy'; }, 5000); return; }
@@ -155,7 +158,7 @@
     const id = openId(), m = map;
     if (!id || loadedFor === id) return;
     loadedFor = id;
-    BnoTajne.shared(id).then((list) => {
+    (m.demo ? Promise.resolve([]) : BnoTajne.shared(id)).then((list) => {
       if (map !== m) return;
       for (const r of list) {
         if (tracks.some((x) => x.key === r.key)) continue;
@@ -164,6 +167,20 @@
       }
       if (list.length) render();
     }).catch(() => { loadedFor = ''; });
+    // ślady z biegów w zawodach (z apki albo wgrane z zegarka na karcie zawodów) i fikcyjne ślady przykładu
+    const addComp = (list, demo) => {
+      if (map !== m) return;
+      let n = 0;
+      for (const r of list || []) {
+        const key = 'z' + r.d + '|' + r.at;
+        if (tracks.some((x) => x.id === key)) continue;
+        const t0 = r.t0 || r.at, pts = BnoZawody.decode(r.p).map((p) => [p[0], p[1], t0 + p[2] * 1000]);
+        if (pts.length > 4) { tracks.push({ id: key, u: r.u, n: String(r.n || '?').slice(0, 24), c: r.c || '', src: r.src === 'zegarek' ? 'zegarek' : 'apka', zaw: true, demo: !!demo, pts }); n++; }
+      }
+      if (n) render();
+    };
+    if (m.slady) fetch(m.slady, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : [])).then((list) => addComp(list, true)).catch(() => {});
+    else BnoZawody.tracks(id).then((list) => addComp(list, false)).catch(() => {});
     if (window.BnoKonto && BnoKonto.user()) BnoTajne.isOrg().then((y) => { if (y !== isOrg) { isOrg = y; render(); } });
   }
   async function shareTrack(tr, btn) {
@@ -206,15 +223,17 @@
     const add = (v, label) => { const o = mk('option', label); o.value = v; sel.append(o); };
     add('', '— wybierz mapę —');
     if (BnoLive.analysis()) add('live', 'Mapa wczytana teraz w apce: ' + BnoLive.analysis().nazwa);
-    trainings.forEach((t, i) => add('t' + i, 'Mapa klubu: ' + t.nazwa));
+    trainings.forEach((t, i) => add('t' + i, (t.demo ? '' : 'Zawody: ') + t.nazwa));
     if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
+    const lst = $('alist'); // lista zawodów do kliknięcia (to samo co lista rozwijana)
+    if (lst) lst.replaceChildren(...trainings.map((t, i) => { const b = mk('button', t.nazwa, sel.value === 't' + i ? 'on' : ''); b.addEventListener('click', () => { sel.value = 't' + i; pickMap(); fillMaps(); }); return b; }));
   }
   function pickMap() {
     const v = $('amap').value;
     if (v === 'live') setMap(BnoLive.analysis());
     else if (v[0] === 't') {
       const t = trainings[+v.slice(1)];
-      const use = (f) => setMap({ nazwa: f.nazwa, plik: f.plik, kalibracja: f.kalibracja, trasy: Array.isArray(f.trasy) ? f.trasy : [], key: 'trening:' + t.id, open: !t.tajne });
+      const use = (f) => setMap({ nazwa: f.nazwa, plik: f.plik, kalibracja: f.kalibracja, trasy: Array.isArray(f.trasy) ? f.trasy : [], key: 'trening:' + t.id, open: !t.tajne, demo: !!t.demo, slady: t.slady || '' });
       if (t.zdalne || t.tajne) { // mapa z bazy; przy zawodach z ukrytą mapą dostępna po własnym starcie albo po odkryciu przez organizatora
         setMap(null); $('astatus').textContent = 'Pobieram mapę…';
         BnoTajne.entry(t).then((f) => { if ($('amap').value === v) use(f); }, (err) => { if ($('amap').value === v) $('astatus').textContent = err.denied ? 'Mapa tych zawodów jest ukryta. Będzie tu dostępna po Twoim biegu albo gdy organizator ją odkryje.' : 'Nie udało się pobrać mapy. Sprawdź internet i wybierz ją ponownie.'; });
@@ -236,7 +255,7 @@
   }
   function init() {
     if (!$('tab-replay')) return;
-    $('amap').addEventListener('change', pickMap);
+    $('amap').addEventListener('change', () => { pickMap(); fillMaps(); });
     $('acourse').addEventListener('change', render);
     $('agpx').addEventListener('change', () => { const files = [...$('agpx').files]; $('agpx').value = ''; addGpx(files); });
     $('aphone').addEventListener('click', () => {
@@ -273,8 +292,7 @@
     window.addEventListener('bno-courses', () => { if (!$('tab-replay').hidden) syncLive(); });
     // mapy klubu: z pliku strony i opublikowane z apki (z bazy); jawne zawody w toku są pominięte, żeby nie pokazywać trasy przed biegiem,
     // zawody z ukrytą mapą są na liście, ale mapę wydaje baza (po własnym starcie albo po odkryciu)
-    const usable = (t) => t && t.plik && Array.isArray(t.kalibracja) && t.kalibracja.length >= 2
-      && (t.tajne || !(t.zawody && Array.isArray(t.trasy) && t.trasy.length && BnoZawody.when(t.zawody).phase !== 'after'));
+    const usable = (t) => t && t.plik && Array.isArray(t.kalibracja) && t.kalibracja.length >= 2; // mapy zawodów są jawne od publikacji
     let fixed = [];
     const merge = (extra) => { trainings = fixed.concat((extra || []).filter((e) => e && !fixed.some((t) => t.id === e.id))).filter(usable); fillMaps(); };
     fetch('treningi/treningi.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : [])).then((list) => {

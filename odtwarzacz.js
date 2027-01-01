@@ -70,7 +70,7 @@
     const clock = mk('span', '0:00', 'rp-clock');
     const cv = mk('canvas', null, 'rp-canvas'), g = cv.getContext('2d');
     const list = mk('div', null, 'rp-list'), pick = mk('div', null, 'tools'), allBtn = mk('button', 'Wszyscy'), noneBtn = mk('button', 'Nikt');
-    const hint = mk('p', 'Dotknij nazwiska, żeby włączyć albo wyłączyć zawodnika; „sam” zostawia tylko jego. Mapę przesuwasz palcem, przybliżasz dwoma palcami albo kółkiem myszy.', 'note');
+    const hint = mk('p', 'Dotknij nazwiska, żeby włączyć albo wyłączyć zawodnika; „sam” zostawia tylko jego. Kliknij punkt na mapie, żeby puścić wszystkich razem od tego punktu (trójkąt = od startu). Mapę przesuwasz palcem, przybliżasz dwoma palcami albo kółkiem myszy.', 'note');
     bar.append(play, speed, mode, tail, courseSel);
     pick.append(allBtn, noneBtn);
     box.append(bar, slider, clock, cv, pick, list, hint);
@@ -224,7 +224,8 @@
     const ptrs = new Map();
     const local = (e) => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
     const zoom = (x, y, f) => { const ns = Math.min(20, Math.max(0.02, state.s * f)); f = ns / state.s; state.ox = x - (x - state.ox) * f; state.oy = y - (y - state.oy) * f; state.s = ns; };
-    cv.addEventListener('pointerdown', (e) => { ptrs.set(e.pointerId, local(e)); try { cv.setPointerCapture(e.pointerId); } catch (err) { /* nieistotne */ } });
+    let tap = null; // stuknięcie bez przesunięcia: wybór punktu, od którego ruszają wszyscy
+    cv.addEventListener('pointerdown', (e) => { tap = ptrs.size ? null : Object.assign({ at: Date.now() }, local(e)); ptrs.set(e.pointerId, local(e)); try { cv.setPointerCapture(e.pointerId); } catch (err) { /* nieistotne */ } });
     cv.addEventListener('pointermove', (e) => {
       if (!ptrs.has(e.pointerId)) return;
       const p = local(e), old = ptrs.get(e.pointerId);
@@ -237,7 +238,20 @@
       ptrs.set(e.pointerId, p);
       draw();
     });
-    const up = (e) => ptrs.delete(e.pointerId);
+    const up = (e) => {
+      ptrs.delete(e.pointerId);
+      const p = local(e);
+      if (e.type !== 'pointerup' || !tap || !state.course || Date.now() - tap.at > 600 || Math.hypot(p.x - tap.x, p.y - tap.y) > 8) { tap = null; return; }
+      tap = null;
+      let best = -1, bd = 26; // promień trafienia w pikselach ekranu
+      state.course.punkty.forEach((q, i) => { const d = Math.hypot(q.px * state.s + state.ox - p.x, q.py * state.s + state.oy - p.y); if (d < bd && q.typ !== 'meta') { bd = d; best = i; } });
+      if (best < 0) return;
+      const want = state.course.punkty[best].typ === 'start' ? 'mass' : 'k' + best;
+      if (![...mode.options].some((x) => x.value === want)) return; // nikt nie ma międzyczasu na tym punkcie
+      const was = state.playing;
+      state.mode = want; state.T = 0; refresh();
+      if (!was) setPlaying(true);
+    };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     cv.addEventListener('wheel', (e) => { e.preventDefault(); const p = local(e); zoom(p.x, p.y, e.deltaY < 0 ? 1.2 : 1 / 1.2); draw(); }, { passive: false });
     const onResize = () => { if (cv.isConnected) draw(); };
