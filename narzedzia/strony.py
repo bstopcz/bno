@@ -28,14 +28,14 @@ PAGES = {
     },
     'organizator': {
         'out': 'organizator/index.html', 'title': 'BKS Wataha BnO – organizator', 'manifest': 'organizator.webmanifest', 'cls': 'org',
-        'tabs': [('comp', 'Zawody', 1), ('gen', 'Publikacja', 1), ('live', 'Podgląd mapy', 1), ('help', 'Instrukcja', 1),
+        'tabs': [('comp', 'Zawody', 1), ('gen', 'Nowe zawody', 1), ('live', 'Podgląd mapy', 1), ('help', 'Instrukcja', 1),
                  ('profile', 'Profil', 0)],
         'foot': '<a href="./">Apka biegacza</a> · <a href="pracownia/">Pracownia map i tras</a>',
     },
     'pracownia': {
         'out': 'pracownia/index.html', 'title': 'BKS Wataha BnO – pracownia map i tras', 'manifest': 'pracownia.webmanifest', 'cls': 'org lab',
         'tabs': [('mapgen', 'Generator map', 1), ('build', 'Budowa tras', 1), ('routes', 'Warianty', 1), ('info', 'Założenia', 1), ('live', 'Podgląd mapy', 1),
-                 ('gen', 'Publikacja', 0), ('profile', 'Profil', 0)],
+                 ('gen', 'Nowe zawody', 0), ('profile', 'Profil', 0)],
         'foot': '<a href="organizator/">Panel organizatora</a> · <a href="./">Apka biegacza</a>',
     },
 }

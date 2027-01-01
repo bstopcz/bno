@@ -235,7 +235,7 @@
     const file = e.target.files[0];
     if (!file) return;
     if (/\.(ocd|jgw|jpgw|pgw|pngw|tfw|wld)$/i.test(file.name)) {
-      say('Tu wczytujesz samą mapę (PDF, JPG lub PNG) i kalibrujesz ją ręcznie. Pliki OCAD i georeferencji służą do przygotowania treningu w zakładce „Publikacja”.');
+      say('Tu wczytujesz samą mapę (PDF, JPG lub PNG) i kalibrujesz ją ręcznie. Pliki OCAD i georeferencji służą do przygotowania treningu w zakładce „Nowe zawody”.');
       return;
     }
     say(/\.pdf$/i.test(file.name) ? 'Zamieniam PDF na obraz…' : 'Wczytuję mapę…');
@@ -629,7 +629,9 @@
     }
     const r = (v, k) => Math.round(v * k) / k;
     const mid = pairs.reduce((acc, q) => ({ lat: acc.lat + q.lat / pairs.length, lon: acc.lon + q.lon / pairs.length }), { lat: 0, lon: 0 });
-    const start = meta.dojazd || mid;
+    // pinezka zawodów: podane współrzędne, a gdy ich nie ma – trójkąt startu pierwszej trasy (dopiero na końcu środek mapy)
+    const tri = courses.length ? courses[0].points.find((p) => p.type === 'start') || courses[0].points[0] : null;
+    const start = meta.dojazd || (tri && cal ? BnoGeo.toLatLon(cal, tri.x, tri.y) : null) || mid;
     const entry = {
       id,
       nazwa: meta.nazwa || 'NAZWA TRENINGU',

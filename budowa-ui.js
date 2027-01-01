@@ -28,7 +28,7 @@
     ter = null; work = null; result = null; start = null; finish = null;
     try { ter = BnoLive.terrain(); } catch (err) { status('Nie udało się przygotować terenu mapy: ' + err.message); return; }
     $('bform').hidden = !ter;
-    if (!ter) { status('Najpierw wczytaj mapę: tutaj, w „Na żywo” albo w „Publikacji”.'); return; }
+    if (!ter) { status('Najpierw wczytaj mapę: tutaj, w „Na żywo” albo w „Nowych zawodach”.'); return; }
     $('bscalebox').hidden = !!ter.pxPerM;
     if (ter.scale) $('bscale').value = Math.round(ter.scale);
     $('btype').value = 'auto';
@@ -248,7 +248,7 @@
     const name = $('bname').value.trim() || 'Trasa';
     BnoLive.addCourse(name, imgPoints());
     const all = BnoLive.state().courseInfo;
-    $('bdone').textContent = `Dodano. Trasy na tej mapie: ${all.join(', ')}. Widać je w „Na żywo” (narysowane na mapie, wybór z listy) i w „Publikacji” na górze kroku 3 – trafią do paczki treningu. Wczytanie innej mapy usuwa dodane trasy.`;
+    $('bdone').textContent = `Dodano. Trasy na tej mapie: ${all.join(', ')}. Widać je w „Na żywo” (narysowane na mapie, wybór z listy) i w „Nowych zawodach” na górze kroku 3 – trafią do paczki treningu. Wczytanie innej mapy usuwa dodane trasy.`;
   });
   if (!$('tabbtn-gen')) $('btogen').style.display = 'none'; // apka biegacza nie ma publikacji
   $('btogen').addEventListener('click', () => { $('tabbtn-gen').click(); $('gcourses').scrollIntoView({ block: 'center' }); });

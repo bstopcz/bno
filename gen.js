@@ -41,8 +41,10 @@
     const st = BnoLive.state();
     if (!st.loaded) return;
     $('gform').hidden = false;
-    $('gcourses').textContent = `Wczytana mapa: ${st.name}. ` + (st.courseInfo.length ? 'Trasy, które trafią do paczki: ' + st.courseInfo.join(', ') + '.' : 'Paczka będzie bez tras – dołącz plik tras albo ułóż trasę w zakładce „Budowa tras” i kliknij tam „Dodaj trasę do mapy”.')
-      + (st.calibrated ? '' : ' Mapa nie ma jeszcze kalibracji.');
+    const chk = $('gcheck'); // lista kontrolna plików: co już jest, czego brakuje
+    if (chk) for (const li of chk.children) { const ok = li.dataset.k === 'mapa' ? st.loaded : li.dataset.k === 'geo' ? st.calibrated : st.courses.length > 0; li.className = ok ? 'ok' : 'brak'; }
+    $('gcourses').textContent = `Wczytana mapa: ${st.name}. ` + (st.courseInfo.length ? 'Trasy w zawodach: ' + st.courseInfo.join(', ') + '.' : 'Nie ma jeszcze żadnej trasy – dołącz plik tras albo ułóż trasę w pracowni („Budowa tras”) i kliknij tam „Dodaj trasę do mapy”.')
+      + (st.calibrated ? '' : ' Mapa nie ma jeszcze położenia – dołącz plik .jgw albo .ocd.');
   }
   window.addEventListener('bno-courses', showLoaded);
   $('tabbtn-gen').addEventListener('click', showLoaded);
@@ -50,7 +52,7 @@
   $('gfile').addEventListener('change', (e) => {
     const files = [...e.target.files];
     if (!files.length) return;
-    $('gfiles').replaceChildren(); $('gout').hidden = true; $('gcopy').hidden = true;
+    $('gfiles').replaceChildren(); $('gout').hidden = true; $('gcopy').hidden = true; if ($('gdone')) $('gdone').hidden = true;
     $('gchosen').textContent = 'Wybrane pliki: ' + files.map((f) => f.name).join(', ');
     BnoLive.prepare(files, (text) => {
       status(text);
@@ -62,13 +64,14 @@
 
   $('gcomp').addEventListener('change', () => { $('gcompbox').hidden = !$('gcomp').checked; });
   $('gnolimit').addEventListener('change', () => { $('gdates').hidden = $('gnolimit').checked; });
+  $('gcompbox').hidden = !$('gcomp').checked; $('gdates').hidden = $('gnolimit').checked;
   // Dane z formularza po sprawdzeniu; null, gdy czegoś brakuje (komunikat jest wtedy w polu wyniku).
   function formMeta() {
     const out = $('gout'), box = $('gfiles');
     box.replaceChildren();
     out.hidden = false; $('gcopy').hidden = true;
     const nazwa = $('gname').value.trim();
-    if (!nazwa) { out.value = 'Wpisz nazwę treningu.'; return null; }
+    if (!nazwa) { out.value = 'Wpisz nazwę zawodów.'; return null; }
     let dojazd = null;
     if ($('gstart').value.trim()) {
       dojazd = BnoGeo.parseLatLon($('gstart').value);
@@ -76,7 +79,7 @@
     }
     let zawody = null;
     if ($('gcomp').checked) {
-      if (!BnoLive.state().courses.length) { out.value = 'Zawody potrzebują trasy. Dołącz plik tras albo ułóż trasę w zakładce „Budowa tras” i dodaj ją do mapy.'; return null; }
+      if (!BnoLive.state().courses.length) { out.value = 'Zawody potrzebują trasy. Dołącz plik tras albo ułóż trasę w pracowni („Budowa tras”) i dodaj ją do mapy.'; return null; }
       zawody = $('gnolimit').checked ? {} : { od: $('gfrom').value || undefined, do: $('gto').value || undefined }; // {} = zawody stałe, bez terminu
       if (zawody.od && zawody.do && zawody.od > zawody.do) { out.value = 'Koniec zawodów jest przed początkiem. Popraw daty.'; return null; }
     }
@@ -85,7 +88,7 @@
   $('ggen').addEventListener('click', async () => {
     const meta = formMeta(), out = $('gout'), box = $('gfiles');
     if (!meta) return;
-    out.value = 'Przygotowuję pliki treningu…';
+    out.value = 'Przygotowuję pliki…';
     await new Promise((resolve) => setTimeout(resolve, 30));
     try {
       const pack = await BnoLive.exportPackage(meta);
@@ -130,7 +133,9 @@
       const pack = await BnoLive.exportPackage(meta);
       const blob = async (suffix) => { const f = pack.files.find((x) => x.name.endsWith(suffix)); return f ? (await fetch(f.url)).blob() : null; };
       const e = await BnoTajne.publish(pack.entry, await blob('.jpg'), await blob('.siatka.png'), (text) => { out.value = text; });
-      out.value = 'Opublikowano: ' + e.nazwa + (e.zawody ? ' (zawody; mapę z trasą każdy może wcześniej wydrukować).\nLink dla zawodników: ' + new URL('./', document.baseURI).href + '#zawody=' + encodeURIComponent(e.id) : ' (trening).') + '\nOdśwież stronę, żeby zobaczyć kartę. Usunąć albo poprawić opis można w: Zawody → Dla organizatora.';
+      const url = new URL('./', document.baseURI).href + '#zawody=' + encodeURIComponent(e.id);
+      out.value = 'Opublikowano: ' + e.nazwa + '.\nLink dla zawodników: ' + url + '\nOdśwież stronę, żeby zobaczyć kartę na liście.';
+      if ($('gdone')) { $('glink').href = url; $('glink').textContent = url; $('gdone').hidden = false; }
     } catch (err) {
       out.value = err && err.denied ? 'Baza odmówiła zapisu. Publikować może tylko konto organizatora (wpisane w bazie w gałęzi „organizatorzy”).' : 'Nie udało się opublikować: ' + (err && err.message);
     }
@@ -144,5 +149,9 @@
     if (navigator.clipboard) navigator.clipboard.writeText(out.value).then(done).catch(() => {}); else done();
   });
 
+  if ($('glinkcopy')) $('glinkcopy').addEventListener('click', () => {
+    const done = () => { $('glinkcopy').textContent = 'Skopiowano'; setTimeout(() => { $('glinkcopy').textContent = 'Kopiuj link'; }, 2000); };
+    if (navigator.clipboard) navigator.clipboard.writeText($('glink').href).then(done).catch(() => {});
+  });
   $('gpreview').addEventListener('click', () => { $('tabbtn-live').click(); window.scrollTo(0, 0); });
 })();

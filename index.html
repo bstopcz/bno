@@ -160,6 +160,10 @@
   #tab-gen ul.note { color: var(--muted); font-size: 14px; }
   #tab-gen p { max-width: 72ch; }
   #gform .mode { margin-top: 12px; }
+  .krok { margin: 18px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; max-width: 860px; } .krok h3 { margin: 0 0 8px; font: 700 20px/1.2 var(--display); }
+  .gcheck { list-style: none; padding: 0; margin: 0 0 12px; } .gcheck li { padding: 4px 0 4px 28px; position: relative; color: var(--muted); }
+  .gcheck li::before { content: '○'; position: absolute; left: 4px; } .gcheck li.ok { color: var(--fg); } .gcheck li.ok::before { content: '✓'; color: var(--accent); font-weight: 700; }
+  .gcheck li.brak::before { content: '✕'; color: #e0705f; }
   #tab-live.comp #ltarget, #tab-live.comp #ldraw, #tab-live.comp #lbuild, #tab-live.comp #lcam, #tab-live.comp #lhelp, #tab-live.comp #ldescon, #tab-live.comp #lruns { display: none !important; }
   .board h3 { margin: 14px 0 8px; } .board h4 { margin: 10px 0 6px; } .board .tablewrap { margin-bottom: 10px; }
   tr.mine td { color: var(--accent); font-weight: 700; }
@@ -403,11 +407,11 @@
       <li><b>Paczka do Liveloxa</b> – ZIP z mapą ułożoną na terenie (KMZ oraz JPG z plikiem georeferencji), trasami i wynikami
           w formacie IOF XML 3.0. W Liveloxie zakładasz wydarzenie i wgrywasz po kolei mapę, trasy i wyniki; ślady GPX każdy zawodnik wgrywa sam
           (plik pobiera w „Na żywo” → Moje biegi).</li>
-      <li><b>Ranking cyklu</b> – zawody, którym w „Publikacji” wpisano tę samą nazwę cyklu, mają na górze zakładki wspólny ranking:
+      <li><b>Ranking cyklu</b> – zawody, którym w „Nowych zawodach” wpisano tę samą nazwę cyklu, mają na górze zakładki wspólny ranking:
           1000 punktów za wygraną trasę, reszta proporcjonalnie do czasu.</li>
     </ul>
     <p class="note">Wyników nie da się zmienić ani usunąć ze strony – robi się to w konsoli bazy (Firebase → Realtime Database → wyniki → identyfikator zawodów).
-       Nowe zawody dodaje administrator strony z paczki przygotowanej w „Publikacji”.</p>
+       Nowe zawody dodaje administrator strony z paczki przygotowanej w „Nowych zawodach”.</p>
   </details>
 </main>
 
@@ -609,7 +613,7 @@
         <button id="badd" class="on">Dodaj trasę do mapy</button>
         <button id="bpdf">Pobierz PDF do druku</button>
         <button id="bxml">Pobierz trasę (IOF XML)</button>
-        <button id="btogen">Przejdź do paczki treningu</button>
+        <button id="btogen">Przejdź do publikacji zawodów</button>
       </div>
       <p id="bdone" class="note"></p>
     </div>
@@ -617,7 +621,7 @@
   <details>
     <summary>Jak to działa</summary>
     <ol>
-      <li><b>Pliki.</b> Najlepiej plik mapy <code>.ocd</code> razem z obrazem tej samej mapy (PDF albo JPG) – tak jak w „Publikacji”.
+      <li><b>Pliki.</b> Najlepiej plik mapy <code>.ocd</code> razem z obrazem tej samej mapy (PDF albo JPG) – tak jak w „Nowych zawodach”.
           Z OCAD-a apka zna dokładnie teren, skalę i obiekty punktowe (kamienie, drzewa, górki…), na których mogą stać punkty.
           Sam obraz albo PDF też zadziała, ale teren jest wtedy zgadywany z kolorów, nie ma obiektów punktowych i trzeba podać skalę.
           W lesie bez pliku OCAD trasa będzie wyraźnie słabsza.</li>
@@ -663,7 +667,7 @@
       <li><b>PDF do druku.</b> „Pobierz PDF do druku” daje jedną stronę A4 z mapą i trasą (start, kółka z numerami, meta – bez wariantów),
           podpisem i opisami punktów. Mapa jest w swojej skali, jeśli trasa mieści się na kartce; inaczej jest pomniejszona, a podpis podaje nową skalę.
           Drukuj w rozmiarze rzeczywistym (100%).</li>
-      <li><b>Co dalej.</b> „Dodaj trasę do mapy” wstawia ją do zakładki „Na żywo” (można po niej biec) i do paczki treningu z „Publikacji”.
+      <li><b>Co dalej.</b> „Dodaj trasę do mapy” wstawia ją do zakładki „Na żywo” (można po niej biec) i do paczki treningu z „Nowych zawodów”.
           „Pobierz trasę (IOF XML)” daje plik do wczytania w OCAD Course Setting albo Purple Pen – ta droga nie była jeszcze sprawdzona w OCAD-zie.</li>
     </ol>
     <p class="note">To propozycja do obejrzenia przez budowniczego, nie gotowa trasa na zawody: apka nie widzi, czy punkt stoi na terenie prywatnym,

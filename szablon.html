@@ -158,6 +158,10 @@
   #tab-gen ul.note { color: var(--muted); font-size: 14px; }
   #tab-gen p { max-width: 72ch; }
   #gform .mode { margin-top: 12px; }
+  .krok { margin: 18px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; max-width: 860px; } .krok h3 { margin: 0 0 8px; font: 700 20px/1.2 var(--display); }
+  .gcheck { list-style: none; padding: 0; margin: 0 0 12px; } .gcheck li { padding: 4px 0 4px 28px; position: relative; color: var(--muted); }
+  .gcheck li::before { content: '○'; position: absolute; left: 4px; } .gcheck li.ok { color: var(--fg); } .gcheck li.ok::before { content: '✓'; color: var(--accent); font-weight: 700; }
+  .gcheck li.brak::before { content: '✕'; color: #e0705f; }
   #tab-live.comp #ltarget, #tab-live.comp #ldraw, #tab-live.comp #lbuild, #tab-live.comp #lcam, #tab-live.comp #lhelp, #tab-live.comp #ldescon, #tab-live.comp #lruns { display: none !important; }
   .board h3 { margin: 14px 0 8px; } .board h4 { margin: 10px 0 6px; } .board .tablewrap { margin-bottom: 10px; }
   tr.mine td { color: var(--accent); font-weight: 700; }
@@ -359,7 +363,7 @@
       <li><b>Strona:</b> apka, lista treningów i zawodów, mapy treningów, jawne wycinki map zawodów, kalendarz.</li>
       <li><b>Baza:</b> wyniki, ślady GPS, zapisane starty, pełne mapy zawodów, podgląd na żywo, profile i historia startów, lista organizatorów.</li>
       <li><b>Telefon:</b> biegi treningowe, stan trwającego biegu, mapy zapisane offline.</li>
-      <li>Są trzy wejścia: apka biegacza (adres główny), ten panel organizatora (zakładki „Publikacja” i „Instrukcja” oraz panel na dole „Zawodów”) i osobna <a href="pracownia/">pracownia map i tras</a> (generator map, budowa tras, warianty).</li>
+      <li>Są trzy wejścia: apka biegacza (adres główny), ten panel organizatora (zakładki „Nowe zawody” i „Instrukcja” oraz panel na dole „Zawodów”) i osobna <a href="pracownia/">pracownia map i tras</a> (generator map, budowa tras, warianty).</li>
     </ul>
   </details>
   <details>
@@ -384,7 +388,7 @@
     </ol>
     <p><b>Organizator</b></p>
     <ol>
-      <li>Zakładka „Publikacja” → wczytaj mapę OCAD i obraz lub PDF tej samej mapy.</li>
+      <li>Zakładka „Nowe zawody” → wczytaj mapę OCAD i obraz lub PDF tej samej mapy.</li>
       <li>Wpisz nazwę, opis, miejsce i współrzędne dojazdu. Pola „To są zawody” nie zaznaczaj.</li>
       <li>„Opublikuj w apce” – trening pojawia się u wszystkich. Publikować może konto organizatora.</li>
       <li>Dla kopii zapasowej: „Przygotuj paczkę treningu (ZIP)”.</li>
@@ -395,7 +399,7 @@
     <p><b>Organizator</b></p>
     <ol>
       <li>Przygotuj mapę i trasę (punkt 4 albo 5).</li>
-      <li>„Publikacja” → zaznacz „To są zawody” → termin albo „Bez terminu”, opcjonalnie nazwa cyklu.</li>
+      <li>„Nowe zawody” → zaznacz „To są zawody” → termin albo „Bez terminu”, opcjonalnie nazwa cyklu.</li>
       <li>„Opublikuj w apce” – zawody pojawiają się u wszystkich. Mapa z trasami jest jawna: każdy może ją wcześniej wydrukować i pobiec z kartką. Warto też kliknąć „Przygotuj paczkę treningu (ZIP)” i zachować plik jako kopię.</li>
       <li>Link dla zawodników wyświetla się po publikacji; jest też pod „Kopiuj link do zawodów”. Opis i termin poprawisz, a zawody usuniesz w „Zawody” → „Dla organizatora” → „Opublikowane z apki”.</li>
       <li>W trakcie: „Na żywo” (kto biegnie i gdzie). Po zawodach: „Wyniki do CSV”, „Paczka do Liveloxa”, „Odkryj mapę dla wszystkich”. „Starty zawodników” pozwala usunąć czyjś start razem z wynikiem (np. po awarii telefonu) – ta osoba może wtedy pobiec ponownie.</li>
@@ -419,14 +423,14 @@
       <li>„Ułóż trasę”; „Ułóż inną” losuje kolejną wersję.</li>
       <li>„Dodaj trasę do mapy” – powtórz dla każdej kategorii.</li>
       <li>Opcjonalnie „Pobierz PDF do druku” albo „Pobierz trasę (IOF XML)”.</li>
-      <li>„Przejdź do paczki treningu” → w „Publikacji” widać trasy, które trafią do paczki → dalej punkt 3 od kroku 2.</li>
+      <li>„Przejdź do publikacji zawodów” → w „Nowych zawodach” widać trasy, które trafią do paczki → dalej punkt 3 od kroku 2.</li>
     </ol>
   </details>
   <details>
     <summary>5. Zawody z własną trasą</summary>
     <p>Trasę można wprowadzić na trzy sposoby, potem zawsze punkt 3 od kroku 2:</p>
     <ul>
-      <li><b>Plik z OCAD-a:</b> w „Publikacji” wczytaj razem mapę, obraz i plik tras (plik OCAD z trasami albo IOF XML).</li>
+      <li><b>Plik z OCAD-a:</b> w „Nowych zawodach” wczytaj razem mapę, obraz i plik tras (plik OCAD z trasami albo IOF XML).</li>
       <li><b>Rysowanie:</b> w „Na żywo” otwórz mapę → „Narysuj trasę” → „Gotowe”.</li>
       <li><b>Trasa z generatora:</b> jak w punkcie 4.</li>
     </ul>
@@ -479,11 +483,11 @@
       <li><b>Paczka do Liveloxa</b> – ZIP z mapą ułożoną na terenie (KMZ oraz JPG z plikiem georeferencji), trasami i wynikami
           w formacie IOF XML 3.0. W Liveloxie zakładasz wydarzenie i wgrywasz po kolei mapę, trasy i wyniki; ślady GPX każdy zawodnik wgrywa sam
           (plik pobiera w „Na żywo” → Moje biegi).</li>
-      <li><b>Ranking cyklu</b> – zawody, którym w „Publikacji” wpisano tę samą nazwę cyklu, mają na górze zakładki wspólny ranking:
+      <li><b>Ranking cyklu</b> – zawody, którym w „Nowych zawodach” wpisano tę samą nazwę cyklu, mają na górze zakładki wspólny ranking:
           1000 punktów za wygraną trasę, reszta proporcjonalnie do czasu.</li>
     </ul>
     <p class="note">Wyników nie da się zmienić ani usunąć ze strony – robi się to w konsoli bazy (Firebase → Realtime Database → wyniki → identyfikator zawodów).
-       Nowe zawody dodaje administrator strony z paczki przygotowanej w „Publikacji”.</p>
+       Nowe zawody dodaje administrator strony z paczki przygotowanej w „Nowych zawodach”.</p>
   </details>
 </main>
 
@@ -871,7 +875,7 @@
         <button id="badd" class="on">Dodaj trasę do mapy</button>
         <button id="bpdf">Pobierz PDF do druku</button>
         <button id="bxml">Pobierz trasę (IOF XML)</button>
-        <button id="btogen">Przejdź do paczki treningu</button>
+        <button id="btogen">Przejdź do publikacji zawodów</button>
       </div>
       <p id="bdone" class="note"></p>
     </div>
@@ -879,7 +883,7 @@
   <details>
     <summary>Jak to działa</summary>
     <ol>
-      <li><b>Pliki.</b> Najlepiej plik mapy <code>.ocd</code> razem z obrazem tej samej mapy (PDF albo JPG) – tak jak w „Publikacji”.
+      <li><b>Pliki.</b> Najlepiej plik mapy <code>.ocd</code> razem z obrazem tej samej mapy (PDF albo JPG) – tak jak w „Nowych zawodach”.
           Z OCAD-a apka zna dokładnie teren, skalę i obiekty punktowe (kamienie, drzewa, górki…), na których mogą stać punkty.
           Sam obraz albo PDF też zadziała, ale teren jest wtedy zgadywany z kolorów, nie ma obiektów punktowych i trzeba podać skalę.
           W lesie bez pliku OCAD trasa będzie wyraźnie słabsza.</li>
@@ -925,7 +929,7 @@
       <li><b>PDF do druku.</b> „Pobierz PDF do druku” daje jedną stronę A4 z mapą i trasą (start, kółka z numerami, meta – bez wariantów),
           podpisem i opisami punktów. Mapa jest w swojej skali, jeśli trasa mieści się na kartce; inaczej jest pomniejszona, a podpis podaje nową skalę.
           Drukuj w rozmiarze rzeczywistym (100%).</li>
-      <li><b>Co dalej.</b> „Dodaj trasę do mapy” wstawia ją do zakładki „Na żywo” (można po niej biec) i do paczki treningu z „Publikacji”.
+      <li><b>Co dalej.</b> „Dodaj trasę do mapy” wstawia ją do zakładki „Na żywo” (można po niej biec) i do paczki treningu z „Nowych zawodów”.
           „Pobierz trasę (IOF XML)” daje plik do wczytania w OCAD Course Setting albo Purple Pen – ta droga nie była jeszcze sprawdzona w OCAD-zie.</li>
     </ol>
     <p class="note">To propozycja do obejrzenia przez budowniczego, nie gotowa trasa na zawody: apka nie widzi, czy punkt stoi na terenie prywatnym,
@@ -1180,109 +1184,98 @@
 </main>
 
 <main id="tab-gen" hidden>
-  <h2>Publikacja treningu lub zawodów</h2>
-  <p class="lead">Tu administrator zamienia mapę z OCAD-a na komplet plików do zakładki „Treningi”. Wszystko liczy się
-     na tym komputerze: pliki OCAD i PDF nigdzie nie są wysyłane i nie trafiają na stronę.</p>
+  <h2>Nowe zawody</h2>
+  <p class="lead">Trzy kroki: wgraj pliki z OCAD-a, opisz zawody, opublikuj. Pliki są przeliczane na tym komputerze –
+     do bazy trafia tylko gotowy obraz mapy, trasy i opis. Plików <code>.ocd</code> i <code>.pdf</code> apka nigdzie nie wysyła.</p>
 
-  <h2>Krok 1. Przygotuj pliki z OCAD-a</h2>
-  <ol>
-    <li><b>Plik mapy <code>.ocd</code></b> – ten, z którego drukujesz mapę. Z niego brany jest teren (co jest ścieżką,
-        płotem, budynkiem, terenem zakazanym), warstwice, skala i położenie mapy na świecie.</li>
-    <li><b>Obraz tej samej mapy</b> – to, co zobaczy uczestnik. W OCAD-zie: <i>Plik → Eksport</i> i wybierz PDF albo JPG.
-        Eksportuj w skali mapy, w co najmniej 300 dpi, bez obracania. Może to być wycinek mapy (np. jeden arkusz A4).
-        Eksportuj <b>czystą mapę, bez nadruku tras</b> – punkty wybranej trasy apka rysuje sama.</li>
-    <li><b>Plik tras</b> – projekt tras <code>.ocd</code> zapisany w OCAD Course Setting. Trasy muszą być ułożone
-        <b>na tej samej mapie</b>: plik mapy z punktu 1 ma być podkładem projektu tras. Każda trasa powinna mieć start i metę
-        (generator ostrzeże, gdy ich brakuje). Wszystkie trasy z pliku trafiają do treningu: uczestnik wybiera swoją z listy,
-        apka rysuje ją na mapie (trójkąt startu, kółka z numerami, meta) i daje przycisk „Następny punkt”.
-        Zamiast projektu tras można dołączyć eksport <i>Trasy (IOF XML 3.0)</i>, czyli plik <code>.xml</code> – ta droga
-        nie była jeszcze sprawdzona na pliku z OCAD-a.</li>
-    <li><b>Opcjonalnie plik georeferencji obrazu</b> (<code>.jgw</code> do JPG, <code>.pgw</code> do PNG). OCAD zapisuje go
-        obok obrazu, gdy przy eksporcie zaznaczysz tworzenie pliku World. Z nim obraz jest osadzany co do piksela;
-        bez niego apka sama dopasowuje obraz do mapy z OCAD-a.</li>
-  </ol>
-  <p class="note">Mapa w OCAD-zie musi mieć ustawioną georeferencję (<i>Mapa → Ustaw skalę i układ współrzędnych</i>) w układzie
-     PUWG 1992, PUWG 2000 albo UTM. Bez niej apka nie wyznaczy położenia i trzeba będzie kalibrować ręcznie.</p>
-
-  <h2>Krok 2. Wczytaj pliki</h2>
-  <p>Kliknij przycisk i zaznacz <b>wszystkie pliki naraz</b> (przytrzymaj Ctrl): mapę <code>.ocd</code>, obraz lub PDF,
-     plik tras (projekt tras <code>.ocd</code> albo <code>.xml</code>) i ewentualnie plik georeferencji.
-     Przeliczenie trwa kilkanaście sekund.</p>
-  <label class="pick">Wybierz pliki: mapa OCAD + obraz/PDF + trasa
-    <input id="gfile" type="file" multiple accept="image/*,application/pdf,.pdf,.ocd,.xml,.jgw,.jpgw,.pgw,.pngw,.tfw,.wld">
-  </label>
-  <p id="gchosen" class="note"></p>
-  <div id="gstatus" class="status" role="status"></div>
-  <ul class="note">
-    <li>W komunikacie zobaczysz też <b>„Trasy z pliku: …”</b> z nazwami tras i liczbą punktów. Jeśli tego nie ma,
-        plik trasy nie został dołączony albo jego punkty nie leżą na tym obrazie.</li>
-    <li><b>„Kalibracja automatyczna…”</b> oznacza, że mapa jest gotowa. Sprawdź „zgodność terenu”: zwykle 60–90%.
-        Poniżej 35% apka ostrzega – najpewniej obraz nie pochodzi z tego pliku OCAD.</li>
-    <li>Bez pliku OCAD (sam obraz) teren zostanie rozpoznany z kolorów, mniej dokładnie, a mapę trzeba skalibrować ręcznie
-        w zakładce „Na żywo”, zanim wygenerujesz pliki.</li>
-  </ul>
+  <section class="krok">
+    <h3>1. Pliki</h3>
+    <p>Zaznacz <b>wszystkie naraz</b> (przytrzymaj Ctrl). Potrzebne są trzy rzeczy:</p>
+    <ul id="gcheck" class="gcheck">
+      <li data-k="mapa"><b>Mapa bez tras</b> – obraz JPG lub PNG albo PDF</li>
+      <li data-k="geo"><b>Położenie mapy</b> – plik <code>.jgw</code>/<code>.pgw</code> do obrazu albo plik <code>.ocd</code> tej mapy</li>
+      <li data-k="trasy"><b>Trasy</b> – eksport IOF XML (<code>.xml</code>) albo projekt tras <code>.ocd</code></li>
+    </ul>
+    <label class="pick">Wybierz pliki
+      <input id="gfile" type="file" multiple accept="image/*,application/pdf,.pdf,.ocd,.xml,.jgw,.jpgw,.pgw,.pngw,.tfw,.wld">
+    </label>
+    <p id="gchosen" class="note"></p>
+    <div id="gstatus" class="status" role="status"></div>
+    <details>
+      <summary>Jak przygotować pliki w OCAD-zie</summary>
+      <ol>
+        <li><b>Mapa:</b> <i>Plik → Eksport</i>, JPG albo PDF, w skali mapy, co najmniej 300 dpi, bez obracania.
+            Eksportuj <b>czystą mapę, bez nadruku tras</b> – trasy apka rysuje sama, na ekranie i na wydruku. Może to być wycinek mapy.</li>
+        <li><b>Położenie mapy:</b> najprościej zaznaczyć przy eksporcie JPG tworzenie pliku World – OCAD zapisze obok plik <code>.jgw</code>.
+            Zamiast niego można dołączyć plik mapy <code>.ocd</code>; wtedy apka zna też teren (ścieżki, płoty, budynki, warstwice)
+            i punkty zalicza tylko z właściwej strony płotu czy muru. Przy PDF-ie plik <code>.ocd</code> jest konieczny.</li>
+        <li><b>Trasy:</b> w OCAD Course Setting <i>Eksport → Trasy (IOF XML 3.0)</i> albo sam projekt tras <code>.ocd</code>.
+            Trasy muszą być ułożone na tej samej mapie. Każda trasa powinna mieć start i metę. Wszystkie trasy z pliku trafiają
+            do zawodów – biegacz wybiera swoją po wejściu w zawody.</li>
+      </ol>
+      <p class="note">Mapa w OCAD-zie musi mieć ustawioną georeferencję (<i>Mapa → Ustaw skalę i układ współrzędnych</i>) w układzie
+         PUWG 1992, PUWG 2000 albo UTM. „Zgodność terenu” w komunikacie to zwykle 60–90%; poniżej 35% obraz najpewniej nie pochodzi z tego pliku OCAD.
+         Bez pliku tras można ułożyć trasę w <a href="pracownia/">pracowni</a> („Budowa tras”).</p>
+    </details>
+  </section>
 
   <div id="gform" hidden>
     <p id="gcourses" class="status" role="status"></p>
-    <h2>Krok 3. Opisz trening</h2>
-    <label class="mode">Nazwa treningu (widoczna na liście):
-      <input id="gname" type="text" placeholder="np. Bielany – sprint">
-    </label>
-    <label class="mode">Krótki opis (długość, trudność, do kiedy wiszą punkty):
-      <input id="gdesc" type="text" placeholder="np. 3,2 km, 14 punktów, lampiony do 15 grudnia">
-    </label>
-    <label class="mode">Gdzie to jest i jak dojechać (parking, przystanek, miejsce startu):
-      <input id="gplace" type="text" placeholder="np. Parking przy ul. Marymonckiej 34, start przy bramie parku">
-    </label>
-    <label class="mode">Współrzędne miejsca startu do nawigacji w Mapach Google (puste = środek mapy):
-      <input id="gstart" type="text" placeholder="np. 52.2747, 20.9306">
-    </label>
-    <label class="mode" style="display:flex;gap:8px;align-items:center"><input id="gcomp" type="checkbox" style="width:auto"> To są zawody (pomiar czasu i wspólna tabela wyników)</label>
-    <div id="gcompbox" hidden>
-      <label class="mode" style="display:flex;gap:8px;align-items:center"><input id="gnolimit" type="checkbox" style="width:auto"> Bez terminu – zawody stałe, można biec w dowolnym dniu</label>
-      <div id="gdates">
-        <label class="mode">Zawody trwają od (puste = od razu): <input id="gfrom" type="date"></label>
-        <label class="mode">do końca dnia (puste = bez końca): <input id="gto" type="date"></label>
+    <section class="krok">
+      <h3>2. Opis</h3>
+      <label class="mode">Nazwa zawodów:
+        <input id="gname" type="text" placeholder="np. Bielany – sprint">
+      </label>
+      <label class="mode">Krótki opis (teren, trudność, czy wiszą lampiony):
+        <input id="gdesc" type="text" placeholder="np. Las i osiedle, trasy łatwe i średnie, punkty bez lampionów">
+      </label>
+      <label class="mode">Gdzie to jest i jak dojechać (parking, przystanek, miejsce startu):
+        <input id="gplace" type="text" placeholder="np. Parking przy ul. Marymonckiej 34, start przy bramie parku">
+      </label>
+      <label class="mode">Pinezka na mapie zawodów (puste = trójkąt startu pierwszej trasy):
+        <input id="gstart" type="text" placeholder="np. 52.2747, 20.9306">
+      </label>
+      <input id="gcomp" type="checkbox" checked hidden>
+      <div id="gcompbox">
+        <label class="mode" style="display:flex;gap:8px;align-items:center"><input id="gnolimit" type="checkbox" style="width:auto" checked> Zawody stałe – można biec w dowolnym dniu</label>
+        <div id="gdates" hidden>
+          <label class="mode">Zawody trwają od (puste = od razu): <input id="gfrom" type="date"></label>
+          <label class="mode">do końca dnia (puste = bez końca): <input id="gto" type="date"></label>
+        </div>
+        <details>
+          <summary>Ustawienia dodatkowe</summary>
+          <label class="mode">Cykl / liga (puste = pojedyncze zawody): <input id="gcycle" type="text" maxlength="40" placeholder="np. Zimowa Liga Watahy 2027"></label>
+          <p class="note">Zawody z tą samą nazwą cyklu dostają wspólny ranking z sumą punktów. Wpisuj nazwę za każdym razem identycznie.</p>
+          <label class="mode">Cięcie warstwicowe mapy:
+            <select id="gcontour">
+              <option value="0">bez przewyższeń</option>
+              <option value="2">2 m</option>
+              <option value="2.5" selected>2,5 m</option>
+              <option value="5">5 m</option>
+            </select>
+          </label>
+        </details>
       </div>
-      <label class="mode">Cykl / liga (puste = pojedyncze zawody): <input id="gcycle" type="text" maxlength="40" placeholder="np. Zimowa Liga Watahy 2027"></label>
-      <p class="note">Zawody z tą samą nazwą cyklu dostają wspólny ranking z sumą punktów. Wpisuj nazwę za każdym razem identycznie.</p>
-      <p class="note">Po terminie zawody stają się zwykłym treningiem z widoczną trasą, a tabela wyników zostaje.</p>
-    </div>
-    <label class="mode">Cięcie warstwicowe mapy:
-      <select id="gcontour">
-        <option value="0">bez przewyższeń</option>
-        <option value="2">2 m</option>
-        <option value="2.5" selected>2,5 m</option>
-        <option value="5">5 m</option>
-      </select>
-    </label>
+    </section>
 
-    <h2>Krok 4. Wygeneruj i sprawdź</h2>
-    <div class="tools">
-      <button id="ggen" class="on">Przygotuj paczkę treningu (ZIP)</button>
-      <button id="gpub" class="on">Opublikuj w apce</button>
-      <button id="gpreview">Zobacz mapę w „Na żywo”</button>
-    </div>
-    <div id="gfiles"></div>
-    <textarea id="gout" rows="12" readonly hidden aria-label="Wpis treningu (jest też w paczce ZIP)"></textarea>
-    <div class="tools"><button id="gcopy" hidden>Kopiuj wpis</button></div>
-
-    <h2>Krok 5. Przekaż do publikacji</h2>
-    <ol>
-      <li>Pobierz plik <b>ZIP</b>. Jest w nim wszystko, czego potrzeba: obraz mapy (<code>.jpg</code>), siatka terenu
-          (<code>.siatka.png</code>) i wpis treningu (<code>.json</code>) z nazwą, opisem, dojazdem, kalibracją i trasami.
-          Wpis zawiera też listę obiektów punktowych z mapy (rodzaj i położenie kamieni, górek, wykrotów itp.) –
-          z niej apka układa opis wariantu. Te pozycje będą publiczne razem z treningiem.</li>
-      <li>Przekaż ten jeden plik osobie, która publikuje stronę (albo zapisz go w folderze <code>treningi/mapytrening</code> projektu).
-          Ona rozpakowuje go do folderu <code>treningi</code> i dopisuje wpis do <code>treningi/treningi.json</code>.</li>
-      <li>Po opublikowaniu trening pojawi się w zakładce „Treningi”. Uczestnik dostaje gotowy obraz, teren i kalibrację –
-          jego telefon niczego nie przelicza. Paczka z pliku OCAD zawiera też położenia rogów i końców płotów, murów i budynków,
-          żeby uczestnik mógł na tej mapie sam ułożyć sobie trasę („Ułóż trasę”).</li>
-    </ol>
-    <p class="note">Samo wygenerowanie niczego nie publikuje: strona nie ma jak zapisać plików na serwerze, więc trening
-       pojawia się dopiero po ręcznym dodaniu. Co jest w paczce: obraz to mapa zmniejszona do 4000 pikseli na dłuższym boku.
-       Siatka terenu to tabela kategorii (droga, las, płot, budynek…) w polach po kilkadziesiąt centymetrów oraz ślad warstwic –
-       nie da się z niej odtworzyć pliku OCAD. Plików <code>.ocd</code> i <code>.pdf</code> nie dołączaj.</p>
+    <section class="krok">
+      <h3>3. Sprawdź i opublikuj</h3>
+      <div class="tools">
+        <button id="gpreview">Zobacz mapę z trasami</button>
+        <button id="gpub" class="on">Opublikuj zawody</button>
+      </div>
+      <p class="note">Po publikacji zawody od razu widać w apce biegacza: z pinezką na mapie, wyborem trasy, mapą do druku i tabelą wyników.
+         Opis i termin poprawisz, a zawody usuniesz w: Zawody → Dla organizatora.</p>
+      <textarea id="gout" rows="4" readonly hidden aria-label="Komunikaty publikacji"></textarea>
+      <p id="gdone" hidden><a id="glink" class="maplink" target="_blank" rel="noopener"></a> <button id="glinkcopy">Kopiuj link</button></p>
+      <details>
+        <summary>Kopia zapasowa (ZIP)</summary>
+        <p class="note">Paczka z obrazem mapy, siatką terenu i opisem zawodów – na wypadek, gdyby trzeba było opublikować je ponownie.
+           Nie ma w niej pliku OCAD ani PDF.</p>
+        <div class="tools"><button id="ggen">Przygotuj kopię (ZIP)</button><button id="gcopy" hidden>Kopiuj wpis</button></div>
+        <div id="gfiles"></div>
+      </details>
+    </section>
   </div>
 </main>
 
