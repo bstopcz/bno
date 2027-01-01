@@ -279,6 +279,7 @@
     box.append(c);
     BnoTajne.list().then((list) => {
       info.textContent = list.length ? '' : 'Nie ma jeszcze pozycji opublikowanych z apki.';
+      if (BnoTajne.sweepLive) (async () => { for (const t of list) await BnoTajne.sweepLive(t.id, 7).catch(() => {}); })(); // stare pozycje zawodników nie leżą w bazie bez końca
       for (const t of list) {
         const row = mk('div', null, 'tools'), isC = !!t.zawody && Array.isArray(t.trasy) && t.trasy.length > 0;
         const name = mk('span', (isC ? 'Zawody: ' : 'Trening: ') + t.nazwa), ed = mk('button', 'Popraw opis' + (isC ? ' i termin' : '')), del = mk('button', 'Usuń');

@@ -269,10 +269,17 @@
     lastPing = Date.now();
     call(`nazywo/${safe(id)}/${u.uid}`, 'PUT', Object.assign({}, rec, { up: { '.sv': 'timestamp' } }), true).catch(() => {}); // brak zasięgu w lesie to nie błąd
   }
+  // Sprzątanie: stany „na żywo” starsze niż tydzień znikają z bazy, gdy organizator otwiera swój panel.
+  async function sweepLive(id, days) {
+    const d = await call(`nazywo/${safe(id)}`, 'GET', null, true), old = Date.now() - (days || 7) * 864e5;
+    let n = 0;
+    for (const [uid, v] of Object.entries(d || {})) if (!v || !(v.up > old)) { await call(`nazywo/${safe(id)}/${uid}`, 'PUT', null, true); n++; }
+    return n;
+  }
   async function live(id) {
     const d = await call(`nazywo/${safe(id)}`, 'GET', null, true);
     return Object.values(d || {}).filter((v) => v && typeof v.n === 'string' && v.up > 0).sort((a, b) => (a.st === 'done') - (b.st === 'done') || b.up - a.up);
   }
 
-  window.BnoTajne = { replace, shared, share, unshare, startDone, list, resolve, savedOffline, publish, unpublish, edit, starts, dropStart, splitEntry, start, myStart, bundle, entry, isOrg, unzip, split, upload, setOpen, isOpen, ping, live, cached };
+  window.BnoTajne = { sweepLive, replace, shared, share, unshare, startDone, list, resolve, savedOffline, publish, unpublish, edit, starts, dropStart, splitEntry, start, myStart, bundle, entry, isOrg, unzip, split, upload, setOpen, isOpen, ping, live, cached };
 })();

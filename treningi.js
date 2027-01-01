@@ -43,7 +43,7 @@
     if (window.BnoTajne && !(st && st.state)) BnoTajne.myStart(t.id).then((s) => { if (s && s.t > 0) warn.textContent = 'Uwaga: na Twoim koncie jest już zapisany start w tych zawodach (' + new Date(s.t).toLocaleString('pl-PL') + '). Liczy się jeden start – po naciśnięciu „Start zawodów” zegar policzy czas od tamtej chwili.'; });
     const shareBox = el('label', 'sharebox'), share = el('input');
     share.type = 'checkbox';
-    try { share.checked = localStorage.getItem('bno-slad') !== 'nie'; } catch (err) { share.checked = true; }
+    try { share.checked = localStorage.getItem('bno-slad') === 'tak'; } catch (err) { share.checked = false; } // zgoda wyraźna: domyślnie ślad zostaje w telefonie
     shareBox.append(share, document.createTextNode(' Pokaż mój ślad GPS innym po biegu (odtwarzanie biegów)'));
     join.addEventListener('click', () => {
       const n = name.value.trim().replace(/\s+/g, ' ');

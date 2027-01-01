@@ -20,12 +20,10 @@
       if (v && v.track) { try { localStorage.setItem(KEY(id), JSON.stringify(Object.assign({}, v, { track: '' }))); } catch (e2) { /* brak miejsca nawet bez śladu */ } }
     }
   }
-  function device() { // losowy znacznik telefonu: pozwala odróżnić dwa wpisy tej samej osoby, nie zawiera danych o telefonie
-    try {
-      let d = localStorage.getItem('bno-telefon');
-      if (!d) { d = Math.random().toString(36).slice(2, 10) + Date.now().toString(36); localStorage.setItem('bno-telefon', d); }
-      return d;
-    } catch (err) { return 'x'; }
+  // losowy znacznik jednego biegu: łączy wynik ze śladem i odróżnia dwa wpisy tej samej osoby; nowy przy każdym biegu, więc nie wiąże startów z telefonem
+  function device() {
+    try { localStorage.removeItem('bno-telefon'); } catch (err) { /* dawny stały znacznik telefonu */ }
+    return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
   }
 
   // ---------- okno czasowe ----------

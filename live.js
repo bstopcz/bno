@@ -1851,7 +1851,7 @@
     if (!comp || !window.BnoTajne || !run && !done) return;
     const r = run || done;
     BnoTajne.ping(comp.id, { n: comp.name, c: r.course || '', i: done ? total : Math.max(0, courseAt), k: done ? total : course ? course.length - 1 : 0, t0: r.t0 + (r.off || 0), st: done ? 'done' : 'run',
-      la: fix ? Math.round(fix.lat * 1e5) / 1e5 : null, lo: fix ? Math.round(fix.lon * 1e5) / 1e5 : null }, force);
+      la: fix && !done ? Math.round(fix.lat * 1e5) / 1e5 : null, lo: fix && !done ? Math.round(fix.lon * 1e5) / 1e5 : null }, force); // po mecie pozycja znika z bazy
   }
   function saveComp() { // stan biegu do telefonu: po przypadkowym odświeżeniu strony bieg da się wznowić
     if (run && run.comp && comp) BnoZawody.save(comp.id, { state: 'run', uid: (window.BnoKonto && BnoKonto.user() || {}).uid || (BnoZawody.load(comp.id) || {}).uid || '', stamped: !!(comp.st || (BnoZawody.load(comp.id) || {}).stamped), off: run.off || 0, t0: run.t0, course: courseName, at: courseAt, splits: run.splits, missing: run.missing, name: comp.name });

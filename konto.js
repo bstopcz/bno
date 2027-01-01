@@ -90,6 +90,36 @@
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return true;
   }
+  // Usuwa z bazy dane zalogowanej osoby: wyniki, ślady i stan „na żywo” we wszystkich zawodach, potem profil z historią startów.
+  // Zapis startu (imię i chwila startu, widoczne tylko dla organizatora) zostaje – pilnuje zasady jednego startu.
+  async function wipe(say) {
+    const t = await token();
+    if (!t || !base()) throw new Error('brak połączenia');
+    const q = 'auth=' + encodeURIComponent(t), uid = user.uid, ids = new Set();
+    try { for (const r of (await history()) || []) ids.add(r.d); } catch (err) { /* sama lista zawodów też wystarczy */ }
+    try { for (const z of await window.BnoTajne.list()) ids.add(z.id); } catch (err) { /* jw. */ }
+    let failed = 0;
+    const del = async (path) => { const r = await fetch(`${base()}/${path}.json?${q}`, { method: 'DELETE' }); if (!r.ok) failed++; };
+    for (const id of ids) {
+      const s = String(id).replace(/[^a-zA-Z0-9_-]/g, '_');
+      say('Usuwam dane z zawodów: ' + id + '…');
+      try {
+        const r = await fetch(`${base()}/slady/${s}.json?orderBy=%22u%22&equalTo=%22${encodeURIComponent(uid)}%22&${q}`, { cache: 'no-store' });
+        for (const key of Object.keys((r.ok && (await r.json())) || {})) await del(`slady/${s}/${key}`);
+      } catch (err) { failed++; }
+      const has = await fetch(`${base()}/wyniki/${s}/${uid}.json?shallow=true`, { cache: 'no-store' }).then((r) => r.json()).catch(() => true);
+      if (has) await del(`wyniki/${s}/${uid}`);
+      await fetch(`${base()}/nazywo/${s}/${uid}.json?${q}`, { method: 'DELETE' }).catch(() => {}); // odmowa = nie było startu
+    }
+    if (failed) return failed; // profil zostaje, żeby dało się spróbować ponownie z tą samą listą zawodów
+    say('Usuwam profil i historię startów…');
+    await del(`biegacze/${uid}`);
+    if (failed) return failed;
+    try { for (const key of Object.keys(localStorage)) if (/^bno-(zawody:|profil|slad|telefon)/.test(key)) localStorage.removeItem(key); } catch (err) { /* pamięć telefonu wyczyści przeglądarka */ }
+    prof = null;
+    try { await auth.currentUser.delete(); } catch (err) { await auth.signOut().catch(() => {}); return -1; } // konto logowania: Google wymaga świeżego logowania
+    return 0;
+  }
   async function history() {
     const t = await token();
     if (!t || !base()) return null;
@@ -251,6 +281,18 @@
       srow.append(sv); det.append(srow, sst);
       det.append(mk('p', 'Imię i nazwisko podpowiadają się przy starcie w zawodach, a klub pokazuje się w tabeli wyników obok nazwiska. Profil i listę startów inni zobaczą tylko wtedy, gdy zaznaczysz zgodę powyżej; bez niej widzisz je tylko Ty.', 'note'));
       box.append(det);
+      const wd = document.createElement('details'), wb = mk('button', 'Usuń moje dane z bazy'), wn = mk('p', '', 'status');
+      wd.append(mk('summary', 'Usuń moje dane'), mk('p', 'Usuwa z bazy Twoje wyniki, ślady GPS z zawodów, profil i historię startów, a na końcu konto logowania. Tego nie da się cofnąć. Zostaje tylko zapis, że w danych zawodach już startowałeś (imię i chwila startu, widoczne wyłącznie dla organizatora).', 'note'), wb, wn);
+      wb.addEventListener('click', async () => {
+        if (!wb.dataset.sure) { wb.dataset.sure = '1'; wb.textContent = 'Na pewno usuń wszystko'; return; }
+        wb.disabled = true;
+        try {
+          const res = await wipe((text) => { wn.textContent = text; });
+          if (res > 0) { wn.textContent = 'Części danych baza nie pozwoliła usunąć (' + res + '). Spróbuj ponownie albo zgłoś to klubowi.'; wb.disabled = false; wb.dataset.sure = ''; wb.textContent = 'Usuń moje dane z bazy'; }
+          else alert(res < 0 ? 'Dane usunięte, wylogowano. Samo konto logowania usuniesz, logując się ponownie i powtarzając „Usuń moje dane” od razu po zalogowaniu.' : 'Dane i konto usunięte.');
+        } catch (err) { wn.textContent = 'Nie udało się – sprawdź internet i spróbuj ponownie.'; wb.disabled = false; }
+      });
+      box.append(wd);
       fill(); head();
       if (!profile()) det.open = true;
       loadProfile().then(() => { if (my !== shown) return; fill(); head(); det.open = !(profile() && (profile().imie || profile().nazwisko)); }).catch(() => {});
