@@ -161,6 +161,8 @@
   #tab-gen p { max-width: 72ch; }
   #gform .mode { margin-top: 12px; }
   .krok { margin: 18px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; max-width: 860px; } .krok h3 { margin: 0 0 8px; font: 700 20px/1.2 var(--display); }
+  #gprev { max-width: 860px; } #gprev canvas { display: block; max-width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); margin: 8px 0; }
+  #gprev table { border-collapse: collapse; margin: 6px 0 4px; } #gprev td, #gprev th { padding: 4px 12px 4px 0; text-align: left; font-size: 14px; } #gprev td i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
   .gcheck { list-style: none; padding: 0; margin: 0 0 12px; } .gcheck li { padding: 4px 0 4px 28px; position: relative; color: var(--muted); }
   .gcheck li::before { content: '○'; position: absolute; left: 4px; } .gcheck li.ok { color: var(--fg); } .gcheck li.ok::before { content: '✓'; color: var(--accent); font-weight: 700; }
   .gcheck li.brak::before { content: '✕'; color: #e0705f; }
@@ -991,6 +993,7 @@
 
   <div id="gform" hidden>
     <p id="gcourses" class="status" role="status"></p>
+    <div id="gprev"></div>
     <section class="krok">
       <h3>2. Opis</h3>
       <label class="mode">Nazwa zawodów:
@@ -1038,6 +1041,13 @@
          Opis i termin poprawisz, a zawody usuniesz w: Zawody → Dla organizatora.</p>
       <textarea id="gout" rows="4" readonly hidden aria-label="Komunikaty publikacji"></textarea>
       <p id="gdone" hidden><a id="glink" class="maplink" target="_blank" rel="noopener"></a> <button id="glinkcopy">Kopiuj link</button></p>
+      <details id="gswapbox">
+        <summary>Podmień mapę i trasy w opublikowanych zawodach</summary>
+        <p class="note">Gdy w opublikowanych zawodach trzeba poprawić mapę albo trasy: wczytaj w kroku 1 nowe pliki, wybierz zawody i kliknij „Podmień mapę i trasy”.
+           Nazwa, opis, termin, starty i wyniki zostają. Wyniki na trasie, której nazwę zmienisz, zostaną w tabeli pod starą nazwą.</p>
+        <div class="tools"><select id="gswapsel" style="width:auto;max-width:100%"><option value="">— wybierz zawody —</option></select><button id="gswap">Podmień mapę i trasy</button></div>
+        <p id="gswapnote" class="note"></p>
+      </details>
       <details>
         <summary>Kopia zapasowa (ZIP)</summary>
         <p class="note">Paczka z obrazem mapy, siatką terenu i opisem zawodów – na wypadek, gdyby trzeba było opublikować je ponownie.

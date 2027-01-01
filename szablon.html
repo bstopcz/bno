@@ -159,6 +159,8 @@
   #tab-gen p { max-width: 72ch; }
   #gform .mode { margin-top: 12px; }
   .krok { margin: 18px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; max-width: 860px; } .krok h3 { margin: 0 0 8px; font: 700 20px/1.2 var(--display); }
+  #gprev { max-width: 860px; } #gprev canvas { display: block; max-width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); margin: 8px 0; }
+  #gprev table { border-collapse: collapse; margin: 6px 0 4px; } #gprev td, #gprev th { padding: 4px 12px 4px 0; text-align: left; font-size: 14px; } #gprev td i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
   .gcheck { list-style: none; padding: 0; margin: 0 0 12px; } .gcheck li { padding: 4px 0 4px 28px; position: relative; color: var(--muted); }
   .gcheck li::before { content: '○'; position: absolute; left: 4px; } .gcheck li.ok { color: var(--fg); } .gcheck li.ok::before { content: '✓'; color: var(--accent); font-weight: 700; }
   .gcheck li.brak::before { content: '✕'; color: #e0705f; }
@@ -356,83 +358,140 @@
 
 <main id="tab-help" hidden>
   <h2>Instrukcja</h2>
-  <p class="lead">Jak przejść każdą ścieżkę od początku do końca. Nazwy w cudzysłowach to przyciski i zakładki apki.</p>
+  <p class="lead">Jak dodać zawody i co z nimi robić potem. Nazwy w cudzysłowach to przyciski i zakładki.</p>
+
   <details open>
-    <summary>Gdzie co leży</summary>
+    <summary>Szybki start</summary>
+    <ol>
+      <li>Zaloguj się kontem Google, które ma uprawnienia organizatora (przycisk u góry strony).</li>
+      <li>Przygotuj trzy rzeczy z OCAD-a: mapę bez tras, plik położenia mapy i plik tras.</li>
+      <li>„Nowe zawody” → „Wybierz pliki” → zaznacz wszystkie naraz. Przy każdej z trzech pozycji na liście ma się pojawić ✓.</li>
+      <li>Obejrzyj podgląd pod listą plików: miniaturę mapy z trasami i tabelkę tras.</li>
+      <li>Wpisz nazwę, krótki opis i dojazd.</li>
+      <li>„Opublikuj zawody” → „Kopiuj link” i wyślij go zawodnikom.</li>
+      <li>Wyniki, starty i poprawki znajdziesz w „Zawody” → „Dla organizatora”.</li>
+    </ol>
+  </details>
+
+  <details>
+    <summary>Trzy strony i gdzie co leży</summary>
     <ul>
-      <li><b>Strona:</b> apka, lista treningów i zawodów, mapy treningów, jawne wycinki map zawodów, kalendarz.</li>
-      <li><b>Baza:</b> wyniki, ślady GPS, zapisane starty, pełne mapy zawodów, podgląd na żywo, profile i historia startów, lista organizatorów.</li>
-      <li><b>Telefon:</b> biegi treningowe, stan trwającego biegu, mapy zapisane offline.</li>
-      <li>Są trzy wejścia: apka biegacza (adres główny), ten panel organizatora (zakładki „Nowe zawody” i „Instrukcja” oraz panel na dole „Zawodów”) i osobna <a href="pracownia/">pracownia map i tras</a> (generator map, budowa tras, warianty).</li>
+      <li><b><a href="./">Internetowy Punkt Kontrolny</a></b> – apka biegacza: mapa z pinezkami zawodów, start, wyniki, analiza, kalendarz.</li>
+      <li><b><a href="organizator/">Panel organizatora</a></b> – ta strona: „Zawody” (z panelem „Dla organizatora”), „Nowe zawody”, „Podgląd mapy”, „Instrukcja”.</li>
+      <li><b><a href="pracownia/">Pracownia map i tras</a></b> – narzędzia dodatkowe: generator map, budowa tras, warianty.</li>
+    </ul>
+    <ul>
+      <li><b>Baza:</b> opublikowane zawody (obraz mapy, trasy, opis), zapisane starty, wyniki, ślady GPS, podgląd na żywo, profile i lista organizatorów.</li>
+      <li><b>Telefon biegacza:</b> stan trwającego biegu, mapy zapisane offline, biegi na własnej mapie.</li>
+      <li><b>Twój komputer:</b> pliki <code>.ocd</code> i <code>.pdf</code>. Apka czyta je tylko w przeglądarce i nigdzie ich nie wysyła.</li>
     </ul>
   </details>
+
   <details>
-    <summary>1. Pobiegać na żywo na własnej mapie</summary>
-    <ol>
-      <li>„Na żywo” → wczytaj plik mapy (obraz albo PDF; opcjonalnie plik OCAD lub plik georeferencji).</li>
-      <li>Mapa bez georeferencji: „Dodaj punkt kalibracji” dwa razy, w miejscach odległych o co najmniej 100 m.</li>
-      <li>„Włącz GPS” – na mapie pojawia się pozycja.</li>
-      <li>Trasa: „Narysuj trasę”, „Ułóż trasę” (apka układa sama) albo bez trasy z „Ustaw cel”.</li>
-      <li>„Start” → punkty zalicza GPS z sygnałem → meta.</li>
-      <li>Podsumowanie: odcinki, tempo, nadłożona droga, postoje; stąd „Odtwórz bieg na mapie”, „Pobierz ślad GPX”, „Udostępnij obrazek”.</li>
-    </ol>
-    <p class="note">Wszystko zostaje w telefonie, konto nie jest potrzebne.</p>
-  </details>
-  <details>
-    <summary>2. Trening klubowy</summary>
-    <p><b>Biegacz</b></p>
-    <ol>
-      <li>„Zawody” → karta zawodów → w domu można kliknąć „Zapisz na telefon (offline)”.</li>
-      <li>„Otwórz mapę” → „Włącz GPS” (kalibracja jest gotowa).</li>
-      <li>Trasa gotowa albo „Ułóż trasę” → bieg jak w punkcie 1.</li>
-    </ol>
-    <p><b>Organizator</b></p>
-    <ol>
-      <li>Zakładka „Nowe zawody” → wczytaj mapę OCAD i obraz lub PDF tej samej mapy.</li>
-      <li>Wpisz nazwę, opis, miejsce i współrzędne dojazdu. Pola „To są zawody” nie zaznaczaj.</li>
-      <li>„Opublikuj w apce” – trening pojawia się u wszystkich. Publikować może konto organizatora.</li>
-      <li>Dla kopii zapasowej: „Przygotuj paczkę treningu (ZIP)”.</li>
-    </ol>
-  </details>
-  <details>
-    <summary>3. Zawody</summary>
-    <p><b>Organizator</b></p>
-    <ol>
-      <li>Przygotuj mapę i trasę (punkt 4 albo 5).</li>
-      <li>„Nowe zawody” → zaznacz „To są zawody” → termin albo „Bez terminu”, opcjonalnie nazwa cyklu.</li>
-      <li>„Opublikuj w apce” – zawody pojawiają się u wszystkich. Mapa z trasami jest jawna: każdy może ją wcześniej wydrukować i pobiec z kartką. Warto też kliknąć „Przygotuj paczkę treningu (ZIP)” i zachować plik jako kopię.</li>
-      <li>Link dla zawodników wyświetla się po publikacji; jest też pod „Kopiuj link do zawodów”. Opis i termin poprawisz, a zawody usuniesz w „Zawody” → „Dla organizatora” → „Opublikowane z apki”.</li>
-      <li>W trakcie: „Na żywo” (kto biegnie i gdzie). Po zawodach: „Wyniki do CSV”, „Paczka do Liveloxa”, „Odkryj mapę dla wszystkich”. „Starty zawodników” pozwala usunąć czyjś start razem z wynikiem (np. po awarii telefonu) – ta osoba może wtedy pobiec ponownie.</li>
-    </ol>
-    <p><b>Zawodnik</b></p>
-    <ol>
-      <li>Link do zawodów → „Zaloguj się” (Google) → „Weź udział”.</li>
-      <li>Przed startem widać tylko wycinek mapy przy trójkącie i własną pozycję.</li>
-      <li>Przy trójkącie „Start zawodów” (potrzebny internet): zapisuje się start, pobiera mapa, rusza zegar.</li>
-      <li>W biegu nie ma pozycji ani podpowiedzi; punkty zalicza GPS po kolei.</li>
-      <li>Meta → wynik w tabeli, międzyczasy na tle innych, start w „Profilu”.</li>
-      <li>Potem: „Odtwórz biegi”, „Wgraj ślad z zegarka (GPX)”.</li>
-    </ol>
-    <p class="note">Start jest jeden na konto. Organizatorem jest konto wpisane w bazie w gałęzi „organizatorzy”.</p>
-  </details>
-  <details>
-    <summary>4. Generator tras do zawodów</summary>
-    <ol>
-      <li><a href="pracownia/">Pracownia</a> → „Budowa tras” → wczytaj mapę OCAD i obraz albo „Użyj mapy otwartej w »Na żywo«”.</li>
-      <li>„Ustaw start” (i ewentualnie „Ustaw metę”), wybierz rodzaj i długość trasy.</li>
-      <li>„Ułóż trasę”; „Ułóż inną” losuje kolejną wersję.</li>
-      <li>„Dodaj trasę do mapy” – powtórz dla każdej kategorii.</li>
-      <li>Opcjonalnie „Pobierz PDF do druku” albo „Pobierz trasę (IOF XML)”.</li>
-      <li>„Przejdź do publikacji zawodów” → w „Nowych zawodach” widać trasy, które trafią do paczki → dalej punkt 3 od kroku 2.</li>
-    </ol>
-  </details>
-  <details>
-    <summary>5. Zawody z własną trasą</summary>
-    <p>Trasę można wprowadzić na trzy sposoby, potem zawsze punkt 3 od kroku 2:</p>
+    <summary>Kto może publikować</summary>
     <ul>
-      <li><b>Plik z OCAD-a:</b> w „Nowych zawodach” wczytaj razem mapę, obraz i plik tras (plik OCAD z trasami albo IOF XML).</li>
-      <li><b>Rysowanie:</b> w „Na żywo” otwórz mapę → „Narysuj trasę” → „Gotowe”.</li>
-      <li><b>Trasa z generatora:</b> jak w punkcie 4.</li>
+      <li>Publikować, poprawiać i usuwać zawody oraz kasować starty może tylko konto wpisane w bazie w gałęzi „organizatorzy”.</li>
+      <li>Identyfikator swojego konta zobaczysz po zalogowaniu w profilu (przycisk z Twoim imieniem u góry tej strony).</li>
+      <li>Nowego organizatora dopisuje osoba z dostępem do bazy: w gałęzi „organizatorzy” dodaje ten identyfikator z wartością <code>true</code>.</li>
+    </ul>
+    <p class="note">Gdy baza odmawia zapisu, apka pisze o tym wprost – zwykle oznacza to, że jesteś zalogowany innym kontem.</p>
+  </details>
+
+  <details>
+    <summary>Nowe zawody – krok 1: pliki</summary>
+    <ul>
+      <li><b>Mapa bez tras</b> – obraz JPG lub PNG albo PDF. Eksportuj czystą mapę: trasy apka rysuje sama, na ekranie i na wydruku.</li>
+      <li><b>Położenie mapy</b> – plik <code>.jgw</code>/<code>.pgw</code> zapisany przez OCAD obok obrazu albo plik <code>.ocd</code> tej mapy. Przy mapie w PDF plik <code>.ocd</code> jest konieczny.</li>
+      <li><b>Trasy</b> – eksport IOF XML (<code>.xml</code>) albo projekt tras <code>.ocd</code>. Każda trasa powinna mieć start i metę.</li>
+    </ul>
+    <ol>
+      <li>„Wybierz pliki” i zaznacz wszystkie naraz (przytrzymaj Ctrl). Przeliczenie trwa kilkanaście sekund.</li>
+      <li>Lista kontrolna pokazuje ✓ przy tym, co jest, i ✕ przy tym, czego brakuje.</li>
+      <li>Pod listą pojawia się podgląd: miniatura mapy z narysowanymi trasami i tabelka tras (nazwa, długość, liczba punktów, czy jest start i meta). Sprawdź, czy trasy leżą tam, gdzie powinny.</li>
+    </ol>
+    <p class="note">Z plikiem <code>.ocd</code> apka zna też teren (ścieżki, płoty, budynki, warstwice) i zalicza punkty tylko z właściwej strony płotu czy muru.
+       Szczegóły eksportu są w „Nowych zawodach” pod „Jak przygotować pliki w OCAD-zie”.</p>
+    <p class="note">Nie masz pliku tras? W <a href="pracownia/">pracowni</a>: „Budowa tras” → „Ułóż trasę” → „Dodaj trasę do mapy” → „Przejdź do publikacji zawodów”.</p>
+  </details>
+
+  <details>
+    <summary>Nowe zawody – krok 2: opis</summary>
+    <ul>
+      <li><b>Nazwa zawodów</b> – widoczna na liście i na mapie pinezek.</li>
+      <li><b>Krótki opis</b> – teren, trudność, czy wiszą lampiony.</li>
+      <li><b>Gdzie to jest i jak dojechać</b> – parking, przystanek, miejsce startu.</li>
+      <li><b>Pinezka</b> – puste pole oznacza trójkąt startu pierwszej trasy. Współrzędne wpisz tylko, gdy pinezka ma być gdzie indziej.</li>
+      <li><b>Termin</b> – „Zawody stałe” (można biec w dowolnym dniu) albo, po odznaczeniu, daty od–do.</li>
+      <li><b>„Ustawienia dodatkowe”</b> – cykl / liga oraz cięcie warstwicowe mapy.</li>
+    </ul>
+    <p class="note">Zawody z identycznie wpisaną nazwą cyklu dostają wspólny ranking z sumą punktów.</p>
+  </details>
+
+  <details>
+    <summary>Nowe zawody – krok 3: publikacja</summary>
+    <ol>
+      <li>„Zobacz mapę z trasami” otwiera mapę w „Podglądzie mapy” – tak zobaczy ją biegacz.</li>
+      <li>„Opublikuj zawody”. Obraz mapy, trasy i opis trafiają do bazy, a zawody od razu widać w apce biegacza.</li>
+      <li>Pod przyciskiem pojawia się link dla zawodników i „Kopiuj link”.</li>
+      <li>Opcjonalnie „Kopia zapasowa (ZIP)” → „Przygotuj kopię (ZIP)”: obraz mapy, siatka terenu i opis zawodów, bez pliku OCAD i PDF.</li>
+    </ol>
+    <p class="note">Mapa z trasami jest jawna od chwili publikacji – każdy może ją wydrukować przed biegiem. To narzędzie treningowe, nie ma ukrywania mapy do startu.</p>
+    <p class="note">Nazwa musi być inna niż w zawodach już opublikowanych. Obraz mapy ma limit ok. 7 MB.</p>
+  </details>
+
+  <details>
+    <summary>Co widzi zawodnik</summary>
+    <ol>
+      <li>W apce biegacza wybiera zawody z mapy pinezek albo z listy („Wejdź”); link od Ciebie otwiera je od razu.</li>
+      <li>Wybiera trasę.</li>
+      <li>Kto chce biec z kartką: „Mapa z wybraną trasą do druku (PDF)” – mapa A4 z trasą, tabelką punktów i strzałką północy.</li>
+      <li>Kto biegnie z telefonem: logowanie przez Google → „Weź udział” → przy trójkącie „Start zawodów”.</li>
+      <li>Punkty zalicza GPS, po kolei, z piknięciem i wibracją. Na mapie nie ma w biegu własnej pozycji ani podpowiedzi.</li>
+      <li>Meta → wynik trafia do wspólnej tabeli („Pokaż wyniki”); potem „Odtwórz biegi” i „Wgraj ślad z zegarka (GPX)”.</li>
+    </ol>
+    <p class="note">„Pomiń punkt (NKL)” pozwala biec dalej poza klasyfikacją, „Zakończ bieg” przed metą zapisuje bieg jako nieukończony.</p>
+  </details>
+
+  <details>
+    <summary>Poprawki po publikacji</summary>
+    <p><b>Opis, dojazd, termin, usunięcie</b></p>
+    <ol>
+      <li>„Zawody” → „Dla organizatora” → „Opublikowane z apki”.</li>
+      <li>„Popraw opis” → zmień pola → „Zapisz zmiany”.</li>
+      <li>„Usuń” (dwa kliknięcia) zdejmuje zawody z listy. Wyniki i ślady zostają w bazie.</li>
+    </ol>
+    <p><b>Mapa i trasy</b></p>
+    <ol>
+      <li>„Nowe zawody” → wczytaj nowe pliki tak jak w kroku 1 i sprawdź podgląd.</li>
+      <li>W kroku 3 rozwiń „Podmień mapę i trasy w opublikowanych zawodach”.</li>
+      <li>Wybierz zawody z listy → „Podmień mapę i trasy”.</li>
+    </ol>
+    <p class="note">Nazwa, opis, termin, starty i wyniki zostają. Wyniki na trasach, którym zmieniono nazwę, zostają w tabeli pod starą nazwą.</p>
+  </details>
+
+  <details>
+    <summary>W trakcie i po zawodach: panel „Dla organizatora”</summary>
+    <p>„Zawody” → „Dla organizatora”. Przy każdych zawodach:</p>
+    <ul>
+      <li><b>„Kopiuj link do zawodów”</b> – adres, który otwiera od razu te zawody w apce biegacza.</li>
+      <li><b>„Policz starty”</b> – ile osób wystartowało, ile ukończyło, ile z pominiętym punktem i nieukończonych.</li>
+      <li><b>„Na żywo”</b> – kto biegnie, na który punkt i kiedy ostatnio odezwał się jego telefon; odświeża się samo.</li>
+      <li><b>„Starty zawodników”</b> – lista startów. „Usuń start” (dwa kliknięcia) kasuje start razem z wynikiem, np. po awarii telefonu – ta osoba może wtedy pobiec ponownie.</li>
+      <li><b>„Wyniki do CSV”</b> – tabela z międzyczasami do otwarcia w Excelu.</li>
+      <li><b>„Paczka do Liveloxa”</b> – ZIP z mapą ułożoną na terenie, trasami i wynikami; instrukcja jest w pliku CZYTAJ.txt w paczce.</li>
+      <li><b>„Pokaż ranking cyklu”</b> – na górze zakładki „Zawody”, dla zawodów ze wspólną nazwą cyklu.</li>
+    </ul>
+    <p class="note">Start jest jeden na konto. Drugi raz ta sama osoba pobiegnie dopiero po usunięciu jej startu.</p>
+  </details>
+
+  <details>
+    <summary>Ograniczenia, o których warto uprzedzić zawodników</summary>
+    <ul>
+      <li>Start z telefonem wymaga konta Google i internetu w chwili startu. Potem bieg działa bez zasięgu, a wynik wyśle się, gdy zasięg wróci.</li>
+      <li>Ekran telefonu musi być włączony przez cały bieg – przy zablokowanym telefonie przeglądarka nie dostaje GPS i punkty się nie zaliczą.</li>
+      <li>Dźwięk zaliczenia włącza się po dotknięciu ekranu przy starcie; przy wyciszonym telefonie zostaje wibracja i mignięcie ramki mapy.</li>
+      <li>Wydruk drukuj w rozmiarze rzeczywistym (100%, bez dopasowania do strony), inaczej skala się nie zgadza.</li>
+      <li>Ścieżka „JPG + <code>.jgw</code> + trasy w XML” bez pliku <code>.ocd</code> nie była jeszcze sprawdzona na prawdziwym eksporcie z OCAD-a. Po wczytaniu obejrzyj dokładnie podgląd tras; w razie kłopotów dołącz plik <code>.ocd</code>.</li>
     </ul>
   </details>
 </main>
@@ -1221,6 +1280,7 @@
 
   <div id="gform" hidden>
     <p id="gcourses" class="status" role="status"></p>
+    <div id="gprev"></div>
     <section class="krok">
       <h3>2. Opis</h3>
       <label class="mode">Nazwa zawodów:
@@ -1268,6 +1328,13 @@
          Opis i termin poprawisz, a zawody usuniesz w: Zawody → Dla organizatora.</p>
       <textarea id="gout" rows="4" readonly hidden aria-label="Komunikaty publikacji"></textarea>
       <p id="gdone" hidden><a id="glink" class="maplink" target="_blank" rel="noopener"></a> <button id="glinkcopy">Kopiuj link</button></p>
+      <details id="gswapbox">
+        <summary>Podmień mapę i trasy w opublikowanych zawodach</summary>
+        <p class="note">Gdy w opublikowanych zawodach trzeba poprawić mapę albo trasy: wczytaj w kroku 1 nowe pliki, wybierz zawody i kliknij „Podmień mapę i trasy”.
+           Nazwa, opis, termin, starty i wyniki zostają. Wyniki na trasie, której nazwę zmienisz, zostaną w tabeli pod starą nazwą.</p>
+        <div class="tools"><select id="gswapsel" style="width:auto;max-width:100%"><option value="">— wybierz zawody —</option></select><button id="gswap">Podmień mapę i trasy</button></div>
+        <p id="gswapnote" class="note"></p>
+      </details>
       <details>
         <summary>Kopia zapasowa (ZIP)</summary>
         <p class="note">Paczka z obrazem mapy, siatką terenu i opisem zawodów – na wypadek, gdyby trzeba było opublikować je ponownie.

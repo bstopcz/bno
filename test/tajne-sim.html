@@ -1537,6 +1537,12 @@ setTimeout(async () => {
     window.ORG = true; await BnoTajne.edit('zawody-z-apki', { opis: 'nowy opis', zawody: { od: '2027-01-01' } }); await BnoTajne.unpublish('trening-z-apki'); window.ORG = false;
     const l2 = await BnoTajne.list();
     log('H1 po poprawce i usunieciu: ' + l2.map((t) => t.id + ' opis=' + t.opis + ' zawody=' + JSON.stringify(t.zawody) + ' odms=' + new Date(DB['lista/' + t.id].odms).toISOString().slice(0, 10) + ' doms=' + DB['lista/' + t.id].doms).join(', ') + ' | obraz usunietego ' + ('obrazy/trening-z-apki' in DB));
+    // podmiana mapy i tras w opublikowanych zawodach: opis i termin zostają, trasy i wersja są nowe, bez uprawnień odmowa
+    const werOld = DB['lista/zawody-z-apki'].wer, eNew = JSON.parse(JSON.stringify(eZw)); eNew.nazwa = 'INNA NAZWA'; eNew.opis = 'inny'; eNew.trasy = [eNew.trasy[0]]; eNew.trasy[0].nazwa = 'Nowa trasa';
+    const deny = await BnoTajne.replace('zawody-z-apki', eNew, jpg, grid, () => {}).then(() => 'PRZYJETA (blad!)', (e) => 'odmowa ' + e.denied);
+    window.ORG = true; await new Promise((r) => setTimeout(r, 5)); const rep = await BnoTajne.replace('zawody-z-apki', eNew, jpg, grid, () => {}); window.ORG = false;
+    const lz = DB['lista/zawody-z-apki'];
+    log('J1 podmiana bez uprawnien: ' + deny + ' | po podmianie: nazwa ' + lz.nazwa + ' opis=' + lz.opis + ' zawody=' + JSON.stringify(lz.zawody) + ' trasy ' + lz.trasy.map((c) => c.nazwa) + ' nowa wersja ' + (lz.wer > werOld) + ' | brak zawodow: ' + await BnoTajne.replace('nie-ma', eNew, jpg, grid, () => {}).then(() => 'PRZYJETA (blad!)', (e) => e.message.slice(0, 30)));
     log('KONIEC');
   } catch (e) { log('FAIL ' + e.message + ' ' + (e.stack || '').slice(0, 400)); }
 }, 2500);

@@ -45,6 +45,54 @@
     if (chk) for (const li of chk.children) { const ok = li.dataset.k === 'mapa' ? st.loaded : li.dataset.k === 'geo' ? st.calibrated : st.courses.length > 0; li.className = ok ? 'ok' : 'brak'; }
     $('gcourses').textContent = `Wczytana mapa: ${st.name}. ` + (st.courseInfo.length ? 'Trasy w zawodach: ' + st.courseInfo.join(', ') + '.' : 'Nie ma jeszcze żadnej trasy – dołącz plik tras albo ułóż trasę w pracowni („Budowa tras”) i kliknij tam „Dodaj trasę do mapy”.')
       + (st.calibrated ? '' : ' Mapa nie ma jeszcze położenia – dołącz plik .jgw albo .ocd.');
+    preview();
+  }
+  // Podgląd przed publikacją: miniatura mapy z narysowanymi trasami i tabelka tras (długość po kresce, liczba punktów, start i meta).
+  const COLORS = ['#b400d8', '#e0003c', '#0060e0', '#008a3e', '#e07000', '#00a0a8'];
+  let prevSig = '';
+  function preview() {
+    const box = $('gprev');
+    if (!box) return;
+    const a = BnoLive.analysis();
+    if (!a) { box.replaceChildren(); prevSig = ''; return; }
+    const sig = a.plik.length + ':' + a.plik.slice(-40) + JSON.stringify(a.trasy);
+    if (sig === prevSig) return;
+    prevSig = sig;
+    const rad = (d) => d * Math.PI / 180, k0 = a.kalibracja[0], k1 = a.kalibracja[1];
+    const mpp = Math.hypot(rad(k1.lon - k0.lon) * Math.cos(rad(k0.lat)), rad(k1.lat - k0.lat)) * 6371000 / Math.hypot(k1.px - k0.px, k1.py - k0.py);
+    const mk = (tag, text) => { const e = document.createElement(tag); if (text != null) e.textContent = text; return e; };
+    const table = mk('table'), head = mk('tr');
+    for (const h of ['Trasa', 'Długość po kresce', 'Punkty', 'Start', 'Meta']) head.append(mk('th', h));
+    table.append(head);
+    a.trasy.forEach((c, i) => {
+      const p = c.punkty, len = p.reduce((s, q, j) => s + (j ? Math.hypot(q.px - p[j - 1].px, q.py - p[j - 1].py) * mpp : 0), 0);
+      const tr = mk('tr'), name = mk('td'), dot = mk('i');
+      dot.style.background = COLORS[i % COLORS.length]; name.append(dot, c.nazwa);
+      tr.append(name, mk('td', (len / 1000).toFixed(2).replace('.', ',') + ' km'), mk('td', String(p.filter((q) => q.typ === 'punkt').length)),
+        mk('td', p.length && p[0].typ === 'start' ? '✓' : '✕ brak'), mk('td', p.length && p[p.length - 1].typ === 'meta' ? '✓' : '✕ brak'));
+      table.append(tr);
+    });
+    const c = document.createElement('canvas'), im = new Image();
+    im.onload = () => {
+      const f = Math.min(1, 1100 / a.W);
+      c.width = Math.round(a.W * f); c.height = Math.round(a.H * f);
+      const x = c.getContext('2d');
+      x.drawImage(im, 0, 0, c.width, c.height);
+      const R = Math.max(5, Math.min(11, 12 / mpp * f)); // kółko ok. 12 m w terenie, ale czytelne także na dużych mapach
+      a.trasy.forEach((t, i) => {
+        x.strokeStyle = x.fillStyle = COLORS[i % COLORS.length]; x.lineWidth = Math.max(1.5, R / 4); x.lineJoin = 'round';
+        const P = t.punkty.map((q) => ({ x: q.px * f, y: q.py * f, typ: q.typ }));
+        x.globalAlpha = 0.85; x.beginPath(); P.forEach((q, j) => (j ? x.lineTo(q.x, q.y) : x.moveTo(q.x, q.y))); x.stroke(); x.globalAlpha = 1;
+        let n = 0;
+        P.forEach((q, j) => {
+          x.beginPath();
+          if (q.typ === 'start') { for (let s = 0; s < 3; s++) { const an = -Math.PI / 2 + s * 2.0944, px = q.x + Math.cos(an) * R * 1.4, py = q.y + Math.sin(an) * R * 1.4; if (s) x.lineTo(px, py); else x.moveTo(px, py); } x.closePath(); x.stroke(); }
+          else { x.arc(q.x, q.y, R, 0, 7); x.stroke(); if (q.typ === 'meta') { x.beginPath(); x.arc(q.x, q.y, R * 0.65, 0, 7); x.stroke(); } else if (a.trasy.length === 1) { x.font = 'bold ' + Math.round(R * 1.7) + 'px sans-serif'; x.fillText(String(++n), q.x + R * 1.2, q.y - R * 1.2); } }
+        });
+      });
+    };
+    im.src = a.plik;
+    box.replaceChildren(...(a.trasy.length ? [table] : []), c);
   }
   window.addEventListener('bno-courses', showLoaded);
   $('tabbtn-gen').addEventListener('click', showLoaded);
@@ -149,6 +197,36 @@
     if (navigator.clipboard) navigator.clipboard.writeText(out.value).then(done).catch(() => {}); else done();
   });
 
+  // Podmiana mapy i tras w już opublikowanych zawodach (wyniki i starty zostają pod tym samym identyfikatorem).
+  if ($('gswap')) {
+    const sel = $('gswapsel'), note = $('gswapnote');
+    const fill = () => BnoTajne.list().then((list) => {
+      const keep = sel.value;
+      sel.replaceChildren(new Option('— wybierz zawody —', ''), ...list.filter((t) => t.zdalne).map((t) => new Option(t.nazwa || t.id, t.id)));
+      sel.value = keep;
+      if (sel.options.length < 2) note.textContent = 'Nie ma jeszcze zawodów opublikowanych z apki.';
+    }).catch(() => { note.textContent = 'Nie udało się pobrać listy zawodów. Sprawdź połączenie z internetem.'; });
+    $('gswapbox').addEventListener('toggle', () => { if ($('gswapbox').open) fill(); });
+    $('gswap').addEventListener('click', async () => {
+      if (!sel.value) { note.textContent = 'Wybierz zawody z listy.'; return; }
+      if (!BnoLive.state().courses.length || !BnoLive.state().calibrated) { note.textContent = 'Najpierw wczytaj w kroku 1 nową mapę z położeniem i trasami.'; return; }
+      if (!window.BnoKonto || !BnoKonto.user()) { note.textContent = 'Zaloguj się kontem organizatora (przycisk u góry strony).'; return; }
+      const name = sel.options[sel.selectedIndex].textContent;
+      if ($('gswap').dataset.sure !== sel.value) { $('gswap').dataset.sure = sel.value; note.textContent = 'Mapa i trasy zawodów „' + name + '” zostaną zastąpione wczytanymi teraz. Kliknij jeszcze raz, żeby potwierdzić.'; return; }
+      $('gswap').dataset.sure = ''; $('gswap').disabled = true;
+      try {
+        note.textContent = 'Przygotowuję pliki…';
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        const pack = await BnoLive.exportPackage({ nazwa: name, opis: '', miejsce: '', dojazd: null, ciecie: parseFloat($('gcontour').value), zawody: {} });
+        const blob = async (suffix) => { const f = pack.files.find((x) => x.name.endsWith(suffix)); return f ? (await fetch(f.url)).blob() : null; };
+        const e = await BnoTajne.replace(sel.value, pack.entry, await blob('.jpg'), await blob('.siatka.png'), (text) => { note.textContent = text; });
+        note.textContent = 'Podmieniono mapę i trasy w zawodach „' + e.nazwa + '”. Trasy teraz: ' + (e.trasy || []).map((c) => c.nazwa).join(', ') + '.';
+      } catch (err) {
+        note.textContent = err && err.denied ? 'Baza odmówiła zapisu. Podmieniać może tylko konto organizatora.' : 'Nie udało się podmienić: ' + (err && err.message);
+      }
+      $('gswap').disabled = false;
+    });
+  }
   if ($('glinkcopy')) $('glinkcopy').addEventListener('click', () => {
     const done = () => { $('glinkcopy').textContent = 'Skopiowano'; setTimeout(() => { $('glinkcopy').textContent = 'Kopiuj link'; }, 2000); };
     if (navigator.clipboard) navigator.clipboard.writeText($('glink').href).then(done).catch(() => {});

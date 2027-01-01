@@ -218,6 +218,24 @@
     await call(`lista/${id}`, 'PUT', entry, true);
     return entry;
   }
+  // Podmienia mapę i trasy w opublikowanych zawodach. Identyfikator, nazwa, opis, dojazd słowny, termin i cykl zostają, więc starty i wyniki też.
+  async function replace(id, e, img, grid, say) {
+    id = safe(id);
+    const old = await call(`lista/${id}`, 'GET', null, false);
+    if (!old) throw new Error('Tych zawodów nie ma już na liście.');
+    const obraz = { img: await dataUrl(new Blob([img], { type: 'image/jpeg' })), siatka: grid ? await dataUrl(new Blob([grid], { type: 'image/png' })) : '' };
+    if (obraz.img.length > 9500000) throw new Error('Mapa jest za duża dla bazy (limit ok. 7 MB). Wygeneruj ją w mniejszej rozdzielczości.');
+    const entry = JSON.parse(JSON.stringify(Object.assign({}, e, { id, nazwa: old.nazwa, opis: old.opis, miejsce: old.miejsce, zawody: old.zawody, cykl: old.cykl, odms: old.odms, doms: old.doms })));
+    delete entry.tajne; // dawne zawody z ukrytą mapą stają się jawne jak wszystkie nowe
+    entry.plik = 'baza'; if (entry.siatka) entry.siatka = 'baza';
+    entry.zdalne = true; entry.wer = Date.now(); // nowa wersja: telefony pobiorą mapę od nowa
+    say('Wysyłam obraz mapy…');
+    await call(`obrazy/${id}`, 'PUT', obraz, true, { ms: 300000 });
+    say('Zapisuję trasy…');
+    await call(`lista/${id}`, 'PUT', entry, true);
+    for (const p of ['mapy', 'jawne']) { try { await call(`${p}/${id}`, 'PUT', null, true); } catch (err) { /* nie było części ukrytej */ } }
+    return entry;
+  }
   // Usuwa opublikowaną pozycję: wpis, obraz, ukrytą mapę. Wyniki i ślady zostają w bazie.
   async function unpublish(id) { for (const p of ['lista', 'obrazy', 'mapy', 'jawne']) await call(`${p}/${safe(id)}`, 'PUT', null, true); }
   const windowMs = (z) => { const w = window.BnoZawody ? BnoZawody.when(z) : {}; return { odms: w.from ? w.from.getTime() : null, doms: w.to ? w.to.getTime() : null }; };
@@ -256,5 +274,5 @@
     return Object.values(d || {}).filter((v) => v && typeof v.n === 'string' && v.up > 0).sort((a, b) => (a.st === 'done') - (b.st === 'done') || b.up - a.up);
   }
 
-  window.BnoTajne = { shared, share, unshare, startDone, list, resolve, savedOffline, publish, unpublish, edit, starts, dropStart, splitEntry, start, myStart, bundle, entry, isOrg, unzip, split, upload, setOpen, isOpen, ping, live, cached };
+  window.BnoTajne = { replace, shared, share, unshare, startDone, list, resolve, savedOffline, publish, unpublish, edit, starts, dropStart, splitEntry, start, myStart, bundle, entry, isOrg, unzip, split, upload, setOpen, isOpen, ping, live, cached };
 })();
