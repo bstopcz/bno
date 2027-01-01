@@ -189,7 +189,7 @@
     delete entryPub.siatka; delete entryPub.obiekty; delete entryPub.rogi;
     return { id: e.id, secret, entry: entryPub, pubImg, pub: [[pubName, pubImg], [e.id + '.json', new Blob([JSON.stringify(entryPub)], { type: 'application/json' })]] };
   }
-  // Publikacja z zakładki „Generacja danych”: trening albo zawody (wtedy mapa od razu ukryta). say: komunikaty o postępie.
+  // Publikacja z zakładki „Publikacja”: zawody albo sama mapa, zawsze z jawną mapą. say: komunikaty o postępie.
   async function publish(e, img, grid, say) {
     let id = safe(e.id);
     const taken = 'Pozycja o tej nazwie jest już opublikowana. Zmień nazwę albo usuń starą w panelu organizatora (Zawody → Dla organizatora).';
@@ -203,18 +203,9 @@
     const used = async (x) => !!(await call(`wyniki/${x}`, 'GET', null, false, { q: 'shallow=true' })) || !!(await call(`starty/${x}`, 'GET', null, true, { q: 'shallow=true' }));
     if (e.zawody) { let n = 1; const root = id; while (await used(id)) { n++; if (n > 30) throw new Error('Ta nazwa była już używana wiele razy. Wybierz inną.'); id = root + '-' + n; } }
     if (id !== safe(e.id)) e = Object.assign({}, e, { id });
-    let entry, obraz;
-    if (e.zawody && Array.isArray(e.trasy) && e.trasy.length) {
-      say('Przygotowuję ukrytą mapę…');
-      const p = await splitEntry(e, img, grid);
-      if (p.secret.img.length > 9500000) throw new Error('Mapa jest za duża dla bazy (' + (p.secret.img.length / 1.37e6).toFixed(1) + ' MB, limit ok. 7 MB). Wygeneruj ją w mniejszej rozdzielczości.');
-      say('Wysyłam pełną mapę z trasami (dostępną dopiero po starcie)…');
-      await upload(id, p.secret);
-      entry = p.entry; obraz = { img: await dataUrl(p.pubImg), siatka: '' };
-    } else {
-      entry = Object.assign({}, e);
-      obraz = { img: await dataUrl(new Blob([img], { type: 'image/jpeg' })), siatka: grid ? await dataUrl(new Blob([grid], { type: 'image/png' })) : '' };
-    }
+    // mapa z trasami jest jawna od razu: każdy może ją przed biegiem wydrukować (to narzędzie treningowe), więc nie ma już części ukrytej do startu
+    let entry = Object.assign({}, e);
+    const obraz = { img: await dataUrl(new Blob([img], { type: 'image/jpeg' })), siatka: grid ? await dataUrl(new Blob([grid], { type: 'image/png' })) : '' };
     entry = JSON.parse(JSON.stringify(entry)); // bez pól undefined
     entry.plik = 'baza'; if (entry.siatka) entry.siatka = 'baza';
     entry.zdalne = true; entry.wer = Date.now();

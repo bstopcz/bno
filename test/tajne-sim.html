@@ -1487,13 +1487,13 @@ setTimeout(async () => {
     const pT = await BnoTajne.publish(eTr, jpg, grid, (s) => steps.push(s));
     const pZ = await BnoTajne.publish(eZw, jpg, grid, (s) => steps.push(s));
     log('F2 trening: plik ' + pT.plik + ' siatka ' + pT.siatka + ' zdalne ' + pT.zdalne + ' wer ' + (pT.wer > 0) + ' | obraz w bazie ' + DB['obrazy/trening-z-apki'].img.slice(0, 22) + ' siatka ' + DB['obrazy/trening-z-apki'].siatka.slice(0, 14) + ' | tajna mapa ' + ('mapy/trening-z-apki' in DB));
-    log('F3 zawody: tajne ' + pZ.tajne + ' | trasy w liscie ' + JSON.stringify(DB['lista/zawody-z-apki'].trasy.map((c) => c.nazwa + ':' + c.punkty.length + '/' + c.ile)) + ' | zawody w bazie ' + JSON.stringify(DB['lista/zawody-z-apki'].zawody) + ' | jawny obraz ' + DB['obrazy/zawody-z-apki'].img.length + ' zn., pelna mapa ' + DB['mapy/zawody-z-apki'].img.length + ' zn. | kroki: ' + steps.length);
+    log('F3 zawody: tajne ' + pZ.tajne + ' | trasy w liscie ' + JSON.stringify(DB['lista/zawody-z-apki'].trasy.map((c) => c.nazwa + ':' + c.punkty.length + '/' + c.ile)) + ' | zawody w bazie ' + JSON.stringify(DB['lista/zawody-z-apki'].zawody) + ' | jawny obraz ' + DB['obrazy/zawody-z-apki'].img.length + ' zn., ukryta mapa w bazie: ' + (DB['mapy/zawody-z-apki'] ? 'JEST (blad!)' : 'brak') + ' | kroki: ' + steps.length);
     log('F4 druga publikacja tej samej nazwy: ' + await BnoTajne.publish(eTr, jpg, grid, () => {}).then(() => 'PRZYJETA (blad!)', (e) => e.message.slice(0, 48)));
     window.ORG = false;
     const lst = await BnoTajne.list();
     log('F5 lista dla biegacza: ' + lst.map((t) => t.id + (t.tajne ? '[tajne]' : '') + (t.zawody ? ' zawody=' + JSON.stringify(t.zawody) : '')).join(', '));
     const rT = await BnoTajne.resolve(lst.find((t) => t.id === 'trening-z-apki')), tz = lst.find((t) => t.id === 'zawody-z-apki');
-    log('F6 trening do otwarcia: obraz ' + rT.plik.slice(0, 22) + ' siatka ' + String(rT.siatka).slice(0, 14) + ' | zapisany offline ' + await BnoTajne.savedOffline(rT) + ' | pelna mapa zawodow bez startu: ' + await BnoTajne.entry(tz).then(() => 'WYDANA (blad!)', (e) => 'odmowa ' + e.denied));
+    log('F6 trening do otwarcia: obraz ' + rT.plik.slice(0, 22) + ' siatka ' + String(rT.siatka).slice(0, 14) + ' | zapisany offline ' + await BnoTajne.savedOffline(rT) + ' | mapa zawodow z trasami bez startu (do druku): ' + await BnoTajne.entry(tz).then((f) => 'wydana, punktow ' + f.trasy.map((c) => c.punkty.length), (e) => 'ODMOWA (blad!) ' + e.message));
     BnoLive.openTraining(lst.find((t) => t.id === 'trening-z-apki'));
     for (let i = 0; i < 40 && BnoLive.state().name !== 'trening-z-apki.jpg'; i++) await wait(300);
     log('F7 otwarcie treningu z bazy w „Na zywo”: nazwa ' + BnoLive.state().name + ' skalibrowana ' + BnoLive.state().calibrated + ' obraz ' + $('limg').src.slice(0, 15));

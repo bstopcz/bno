@@ -118,7 +118,7 @@
   });
 
   // Publikacja prosto z apki: obraz i opis trafiają do bazy, karta pojawia się u wszystkich bez udziału osoby prowadzącej stronę.
-  // Zawody od razu dostają ukrytą mapę (pełna mapa z trasami dopiero po starcie zawodnika).
+  // Mapa z trasami jest jawna od razu (każdy może ją wydrukować przed biegiem).
   $('gpub').addEventListener('click', async () => {
     const meta = formMeta(), out = $('gout'), btn = $('gpub');
     if (!meta) return;
@@ -130,7 +130,7 @@
       const pack = await BnoLive.exportPackage(meta);
       const blob = async (suffix) => { const f = pack.files.find((x) => x.name.endsWith(suffix)); return f ? (await fetch(f.url)).blob() : null; };
       const e = await BnoTajne.publish(pack.entry, await blob('.jpg'), await blob('.siatka.png'), (text) => { out.value = text; });
-      out.value = 'Opublikowano: ' + e.nazwa + (e.zawody ? ' (zawody z ukrytą mapą).\nLink dla zawodników: ' + location.origin + location.pathname.replace(/[^/]*$/, '') + '#zawody=' + encodeURIComponent(e.id) : ' (trening).') + '\nOdśwież stronę, żeby zobaczyć kartę. Usunąć albo poprawić opis można w: Zawody → Dla organizatora.';
+      out.value = 'Opublikowano: ' + e.nazwa + (e.zawody ? ' (zawody; mapę z trasą każdy może wcześniej wydrukować).\nLink dla zawodników: ' + new URL('./', document.baseURI).href + '#zawody=' + encodeURIComponent(e.id) : ' (trening).') + '\nOdśwież stronę, żeby zobaczyć kartę. Usunąć albo poprawić opis można w: Zawody → Dla organizatora.';
     } catch (err) {
       out.value = err && err.denied ? 'Baza odmówiła zapisu. Publikować może tylko konto organizatora (wpisane w bazie w gałęzi „organizatorzy”).' : 'Nie udało się opublikować: ' + (err && err.message);
     }

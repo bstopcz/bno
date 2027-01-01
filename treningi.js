@@ -184,7 +184,7 @@
     facts.push(t.rodzaj === 'sprint' ? 'sprint' : 'mapa leśna');
     c.append(el('p', 'facts', facts.join(' · ')));
     if (t.opis) c.append(el('p', null, t.opis));
-    if (Array.isArray(t.trasy) && t.trasy.length) c.append(el('p', 'facts', (t.trasy.length > 1 ? 'Trasy do wyboru: ' : 'Trasa: ') + t.trasy.map((k) => k.nazwa + (k.ile ? ' (' + k.ile + ' PK)' : '')).join(', ')));
+    if (Array.isArray(t.trasy) && t.trasy.length) c.append(el('p', 'facts', (t.trasy.length > 1 ? 'Trasy do wyboru: ' : 'Trasa: ') + t.trasy.map((k) => { const n = k.ile || (k.punkty || []).filter((q) => q.typ === 'punkt').length; return k.nazwa + (n ? ' (' + n + ' PK)' : ''); }).join(', ')));
     else if (!box) c.insertBefore(el('span', 'badge ended', 'Sama mapa – bez trasy i pomiaru czasu'), c.firstChild);
 
     const where = el('div', 'where');

@@ -16,7 +16,7 @@
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
   const courseOf = (t, name) => (t.trasy || []).find((c) => (c.nazwa || '') === (name || '')) || (t.trasy && t.trasy.length === 1 ? t.trasy[0] : null);
-  const linkTo = (t) => location.origin + location.pathname + '#zawody=' + encodeURIComponent(t.id);
+  const linkTo = (t) => new URL('./', document.baseURI).href + '#zawody=' + encodeURIComponent(t.id);
 
   // ---------- wyniki jako CSV (średniki i znacznik BOM: otwiera się poprawnie w polskim Excelu) ----------
   function csv(t, rows) {

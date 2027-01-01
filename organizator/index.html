@@ -401,7 +401,7 @@
     <ol>
       <li>Przygotuj mapę i trasę (punkt 4 albo 5).</li>
       <li>„Publikacja” → zaznacz „To są zawody” → termin albo „Bez terminu”, opcjonalnie nazwa cyklu.</li>
-      <li>„Opublikuj w apce” – zawody pojawiają się u wszystkich, mapa jest od razu ukryta (pełną zawodnik dostaje po starcie). Warto też kliknąć „Przygotuj paczkę treningu (ZIP)” i zachować plik jako kopię.</li>
+      <li>„Opublikuj w apce” – zawody pojawiają się u wszystkich. Mapa z trasami jest jawna: każdy może ją wcześniej wydrukować i pobiec z kartką. Warto też kliknąć „Przygotuj paczkę treningu (ZIP)” i zachować plik jako kopię.</li>
       <li>Link dla zawodników wyświetla się po publikacji; jest też pod „Kopiuj link do zawodów”. Opis i termin poprawisz, a zawody usuniesz w „Zawody” → „Dla organizatora” → „Opublikowane z apki”.</li>
       <li>W trakcie: „Na żywo” (kto biegnie i gdzie). Po zawodach: „Wyniki do CSV”, „Paczka do Liveloxa”, „Odkryj mapę dla wszystkich”. „Starty zawodników” pozwala usunąć czyjś start razem z wynikiem (np. po awarii telefonu) – ta osoba może wtedy pobiec ponownie.</li>
     </ol>
@@ -458,7 +458,7 @@
     <ol>
       <li>Wpisz imię i nazwisko i naciśnij „Weź udział”. Otworzy się mapa z samym trójkątem startu – trasy jeszcze nie widać.</li>
       <li>Przed startem widzisz tylko mały wycinek mapy z trójkątem startu i swoją pozycję, żeby do niego dojść. Włącz GPS, podejdź do trójkąta i naciśnij „Start zawodów”. Dopiero wtedy pokazuje się cała mapa z trasą i rusza zegar. Start jest tylko jeden na osobę.</li>
-      <li>Zawody wymagają konta Google i internetu w chwili startu: start zapisuje się w bazie z czasem serwera. Przy zawodach z ukrytą mapą dopiero wtedy pobiera się mapa.</li>
+      <li>Zawody wymagają konta Google i internetu w chwili startu: start zapisuje się w bazie z czasem serwera. Mapę z trasą możesz wcześniej wydrukować przyciskiem „Mapa do druku” na karcie zawodów.</li>
       <li>W czasie biegu organizator widzi, przy którym punkcie jesteś i gdzie ostatnio był Twój telefon – dla bezpieczeństwa.</li>
       <li>W biegu na mapie nie ma Twojej pozycji ani żadnych podpowiedzi. Punkty zalicza wyłącznie GPS, po kolei, i tylko z właściwej strony płotu czy muru.
           Zaliczenie potwierdza sygnał i wibracja.</li>
@@ -685,7 +685,7 @@
     <label class="mode">Współrzędne miejsca startu do nawigacji w Mapach Google (puste = środek mapy):
       <input id="gstart" type="text" placeholder="np. 52.2747, 20.9306">
     </label>
-    <label class="mode" style="display:flex;gap:8px;align-items:center"><input id="gcomp" type="checkbox" style="width:auto"> To są zawody (trasa ukryta do startu, wspólna tabela wyników)</label>
+    <label class="mode" style="display:flex;gap:8px;align-items:center"><input id="gcomp" type="checkbox" style="width:auto"> To są zawody (pomiar czasu i wspólna tabela wyników)</label>
     <div id="gcompbox" hidden>
       <label class="mode" style="display:flex;gap:8px;align-items:center"><input id="gnolimit" type="checkbox" style="width:auto"> Bez terminu – zawody stałe, można biec w dowolnym dniu</label>
       <div id="gdates">
