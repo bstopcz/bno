@@ -135,40 +135,109 @@
   const mx = (lon) => (lon - 13.9) * Math.cos(52 * Math.PI / 180) * K, my = (lat) => (55.0 - lat) * K;
   const inPL = (e) => e.lat != null && e.lon != null && e.lat > 48.9 && e.lat < 54.95 && e.lon > 13.95 && e.lon < 24.25;
   const svg = (tag, attrs, text) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs || {}) n.setAttribute(k, attrs[k]); if (text != null) n.textContent = text; return n; };
-  let mapPick = '';
+  // przybliżanie: widok to wycinek mapy (środek + powiększenie); pinezki i napisy trzymają stały rozmiar na ekranie
+  let mapPick = null, mapLast = null, zoomCtl = null;
+  const view = { z: 1, cx: MAPW / 2, cy: MAPH / 2 };
+  function clampView() {
+    view.z = Math.max(1, Math.min(12, view.z));
+    const w = MAPW / view.z, h = MAPH / view.z;
+    view.cx = Math.max(w / 2, Math.min(MAPW - w / 2, view.cx));
+    view.cy = Math.max(h / 2, Math.min(MAPH - h / 2, view.cy));
+  }
+  const viewBox = () => { const w = MAPW / view.z, h = MAPH / view.z; return [view.cx - w / 2, view.cy - h / 2, w, h].map((v) => v.toFixed(2)).join(' '); };
+  function zoomMap(f, px, py) { // px, py – punkt mapy, który ma zostać w tym samym miejscu ekranu
+    const z0 = view.z; view.z = Math.max(1, Math.min(12, z0 * f));
+    if (px != null) { const k = z0 / view.z; view.cx = px + (view.cx - px) * k; view.cy = py + (view.cy - py) * k; }
+    clampView();
+  }
+  const redrawMap = () => { if (mapLast) renderMap(mapLast[0], mapLast[1]); };
+  function zoomControls() {
+    if (zoomCtl) return zoomCtl;
+    zoomCtl = el('div', 'kzoom');
+    for (const [txt, lab, fn] of [['+', 'Przybliż', () => zoomMap(1.7)], ['−', 'Oddal', () => zoomMap(1 / 1.7)], ['↺', 'Cała Polska', () => { view.z = 1; clampView(); }]]) {
+      const b = el('button', '', txt); b.type = 'button'; b.title = lab; b.setAttribute('aria-label', lab);
+      b.addEventListener('click', () => { fn(); redrawMap(); });
+      zoomCtl.append(b);
+    }
+    return zoomCtl;
+  }
+  function mapGestures(box) {
+    if (box.dataset.ready) return;
+    box.dataset.ready = '1';
+    const pts = new Map(); let moved = false, lastD = 0;
+    const svgEl = () => box.querySelector('svg');
+    const toMap = (x, y) => { const r = svgEl().getBoundingClientRect(); return [view.cx + ((x - r.left) / r.width - 0.5) * MAPW / view.z, view.cy + ((y - r.top) / r.height - 0.5) * MAPH / view.z]; };
+    const apply = () => { const s = svgEl(); if (s) s.setAttribute('viewBox', viewBox()); };
+    box.addEventListener('pointerdown', (ev) => {
+      if (!pts.size) moved = false;
+      if (ev.target.closest('.kzoom')) return;
+      pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, sx: ev.clientX, sy: ev.clientY }); lastD = 0;
+    });
+    window.addEventListener('pointermove', (ev) => {
+      const p = pts.get(ev.pointerId); if (!p || !svgEl()) return;
+      const dx = ev.clientX - p.x, dy = ev.clientY - p.y; p.x = ev.clientX; p.y = ev.clientY;
+      if (pts.size === 1) {
+        if (!moved && Math.hypot(p.x - p.sx, p.y - p.sy) > 6) moved = true;
+        if (!moved || view.z <= 1) return;
+        const r = svgEl().getBoundingClientRect();
+        view.cx -= dx * MAPW / view.z / r.width; view.cy -= dy * MAPH / view.z / r.height;
+        clampView(); apply();
+      } else if (pts.size === 2) {
+        const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (lastD > 0 && d > 0) { const m = toMap((a.x + b.x) / 2, (a.y + b.y) / 2); zoomMap(d / lastD, m[0], m[1]); moved = true; apply(); }
+        lastD = d;
+      }
+    });
+    const up = (ev) => { if (!pts.delete(ev.pointerId)) return; lastD = 0; if (!pts.size && moved) setTimeout(redrawMap, 0); };
+    window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+    // po przesuwaniu mapy puszczenie palca nad pinezką nie ma jej otwierać
+    box.addEventListener('click', (ev) => { if (moved) { moved = false; ev.stopPropagation(); ev.preventDefault(); } }, true);
+    box.addEventListener('dblclick', (ev) => { if (ev.target.closest('.kzoom') || !svgEl()) return; ev.preventDefault(); const m = toMap(ev.clientX, ev.clientY); zoomMap(2, m[0], m[1]); redrawMap(); });
+    box.addEventListener('wheel', (ev) => { if (!ev.ctrlKey || !svgEl()) return; ev.preventDefault(); const m = toMap(ev.clientX, ev.clientY); zoomMap(ev.deltaY < 0 ? 1.25 : 0.8, m[0], m[1]); redrawMap(); }, { passive: false });
+  }
   function renderMap(events, label) {
     const box = $('kmap'), listBox = $('kmaplist');
     if (!box) return;
+    mapLast = [events, label]; mapGestures(box); clampView();
+    const u = 1 / view.z, zf = Math.pow(2, Math.round(Math.log2(view.z)));
     const here = events.filter(inPL), groups = new Map();
-    // imprezy w tym samym miejscu (z dokładnością do ok. 15 km) łączą się w jedną pinezkę z liczbą
-    for (const e of here) { const k = Math.round(e.lat * 7) + ':' + Math.round(e.lon * 4.5); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); }
-    const s = svg('svg', { viewBox: `0 0 ${MAPW} ${MAPH}`, role: 'img', 'aria-label': 'Mapa Polski z imprezami: ' + label });
+    // imprezy blisko siebie łączą się w jedną pinezkę z liczbą (ok. 15 km na całej mapie; im większe przybliżenie, tym drobniej)
+    for (const e of here) { const k = Math.round(e.lat * 7 * zf) + ':' + Math.round(e.lon * 4.5 * zf); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); }
+    const s = svg('svg', { viewBox: viewBox(), role: 'img', 'aria-label': 'Mapa Polski z imprezami: ' + label });
+    s.style.touchAction = view.z > 1 ? 'none' : 'pan-y';
+    s.style.cursor = view.z > 1 ? 'grab' : '';
     s.append(svg('polygon', { class: 'land', points: PL.map((p) => mx(p[0]).toFixed(1) + ',' + my(p[1]).toFixed(1)).join(' ') }));
-    for (const c of ['Warszawa', 'Gdańsk', 'Kraków', 'Wrocław', 'Poznań', 'Szczecin', 'Białystok', 'Lublin', 'Łódź', 'Rzeszów', 'Olsztyn', 'Katowice']) {
+    const main = ['Warszawa', 'Gdańsk', 'Kraków', 'Wrocław', 'Poznań', 'Szczecin', 'Białystok', 'Lublin', 'Łódź', 'Rzeszów', 'Olsztyn', 'Katowice'];
+    for (const c of (view.z >= 2 ? Object.keys(CITIES) : main)) {
       const p = CITIES[c];
-      s.append(svg('circle', { class: 'city', cx: mx(p[1]), cy: my(p[0]), r: 2 }), svg('text', { class: 'cname', x: mx(p[1]) + 4, y: my(p[0]) + 12 }, c));
+      s.append(svg('circle', { class: 'city', cx: mx(p[1]), cy: my(p[0]), r: 2 * u }), svg('text', { class: 'cname', x: mx(p[1]) + 4 * u, y: my(p[0]) + 12 * u, style: 'font-size:' + (10 * u).toFixed(2) + 'px' }, c));
     }
     const h = home();
-    if (h && h[0] > 48.9 && h[0] < 54.95 && h[1] > 13.95 && h[1] < 24.25) s.append(svg('circle', { class: 'me', cx: mx(h[1]), cy: my(h[0]), r: 7 }));
+    if (h && h[0] > 48.9 && h[0] < 54.95 && h[1] > 13.95 && h[1] < 24.25) s.append(svg('circle', { class: 'me', cx: mx(h[1]), cy: my(h[0]), r: 7 * u }));
     const keys = [...groups.keys()].sort((a, b) => groups.get(a).length - groups.get(b).length); // duże skupiska na wierzchu
-    if (!groups.has(mapPick)) mapPick = '';
+    let picked = null;
     for (const k of keys) {
       const list = groups.get(k), lat = list.reduce((a, e) => a + e.lat, 0) / list.length, lon = list.reduce((a, e) => a + e.lon, 0) / list.length;
-      const g = svg('g', { class: 'pin' + (k === mapPick ? ' on' : ''), tabindex: 0, role: 'button', 'aria-label': list.length + ' – ' + list[0].place });
-      const r = list.length > 1 ? Math.min(15, 8 + Math.sqrt(list.length) * 1.6) : 6.5;
+      const on = mapPick && list.includes(mapPick);
+      if (on) picked = list;
+      const g = svg('g', { class: 'pin' + (on ? ' on' : ''), tabindex: 0, role: 'button', 'aria-label': list.length + ' – ' + list[0].place });
+      const r = (list.length > 1 ? Math.min(15, 8 + Math.sqrt(list.length) * 1.6) : 6.5) * u;
       g.append(svg('circle', { cx: mx(lon), cy: my(lat), r, fill: color(list[0]) }));
-      if (list.length > 1) g.append(svg('text', { x: mx(lon), y: my(lat) + 3.5 }, String(list.length)));
+      if (list.length > 1) g.append(svg('text', { x: mx(lon), y: my(lat) + 3.5 * u, style: 'font-size:' + (10 * u).toFixed(2) + 'px' }, String(list.length)));
       g.append(svg('title', null, list.length === 1 ? list[0].name + ' – ' + list[0].place : list.length + ' imprez: ' + list[0].place));
-      const pick = () => { mapPick = mapPick === k ? '' : k; render(); };
+      const pick = () => { mapPick = on ? null : list[0]; render(); };
       g.addEventListener('click', pick);
       g.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(); } });
       s.append(g);
     }
-    box.replaceChildren(s);
+    if (!picked) mapPick = null;
+    const ctl = zoomControls();
+    ctl.children[1].disabled = ctl.children[2].disabled = view.z <= 1; ctl.children[0].disabled = view.z >= 12;
+    box.replaceChildren(s, ctl);
     const away = events.length - here.length;
-    $('kmapnote').textContent = 'Na mapie: ' + here.length + ' (' + label + ')' + (away ? '; poza mapą (zagranica, internet albo bez podanego miejsca): ' + away : '') + '. Kliknij pinezkę, żeby zobaczyć imprezy w tym miejscu. Kolor oznacza rodzaj imprezy, liczba – ile imprez jest w jednym miejscu.';
+    $('kmapnote').textContent = 'Na mapie: ' + here.length + ' (' + label + ')' + (away ? '; poza mapą (zagranica, internet albo bez podanego miejsca): ' + away : '') + '. Kliknij pinezkę, żeby zobaczyć imprezy w tym miejscu. Kolor oznacza rodzaj imprezy, liczba – ile imprez jest w jednym miejscu. Przybliżanie: przyciski + i −, dwa palce na telefonie, podwójne kliknięcie albo Ctrl z kółkiem myszy; przybliżoną mapę przesuwasz palcem lub myszą.';
     listBox.replaceChildren();
-    if (mapPick) for (const e of groups.get(mapPick).slice().sort((a, b) => (a.from < b.from ? -1 : 1))) listBox.append(card(e));
+    if (picked) for (const e of picked.slice().sort((a, b) => (a.from < b.from ? -1 : 1))) listBox.append(card(e));
   }
 
   // widok „Najbliższe”: wszystko od dziś, po kolei

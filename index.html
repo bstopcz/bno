@@ -256,7 +256,12 @@
   #kview button { min-height: 38px; padding: 8px 14px; }
   #khomeinfo:empty { display: none; }
   #kmapbox { margin-top: 14px; } #kmapbox summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
-  #kmap svg { display: block; width: 100%; max-width: 560px; height: auto; margin: 6px auto 0; touch-action: manipulation; }
+  #kmap { position: relative; max-width: 560px; margin: 6px auto 0; }
+  #kmap svg { display: block; width: 100%; height: auto; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  #kmap .land, #kmap .pin circle, #kmap .me { vector-effect: non-scaling-stroke; }
+  #kmap .kzoom { position: absolute; top: 6px; right: 6px; display: flex; flex-direction: column; gap: 6px; }
+  #kmap .kzoom button { width: 38px; height: 38px; padding: 0; border-radius: 10px; border: 1px solid #5d6b62; background: #141a16; color: #e8efe9; font: 700 20px/1 var(--body, sans-serif); cursor: pointer; }
+  #kmap .kzoom button:disabled { opacity: .35; cursor: default; }
   #kmap .land { fill: #232b26; stroke: #5d6b62; stroke-width: 1.2; stroke-linejoin: round; }
   #kmap .city { fill: #6d7a72; } #kmap .cname { fill: #8b978f; font: 10px var(--body, sans-serif); }
   #kmap .pin { cursor: pointer; } #kmap .pin circle { stroke: #0e1310; stroke-width: 1.2; } #kmap .pin.on circle { stroke: #fff; stroke-width: 2.5; }
