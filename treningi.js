@@ -281,7 +281,8 @@
     c.append(where);
 
     const go = (o) => {
-      BnoLive.openTraining(t, Object.assign({}, o, { course: sel ? +sel.value : 0 })); // wybrana trasa idzie razem z mapą document.getElementById('tabbtn-live').click(); window.scrollTo(0, 0);
+      BnoLive.openTraining(t, Object.assign({}, o, { course: sel ? +sel.value : 0 })); // wybrana trasa idzie razem z mapą
+      document.getElementById('tabbtn-live').click(); window.scrollTo(0, 0);
       // trasa wybrana na karcie zawodów ustawia się na mapie, gdy tylko mapa się wczyta (nie w biegu, który już trwa)
       if (false) { const want = sel.value; let tries = 0; const timer = setInterval(() => {
         const ls = document.getElementById('lcourse');
