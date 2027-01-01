@@ -12,13 +12,18 @@
   // Jedna strona, dwie wersje: apka biegacza (domyślnie) i wersja organizatora (adres z ?org, wejście przez organizator.html)
   // z narzędziami do map, tras i zawodów. Strony testowe w folderze test/ działają w wersji organizatora (?biegacz ją wyłącza).
   window.BNO_ORG = (/[?&]org\b/.test(location.search) || /\/test\//.test(location.pathname)) && !/[?&]biegacz\b/.test(location.search);
+  // trzy wejścia: apka biegacza (adres główny), organizator (?org) i pracownia map i tras (?lab). Pracownia korzysta z tych samych narzędzi co organizator.
+  window.BNO_LAB = /[?&]lab\b/.test(location.search);
+  if (window.BNO_LAB) window.BNO_ORG = true;
   if (window.BNO_ORG) { document.documentElement.classList.add('org'); document.querySelector('link[rel=manifest]').href = 'organizator.webmanifest'; document.title = 'BKS Wataha BnO – organizator'; }
+  if (window.BNO_LAB) { document.documentElement.classList.add('lab'); document.querySelector('link[rel=manifest]').href = 'pracownia.webmanifest'; document.title = 'BKS Wataha BnO – pracownia map i tras'; }
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap">
 <style>
   html:not(.org) .orgonly { display: none !important; } html.org .runonly { display: none !important; }
+  html:not(.lab) .labonly { display: none !important; } html.lab .nolab { display: none !important; }
   /* Układ: ciemny, jednokolumnowy ekran terenowy. Zieleń tylko dla akcji i stanu "włączone";
      kolory na samej mapie (fiolet celu, czerwień trasy, błękit pozycji) zostają funkcjonalne. */
   :root {
@@ -340,26 +345,23 @@
       <span class="logo"><img src="logo.jpg" alt="Logo BKS Wataha"></span>
       <div>
         <h1>BKS <span>Wataha</span></h1>
-        <p>Nawigacja do biegu na orientację</p>
+        <p><span class="runonly">Nawigacja do biegu na orientację</span><span class="orgonly nolab">Panel organizatora treningów i zawodów</span><span class="labonly">Pracownia map i tras</span></p>
       </div>
       <button id="kontobtn" class="kontobtn" hidden>Zaloguj się</button>
     </div>
     <nav>
-      <button id="tabbtn-open" data-tab="open">Treningi</button>
-      <button id="tabbtn-comp" data-tab="comp">Zawody</button>
-      <button id="tabbtn-live" data-tab="live">Na żywo</button>
-      <button id="tabbtn-replay" data-tab="replay">Analiza</button>
-      <button id="tabbtn-cal" data-tab="cal">Kalendarz</button>
+      <button id="tabbtn-open" class="nolab" data-tab="open">Treningi</button>
+      <button id="tabbtn-comp" class="nolab" data-tab="comp">Zawody</button>
+      <button id="tabbtn-live" class="nolab" data-tab="live">Na żywo</button>
+      <button id="tabbtn-replay" class="nolab" data-tab="replay">Analiza</button>
+      <button id="tabbtn-cal" class="nolab" data-tab="cal">Kalendarz</button>
       <button id="tabbtn-profile" data-tab="profile" style="display:none" tabindex="-1" aria-hidden="true">Profil</button>
-      <button id="tabbtn-tools" class="orgonly" aria-expanded="false" aria-controls="subnav">Narzędzia ▾</button>
-    </nav>
-    <nav id="subnav" class="orgonly" hidden aria-label="Narzędzia">
-      <button id="tabbtn-routes" data-tab="routes">Warianty</button>
-      <button id="tabbtn-info" data-tab="info">Założenia</button>
-      <button id="tabbtn-build" data-tab="build">Budowa tras</button>
-      <button id="tabbtn-mapgen" data-tab="mapgen">Generator map</button>
-      <button id="tabbtn-gen" data-tab="gen">Generacja danych</button>
-      <button id="tabbtn-help" data-tab="help">Instrukcja</button>
+      <button id="tabbtn-gen" class="orgonly nolab" data-tab="gen">Publikacja</button>
+      <button id="tabbtn-help" class="orgonly nolab" data-tab="help">Instrukcja</button>
+      <button id="tabbtn-mapgen" class="labonly" data-tab="mapgen">Generator map</button>
+      <button id="tabbtn-build" class="labonly" data-tab="build">Budowa tras</button>
+      <button id="tabbtn-routes" class="labonly" data-tab="routes">Warianty</button>
+      <button id="tabbtn-info" class="labonly" data-tab="info">Założenia</button>
     </nav>
   </div>
 </header>
@@ -374,7 +376,7 @@
     <summary>Kto dodaje treningi</summary>
     <p>Listę treningów i mapy trzyma repozytorium strony. Zmienić je może tylko administrator, czyli osoba
        z prawem zapisu do tego repozytorium – nikt inny nie doda ani nie podmieni mapy.</p>
-    <p>Paczkę treningu (jeden plik ZIP) przygotowuje się w zakładce „Generacja danych” i przekazuje administratorowi.</p>
+    <p>Paczkę treningu (jeden plik ZIP) przygotowuje się w zakładce „Publikacja” i przekazuje administratorowi.</p>
   </details>
 </main>
 
@@ -387,7 +389,7 @@
       <li><b>Strona:</b> apka, lista treningów i zawodów, mapy treningów, jawne wycinki map zawodów, kalendarz.</li>
       <li><b>Baza:</b> wyniki, ślady GPS, zapisane starty, pełne mapy zawodów, podgląd na żywo, profile i historia startów, lista organizatorów.</li>
       <li><b>Telefon:</b> biegi treningowe, stan trwającego biegu, mapy zapisane offline.</li>
-      <li>Są dwa wejścia: apka biegacza (adres główny) i ta wersja organizatora z zakładką „Narzędzia”.</li>
+      <li>Są trzy wejścia: apka biegacza (adres główny), ten panel organizatora (zakładki „Publikacja” i „Instrukcja” oraz panel na dole „Zawodów”) i osobna <a href="pracownia.html">pracownia map i tras</a> (generator map, budowa tras, warianty).</li>
     </ul>
   </details>
   <details>
@@ -412,7 +414,7 @@
     </ol>
     <p><b>Organizator</b></p>
     <ol>
-      <li>„Narzędzia” → „Generacja danych” → wczytaj mapę OCAD i obraz lub PDF tej samej mapy.</li>
+      <li>Zakładka „Publikacja” → wczytaj mapę OCAD i obraz lub PDF tej samej mapy.</li>
       <li>Wpisz nazwę, opis, miejsce i współrzędne dojazdu. Pola „To są zawody” nie zaznaczaj.</li>
       <li>„Opublikuj w apce” – trening pojawia się u wszystkich. Publikować może konto organizatora.</li>
       <li>Dla kopii zapasowej: „Przygotuj paczkę treningu (ZIP)”.</li>
@@ -423,7 +425,7 @@
     <p><b>Organizator</b></p>
     <ol>
       <li>Przygotuj mapę i trasę (punkt 4 albo 5).</li>
-      <li>„Generacja danych” → zaznacz „To są zawody” → termin albo „Bez terminu”, opcjonalnie nazwa cyklu.</li>
+      <li>„Publikacja” → zaznacz „To są zawody” → termin albo „Bez terminu”, opcjonalnie nazwa cyklu.</li>
       <li>„Opublikuj w apce” – zawody pojawiają się u wszystkich, mapa jest od razu ukryta (pełną zawodnik dostaje po starcie). Warto też kliknąć „Przygotuj paczkę treningu (ZIP)” i zachować plik jako kopię.</li>
       <li>Link dla zawodników wyświetla się po publikacji; jest też pod „Kopiuj link do zawodów”. Opis i termin poprawisz, a zawody usuniesz w „Zawody” → „Dla organizatora” → „Opublikowane z apki”.</li>
       <li>W trakcie: „Na żywo” (kto biegnie i gdzie). Po zawodach: „Wyniki do CSV”, „Paczka do Liveloxa”, „Odkryj mapę dla wszystkich”. „Starty zawodników” pozwala usunąć czyjś start razem z wynikiem (np. po awarii telefonu) – ta osoba może wtedy pobiec ponownie.</li>
@@ -442,19 +444,19 @@
   <details>
     <summary>4. Generator tras do zawodów</summary>
     <ol>
-      <li>„Narzędzia” → „Budowa tras” → wczytaj mapę OCAD i obraz albo „Użyj mapy otwartej w »Na żywo«”.</li>
+      <li><a href="pracownia.html">Pracownia</a> → „Budowa tras” → wczytaj mapę OCAD i obraz albo „Użyj mapy otwartej w »Na żywo«”.</li>
       <li>„Ustaw start” (i ewentualnie „Ustaw metę”), wybierz rodzaj i długość trasy.</li>
       <li>„Ułóż trasę”; „Ułóż inną” losuje kolejną wersję.</li>
       <li>„Dodaj trasę do mapy” – powtórz dla każdej kategorii.</li>
       <li>Opcjonalnie „Pobierz PDF do druku” albo „Pobierz trasę (IOF XML)”.</li>
-      <li>„Przejdź do paczki treningu” → w „Generacji danych” widać trasy, które trafią do paczki → dalej punkt 3 od kroku 2.</li>
+      <li>„Przejdź do paczki treningu” → w „Publikacji” widać trasy, które trafią do paczki → dalej punkt 3 od kroku 2.</li>
     </ol>
   </details>
   <details>
     <summary>5. Zawody z własną trasą</summary>
     <p>Trasę można wprowadzić na trzy sposoby, potem zawsze punkt 3 od kroku 2:</p>
     <ul>
-      <li><b>Plik z OCAD-a:</b> w „Generacji danych” wczytaj razem mapę, obraz i plik tras (plik OCAD z trasami albo IOF XML).</li>
+      <li><b>Plik z OCAD-a:</b> w „Publikacji” wczytaj razem mapę, obraz i plik tras (plik OCAD z trasami albo IOF XML).</li>
       <li><b>Rysowanie:</b> w „Na żywo” otwórz mapę → „Narysuj trasę” → „Gotowe”.</li>
       <li><b>Trasa z generatora:</b> jak w punkcie 4.</li>
     </ul>
@@ -506,11 +508,11 @@
       <li><b>Paczka do Liveloxa</b> – ZIP z mapą ułożoną na terenie (KMZ oraz JPG z plikiem georeferencji), trasami i wynikami
           w formacie IOF XML 3.0. W Liveloxie zakładasz wydarzenie i wgrywasz po kolei mapę, trasy i wyniki; ślady GPX każdy zawodnik wgrywa sam
           (plik pobiera w „Na żywo” → Moje biegi).</li>
-      <li><b>Ranking cyklu</b> – zawody, którym w „Generacji danych” wpisano tę samą nazwę cyklu, mają na górze zakładki wspólny ranking:
+      <li><b>Ranking cyklu</b> – zawody, którym w „Publikacji” wpisano tę samą nazwę cyklu, mają na górze zakładki wspólny ranking:
           1000 punktów za wygraną trasę, reszta proporcjonalnie do czasu.</li>
     </ul>
     <p class="note">Wyników nie da się zmienić ani usunąć ze strony – robi się to w konsoli bazy (Firebase → Realtime Database → wyniki → identyfikator zawodów).
-       Nowe zawody dodaje administrator strony z paczki przygotowanej w „Generacji danych”.</p>
+       Nowe zawody dodaje administrator strony z paczki przygotowanej w „Publikacji”.</p>
   </details>
 </main>
 
@@ -906,7 +908,7 @@
   <details>
     <summary>Jak to działa</summary>
     <ol>
-      <li><b>Pliki.</b> Najlepiej plik mapy <code>.ocd</code> razem z obrazem tej samej mapy (PDF albo JPG) – tak jak w „Generacji danych”.
+      <li><b>Pliki.</b> Najlepiej plik mapy <code>.ocd</code> razem z obrazem tej samej mapy (PDF albo JPG) – tak jak w „Publikacji”.
           Z OCAD-a apka zna dokładnie teren, skalę i obiekty punktowe (kamienie, drzewa, górki…), na których mogą stać punkty.
           Sam obraz albo PDF też zadziała, ale teren jest wtedy zgadywany z kolorów, nie ma obiektów punktowych i trzeba podać skalę.
           W lesie bez pliku OCAD trasa będzie wyraźnie słabsza.</li>
@@ -952,7 +954,7 @@
       <li><b>PDF do druku.</b> „Pobierz PDF do druku” daje jedną stronę A4 z mapą i trasą (start, kółka z numerami, meta – bez wariantów),
           podpisem i opisami punktów. Mapa jest w swojej skali, jeśli trasa mieści się na kartce; inaczej jest pomniejszona, a podpis podaje nową skalę.
           Drukuj w rozmiarze rzeczywistym (100%).</li>
-      <li><b>Co dalej.</b> „Dodaj trasę do mapy” wstawia ją do zakładki „Na żywo” (można po niej biec) i do paczki treningu z „Generacji danych”.
+      <li><b>Co dalej.</b> „Dodaj trasę do mapy” wstawia ją do zakładki „Na żywo” (można po niej biec) i do paczki treningu z „Publikacji”.
           „Pobierz trasę (IOF XML)” daje plik do wczytania w OCAD Course Setting albo Purple Pen – ta droga nie była jeszcze sprawdzona w OCAD-zie.</li>
     </ol>
     <p class="note">To propozycja do obejrzenia przez budowniczego, nie gotowa trasa na zawody: apka nie widzi, czy punkt stoi na terenie prywatnym,
@@ -1207,7 +1209,7 @@
 </main>
 
 <main id="tab-gen" hidden>
-  <h2>Generacja danych treningu</h2>
+  <h2>Publikacja treningu lub zawodów</h2>
   <p class="lead">Tu administrator zamienia mapę z OCAD-a na komplet plików do zakładki „Treningi”. Wszystko liczy się
      na tym komputerze: pliki OCAD i PDF nigdzie nie są wysyłane i nie trafiają na stronę.</p>
 
@@ -1315,36 +1317,31 @@
 
 <footer>To pomoc treningowa. Na zawodach korzystanie z nawigacji jest zabronione.
   <span class="runonly footlinks"><a href="#" id="flroutes">Warianty na zdjęciu mapy</a> · <a href="#" id="flinfo">Ustawienia i założenia</a> · <a href="organizator.html">Dla organizatorów</a></span>
-  <span class="orgonly footlinks"><a href="./">Wróć do apki biegacza</a></span>
+  <span class="orgonly nolab footlinks"><a href="./">Apka biegacza</a> · <a href="pracownia.html">Pracownia map i tras</a></span>
+  <span class="labonly footlinks"><a href="organizator.html">Panel organizatora</a> · <a href="./">Apka biegacza</a></span>
 </footer>
 
 <script>
   (function () {
     const TABS = ['open', 'comp', 'live', 'replay', 'cal', 'profile', 'routes', 'info', 'build', 'mapgen', 'gen', 'help'];
-    const TOOLS = ['routes', 'info', 'build', 'mapgen', 'gen', 'help'], toolsBtn = document.getElementById('tabbtn-tools'), subnav = document.getElementById('subnav');
-    let toolsOpen = false, current = 'open';
-    const syncTools = (name) => {
-      current = name;
-      subnav.hidden = !toolsOpen;
-      toolsBtn.classList.toggle('on', TOOLS.includes(name));
-      toolsBtn.setAttribute('aria-expanded', String(toolsOpen));
-      toolsBtn.textContent = toolsOpen ? 'Narzędzia ▴' : 'Narzędzia ▾';
-    };
-    toolsBtn.addEventListener('click', () => { toolsOpen = !toolsOpen; syncTools(current); window.dispatchEvent(new Event('resize')); });
+    // zakładki pracowni (mapy i trasy) i organizatora; biegacz dochodzi do niektórych tylko odnośnikami, bez przycisku w pasku
+    const LABT = ['routes', 'info', 'build', 'mapgen'], ORGT = ['gen', 'help'];
+    const KEY = 'bno-tab' + (window.BNO_LAB ? '-lab' : window.BNO_ORG ? '-org' : '');
     const show = (name) => {
       for (const t of TABS) {
         document.getElementById('tab-' + t).hidden = t !== name;
         document.getElementById('tabbtn-' + t).classList.toggle('on', t === name);
       }
-      // narzędzia (dla układających trasy i map) są w drugim pasku, otwieranym przyciskiem "Narzędzia"
-      if (TOOLS.includes(name)) toolsOpen = true;
-      syncTools(name);
-      try { localStorage.setItem('bno-tab', name); } catch (e) { /* nieistotne */ }
+      try { localStorage.setItem(KEY, name); } catch (e) { /* nieistotne */ }
       window.dispatchEvent(new Event('resize')); // mapa wczytana w tle dopasuje się do okna, gdy zakładka się pojawi
     };
-    for (const b of document.querySelectorAll('nav button[data-tab]')) b.addEventListener('click', () => { if (!TOOLS.includes(b.dataset.tab)) toolsOpen = false; show(b.dataset.tab); });
-    let start = 'open';
-    try { const saved = localStorage.getItem('bno-tab'); if (TABS.includes(saved) && (window.BNO_ORG || !TOOLS.includes(saved))) start = saved; } catch (e) { /* jw. */ }
+    for (const b of document.querySelectorAll('nav button[data-tab]')) b.addEventListener('click', () => show(b.dataset.tab));
+    let start = window.BNO_LAB ? 'mapgen' : 'open';
+    try {
+      const saved = localStorage.getItem(KEY);
+      const ok = window.BNO_LAB ? LABT.includes(saved) : TABS.includes(saved) && !LABT.includes(saved) && (window.BNO_ORG || !ORGT.includes(saved));
+      if (ok) start = saved;
+    } catch (e) { /* jw. */ }
     for (const [id, tab] of [['flroutes', 'routes'], ['flinfo', 'info']]) document.getElementById(id).addEventListener('click', (e) => { e.preventDefault(); show(tab); window.scrollTo(0, 0); });
     show(start);
     // działanie bez internetu: kopia apki i otwartych map w pamięci telefonu

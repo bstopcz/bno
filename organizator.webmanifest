@@ -2,7 +2,7 @@
   "id": "./?org",
   "name": "BKS Wataha BnO – organizator",
   "short_name": "Wataha org",
-  "description": "Narzędzia organizatora: trasy, mapy, zawody",
+  "description": "Panel organizatora: publikacja treningów i zawodów, starty, wyniki",
   "start_url": "./?org",
   "scope": "./",
   "display": "standalone",

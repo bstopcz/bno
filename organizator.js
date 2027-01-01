@@ -276,7 +276,7 @@
   function secretTool(box) {
     const c = mk('div', null, 'orgrow'), info = mk('p', '', 'note'), row = mk('div', null, 'tools'), file = document.createElement('input'), btn = mk('button', 'Ukryj mapę zawodów: wybierz paczkę ZIP');
     file.type = 'file'; file.accept = '.zip,application/zip'; file.hidden = true;
-    c.append(mk('b', 'Zawody z ukrytą mapą'), mk('p', 'Wybierz paczkę ZIP z zakładki „Generacja danych”. Pełna mapa z trasami trafi do bazy (zawodnik dostanie ją dopiero po starcie), a Ty pobierzesz jawną paczkę do opublikowania na stronie: obraz z samym wycinkiem przy starcie i opis zawodów bez tras.', 'note'));
+    c.append(mk('b', 'Zawody z ukrytą mapą'), mk('p', 'Wybierz paczkę ZIP z zakładki „Publikacja”. Pełna mapa z trasami trafi do bazy (zawodnik dostanie ją dopiero po starcie), a Ty pobierzesz jawną paczkę do opublikowania na stronie: obraz z samym wycinkiem przy starcie i opis zawodów bez tras.', 'note'));
     btn.addEventListener('click', () => file.click());
     file.addEventListener('change', async () => {
       const f = file.files[0]; file.value = '';
@@ -298,7 +298,7 @@
   // Pozycje opublikowane z apki: poprawka opisu i terminu, usunięcie.
   function publishedTool(box) {
     const c = mk('div', null, 'orgrow'), host = mk('div'), info = mk('p', 'Pobieram listę…', 'note');
-    c.append(mk('b', 'Opublikowane z apki'), mk('p', 'Treningi i zawody dodane przyciskiem „Opublikuj w apce” w Generacji danych. Pozycje dodane dawniej przez paczkę ZIP zmienia osoba prowadząca stronę.', 'note'), host, info);
+    c.append(mk('b', 'Opublikowane z apki'), mk('p', 'Treningi i zawody dodane przyciskiem „Opublikuj w apce” w zakładce „Publikacja”. Pozycje dodane dawniej przez paczkę ZIP zmienia osoba prowadząca stronę.', 'note'), host, info);
     box.append(c);
     BnoTajne.list().then((list) => {
       info.textContent = list.length ? '' : 'Nie ma jeszcze pozycji opublikowanych z apki.';

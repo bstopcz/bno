@@ -235,7 +235,7 @@
     const file = e.target.files[0];
     if (!file) return;
     if (/\.(ocd|jgw|jpgw|pgw|pngw|tfw|wld)$/i.test(file.name)) {
-      say('Tu wczytujesz samą mapę (PDF, JPG lub PNG) i kalibrujesz ją ręcznie. Pliki OCAD i georeferencji służą do przygotowania treningu w zakładce „Generacja danych”.');
+      say('Tu wczytujesz samą mapę (PDF, JPG lub PNG) i kalibrujesz ją ręcznie. Pliki OCAD i georeferencji służą do przygotowania treningu w zakładce „Publikacja”.');
       return;
     }
     say(/\.pdf$/i.test(file.name) ? 'Zamieniam PDF na obraz…' : 'Wczytuję mapę…');
