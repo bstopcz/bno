@@ -44,7 +44,7 @@
 
   header { background: linear-gradient(180deg, var(--accent-deep), var(--surface) 85%); border-bottom: 1px solid var(--line);
            padding-top: env(safe-area-inset-top, 0px); }
-  .bar { max-width: 1000px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); }
+  .bar { max-width: 1800px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); }
   .brand { display: flex; align-items: center; gap: 16px; padding: 16px 0 12px; }
   /* logo jest okrągłe na białym tle: przycinamy je do koła, żeby biały margines zniknął */
   .logo { width: 92px; height: 92px; flex: none; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 2px var(--accent); }
@@ -60,7 +60,7 @@
   #subnav { border-top: 1px solid var(--line); } #subnav button { font-size: 0.88em; padding-top: 8px; padding-bottom: 8px; }
   nav button.on { background: none; color: var(--fg); border-bottom-color: var(--accent); }
 
-  main { max-width: 1000px; margin: 0 auto; padding-block: 14px 28px;
+  main { max-width: 1800px; margin: 0 auto; padding-block: 14px 28px;
          padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 
   button, select, input[type="text"] { font: 500 16px/1.2 var(--body); color: var(--fg); background: var(--raised);
@@ -256,13 +256,14 @@
   #kview button { min-height: 38px; padding: 8px 14px; }
   #khomeinfo:empty { display: none; }
   #kmapbox { margin-top: 14px; } #kmapbox summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
-  #kmap { position: relative; max-width: 560px; margin: 6px auto 0; }
+  #kmap { position: relative; margin: 6px auto 0; }
+  #kmap > svg { max-width: 560px; margin: 0 auto; }
   #kmap svg { display: block; width: 100%; height: auto; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
   #kmap .land, #kmap .pin circle, #kmap .me { vector-effect: non-scaling-stroke; }
   #kmap .kzoom { position: absolute; top: 6px; right: 6px; display: flex; flex-direction: column; gap: 6px; }
   #kmap .kzoom button { width: 38px; height: 38px; padding: 0; border-radius: 10px; border: 1px solid #5d6b62; background: #141a16; color: #e8efe9; font: 700 20px/1 var(--body, sans-serif); cursor: pointer; }
   #kmap .kzoom button:disabled { opacity: .35; cursor: default; }
-  #kmap .kleaf { height: min(70vh, 480px); border-radius: 10px; isolation: isolate; font: inherit; background: #ddd; }
+  #kmap .kleaf { height: min(70vh, 680px); border-radius: 10px; isolation: isolate; font: inherit; background: #ddd; }
   #kmap .kpinbox { background: none; border: 0; }
   #kmap .kpin { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; box-sizing: border-box; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1.5px #1a1a1a, 0 2px 5px rgba(0,0,0,.5); color: #000; font: 700 12px/1 var(--body, sans-serif); }
   #kmap .kpin.on { border-color: #000; box-shadow: 0 0 0 3px #fff, 0 0 0 5px #000; }
@@ -329,7 +330,7 @@
   #ltitle:empty { display: none; }
   textarea { display: block; width: 100%; margin-bottom: 14px; padding: 10px; border: 1px solid var(--line); border-radius: 10px;
              background: var(--bg); color: var(--fg); font: 13px/1.4 ui-monospace, Consolas, monospace; }
-  footer { max-width: 1000px; margin: 0 auto; padding: 0 16px 28px; color: var(--muted); font-size: 13px; }
+  footer { max-width: 1800px; margin: 0 auto; padding: 0 16px 28px; color: var(--muted); font-size: 13px; }
 </style>
 </head>
 <body>
