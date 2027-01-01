@@ -53,6 +53,21 @@
 "g": [],
 "t": "Pazur Gryfa | Rajd na orientację | Pazur Gryfa"
 },
+"http://rajdkonwalii.pl/bcr/": {
+"d": "2027-01-01",
+"g": [
+[
+[
+0,
+5,
+9,
+0,
+2024
+]
+]
+],
+"t": "Bydgoszcz City Race | Rajd przygodowy Adventure Race w mieście i okolicach | BYDGOSZCZ i okolice 16.05.2026"
+},
 "http://roc.org.pl/": {
 "d": "2026-12-26",
 "g": [],
@@ -79,8 +94,26 @@
 "t": "Klub InO STOWARZYSZE | Koło nr 44 przy Oddziale Międzyuczelnianym PTTK w Warszawie | Klub InO STOWARZYSZE"
 },
 "http://ukswloczykij.pl/": {
-"d": "2026-12-29",
-"e": 1
+"d": "2027-01-01",
+"g": [
+[
+[
+0,
+8,
+18,
+0,
+0
+],
+[
+0,
+9,
+14,
+0,
+0
+]
+]
+],
+"t": "UKS Włóczykij Szago - | UKS Włóczykij Szago | UKS Włóczykij Szago -"
 },
 "http://unts.waw.pl/": {
 "d": "2026-12-27",
@@ -96,6 +129,11 @@
 ]
 ],
 "t": "UNTS Warszawa - Strona główna"
+},
+"http://www.biegwedla.pl/": {
+"d": "2027-01-01",
+"g": [],
+"t": "Bieg Wedla - Bieg Wedla, Park Skaryszewski w Warszawie"
 },
 "http://www.harpagan.pl/rajd/": {
 "d": "2026-12-26",
@@ -215,6 +253,48 @@
 "g": [],
 "t": "News | News"
 },
+"https://krajnaar.pl/pl/": {
+"d": "2027-01-01",
+"g": [
+[
+[
+0,
+8,
+7,
+2020,
+2020
+]
+],
+[
+[
+0,
+3,
+20,
+2019,
+2019
+]
+],
+[
+[
+0,
+3,
+12,
+2018,
+0
+]
+],
+[
+[
+0,
+3,
+13,
+2017,
+2017
+]
+]
+],
+"t": "Krajna Adventure Race - rajd przygodowy w Wielkopolsce | Krajna Adventure Race - rajd przygodowy w Wielkopolsce"
+},
 "https://lucznik.org.pl/2026/xxv-marsze-na-orientacje-jakuza/": {
 "d": "2026-12-31",
 "g": [
@@ -274,6 +354,11 @@
 "g": [],
 "t": "Narciarskie Biegi na Orientację | Narciarskie Biegi na Orientację"
 },
+"https://nbno.pl/": {
+"d": "2027-01-01",
+"g": [],
+"t": "Narciarskie Biegi na Orientację | Narciarskie Biegi na Orientację"
+},
 "https://obkotlarka.cz/zavody/pe2027/aktuality": {
 "d": "2026-12-26",
 "g": [],
@@ -283,6 +368,11 @@
 "d": "2026-12-26",
 "g": [],
 "t": "OKiS Gaszowice - Ośrodek Kultury i Sportu - OKiS Gaszowice | OKiS Gaszowice | OKiS Gaszowice - Ośrodek Kultury i Sportu"
+},
+"https://piastchallenge.pl/": {
+"d": "2027-01-01",
+"g": [],
+"t": "PiastChallenge – Rajdy Przygodowe | Piast Challenge"
 },
 "https://pom.pt/2026/": {
 "d": "2026-12-26",
@@ -530,7 +620,7 @@
 "t": "Dystans Stołeczny VII - świąteczny etap 1 na Dąbkowiźnie | orienteering.waw.pl | orienteering.waw.pl"
 },
 "https://www.orienteering.waw.pl/pl/node/7931": {
-"d": "2026-12-29",
+"d": "2027-01-01",
 "g": [
 [
 [
@@ -580,7 +670,7 @@
 "t": "Świąteczny Dystans Stołeczny - szczegóły! | orienteering.waw.pl | orienteering.waw.pl"
 },
 "https://www.orienteering.waw.pl/pl/node/7938": {
-"d": "2026-12-29",
+"d": "2027-01-01",
 "g": [],
 "t": "Informacje | orienteering.waw.pl | orienteering.waw.pl"
 },
