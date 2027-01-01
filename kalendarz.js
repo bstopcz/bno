@@ -87,7 +87,7 @@
     if (!data) return;
     const asList = filter.view === 'list';
     $('knav').hidden = asList; $('kgrid').hidden = asList;
-    if (asList) { renderUpcoming(); renderDeadlines(); return; }
+    if (asList) { renderMap(visible().filter((e) => e.to >= today), 'nadchodzące'); renderUpcoming(); renderDeadlines(); return; }
     const y = month.getFullYear(), m = month.getMonth();
     $('kmonth').textContent = MONTHS[m] + ' ' + y;
     const first = new Date(y, m, 1), start = new Date(y, m, 1 - dow(first)), last = new Date(y, m + 1, 0);
@@ -119,8 +119,56 @@
       cell.addEventListener('click', () => { picked = picked === k ? null : k; render(); if (picked) $('klisthead').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
       grid.append(cell);
     }
+    renderMap(visible().filter((e) => e.from <= iso(last) && e.to >= iso(first)), MONTHS[m].toLowerCase() + ' ' + y);
     renderList(iso(first), iso(last), byDay, deadlines);
     renderDeadlines();
+  }
+
+  // ---------- mapa poglądowa Polski z pinezkami ----------
+  // Zarys granic w przybliżeniu (długość, szerokość) – wystarcza, żeby zobaczyć, gdzie w kraju są imprezy; bez zewnętrznych map, działa offline.
+  const PL = [[14.22, 53.93], [14.8, 54.05], [15.5, 54.17], [16.2, 54.3], [16.9, 54.58], [17.6, 54.75], [18.3, 54.83], [18.45, 54.72], [18.55, 54.45], [19.0, 54.35], [19.65, 54.45],
+    [20.6, 54.37], [21.5, 54.33], [22.8, 54.36], [23.35, 54.25], [23.5, 53.95], [23.55, 53.75], [23.9, 53.15], [23.93, 52.7], [23.2, 52.28], [23.65, 52.08], [23.6, 51.6],
+    [23.62, 51.5], [24.1, 50.85], [24.0, 50.5], [23.55, 50.25], [22.68, 49.57], [22.86, 49.0], [22.0, 49.35], [21.1, 49.43], [20.6, 49.4], [20.1, 49.2], [19.8, 49.2],
+    [19.47, 49.61], [18.85, 49.52], [18.55, 49.9], [18.0, 50.03], [17.65, 50.28], [16.9, 50.45], [16.7, 50.1], [16.2, 50.4], [16.35, 50.66], [15.8, 50.75], [15.0, 51.0],
+    [14.82, 50.87], [15.03, 51.25], [14.6, 51.8], [14.75, 52.07], [14.55, 52.44], [14.13, 52.83], [14.4, 53.25], [14.2, 53.6]];
+  const MAPW = 560, K = MAPW / ((24.3 - 13.9) * Math.cos(52 * Math.PI / 180)), MAPH = Math.round((55.0 - 48.85) * K);
+  const mx = (lon) => (lon - 13.9) * Math.cos(52 * Math.PI / 180) * K, my = (lat) => (55.0 - lat) * K;
+  const inPL = (e) => e.lat != null && e.lon != null && e.lat > 48.9 && e.lat < 54.95 && e.lon > 13.95 && e.lon < 24.25;
+  const svg = (tag, attrs, text) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs || {}) n.setAttribute(k, attrs[k]); if (text != null) n.textContent = text; return n; };
+  let mapPick = '';
+  function renderMap(events, label) {
+    const box = $('kmap'), listBox = $('kmaplist');
+    if (!box) return;
+    const here = events.filter(inPL), groups = new Map();
+    // imprezy w tym samym miejscu (z dokładnością do ok. 15 km) łączą się w jedną pinezkę z liczbą
+    for (const e of here) { const k = Math.round(e.lat * 7) + ':' + Math.round(e.lon * 4.5); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); }
+    const s = svg('svg', { viewBox: `0 0 ${MAPW} ${MAPH}`, role: 'img', 'aria-label': 'Mapa Polski z imprezami: ' + label });
+    s.append(svg('polygon', { class: 'land', points: PL.map((p) => mx(p[0]).toFixed(1) + ',' + my(p[1]).toFixed(1)).join(' ') }));
+    for (const c of ['Warszawa', 'Gdańsk', 'Kraków', 'Wrocław', 'Poznań', 'Szczecin', 'Białystok', 'Lublin', 'Łódź', 'Rzeszów', 'Olsztyn', 'Katowice']) {
+      const p = CITIES[c];
+      s.append(svg('circle', { class: 'city', cx: mx(p[1]), cy: my(p[0]), r: 2 }), svg('text', { class: 'cname', x: mx(p[1]) + 4, y: my(p[0]) + 12 }, c));
+    }
+    const h = home();
+    if (h && h[0] > 48.9 && h[0] < 54.95 && h[1] > 13.95 && h[1] < 24.25) s.append(svg('circle', { class: 'me', cx: mx(h[1]), cy: my(h[0]), r: 7 }));
+    const keys = [...groups.keys()].sort((a, b) => groups.get(a).length - groups.get(b).length); // duże skupiska na wierzchu
+    if (!groups.has(mapPick)) mapPick = '';
+    for (const k of keys) {
+      const list = groups.get(k), lat = list.reduce((a, e) => a + e.lat, 0) / list.length, lon = list.reduce((a, e) => a + e.lon, 0) / list.length;
+      const g = svg('g', { class: 'pin' + (k === mapPick ? ' on' : ''), tabindex: 0, role: 'button', 'aria-label': list.length + ' – ' + list[0].place });
+      const r = list.length > 1 ? Math.min(15, 8 + Math.sqrt(list.length) * 1.6) : 6.5;
+      g.append(svg('circle', { cx: mx(lon), cy: my(lat), r, fill: color(list[0]) }));
+      if (list.length > 1) g.append(svg('text', { x: mx(lon), y: my(lat) + 3.5 }, String(list.length)));
+      g.append(svg('title', null, list.length === 1 ? list[0].name + ' – ' + list[0].place : list.length + ' imprez: ' + list[0].place));
+      const pick = () => { mapPick = mapPick === k ? '' : k; render(); };
+      g.addEventListener('click', pick);
+      g.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(); } });
+      s.append(g);
+    }
+    box.replaceChildren(s);
+    const away = events.length - here.length;
+    $('kmapnote').textContent = 'Na mapie: ' + here.length + ' (' + label + ')' + (away ? '; poza mapą (zagranica, internet albo bez podanego miejsca): ' + away : '') + '. Kliknij pinezkę, żeby zobaczyć imprezy w tym miejscu. Kolor oznacza rodzaj imprezy, liczba – ile imprez jest w jednym miejscu.';
+    listBox.replaceChildren();
+    if (mapPick) for (const e of groups.get(mapPick).slice().sort((a, b) => (a.from < b.from ? -1 : 1))) listBox.append(card(e));
   }
 
   // widok „Najbliższe”: wszystko od dziś, po kolei

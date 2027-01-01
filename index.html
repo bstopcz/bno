@@ -255,6 +255,14 @@
   #kview { display: flex; gap: 8px; margin-top: 14px; }
   #kview button { min-height: 38px; padding: 8px 14px; }
   #khomeinfo:empty { display: none; }
+  #kmapbox { margin-top: 14px; } #kmapbox summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+  #kmap svg { display: block; width: 100%; max-width: 560px; height: auto; margin: 6px auto 0; touch-action: manipulation; }
+  #kmap .land { fill: #232b26; stroke: #5d6b62; stroke-width: 1.2; stroke-linejoin: round; }
+  #kmap .city { fill: #6d7a72; } #kmap .cname { fill: #8b978f; font: 10px var(--body, sans-serif); }
+  #kmap .pin { cursor: pointer; } #kmap .pin circle { stroke: #0e1310; stroke-width: 1.2; } #kmap .pin.on circle { stroke: #fff; stroke-width: 2.5; }
+  #kmap .pin text { fill: #000; font: 700 10px var(--body, sans-serif); text-anchor: middle; pointer-events: none; }
+  #kmap .me { fill: none; stroke: #fff; stroke-width: 1.5; }
+  #kmapnote:empty { display: none; }
   .kdist { color: var(--muted); }
   #knav[hidden], #kgrid[hidden] { display: none; }
   #knav { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
@@ -1121,7 +1129,7 @@
 <main id="tab-cal" hidden>
   <h2>Kalendarz zawodów</h2>
   <p class="lead">Terminy imprez na orientację w Polsce i za granicą, zebrane z kalendarzy orienteering.waw.pl i PZOS.
-     Kliknij dzień, żeby zobaczyć szczegóły i link do zgłoszeń.</p>
+     Kliknij dzień albo pinezkę na mapie, żeby zobaczyć szczegóły i link do zgłoszeń.</p>
   <p id="kstatus" class="note"></p>
   <div id="kbody" hidden>
     <div id="kfilters">
@@ -1149,6 +1157,12 @@
       <button id="kvgrid" type="button">Siatka miesiąca</button>
       <button id="kvlist" type="button">Najbliższe</button>
     </div>
+    <details id="kmapbox" open>
+      <summary>Mapa Polski z imprezami</summary>
+      <div id="kmap"></div>
+      <p id="kmapnote" class="note"></p>
+      <div id="kmaplist"></div>
+    </details>
     <div id="ksoon" hidden></div>
     <div id="knav">
       <button id="kprev" type="button" aria-label="Poprzedni miesiąc">‹</button>
