@@ -272,29 +272,6 @@
     t.append(thead, body); wrap.append(t);
     return wrap;
   }
-  // Narzędzie: paczka zawodów z "Generacji danych" -> tajna część do bazy + jawna paczka do opublikowania.
-  function secretTool(box) {
-    const c = mk('div', null, 'orgrow'), info = mk('p', '', 'note'), row = mk('div', null, 'tools'), file = document.createElement('input'), btn = mk('button', 'Ukryj mapę zawodów: wybierz paczkę ZIP');
-    file.type = 'file'; file.accept = '.zip,application/zip'; file.hidden = true;
-    c.append(mk('b', 'Zawody z ukrytą mapą'), mk('p', 'Wybierz paczkę ZIP z zakładki „Nowe zawody”. Pełna mapa z trasami trafi do bazy (zawodnik dostanie ją dopiero po starcie), a Ty pobierzesz jawną paczkę do opublikowania na stronie: obraz z samym wycinkiem przy starcie i opis zawodów bez tras.', 'note'));
-    btn.addEventListener('click', () => file.click());
-    file.addEventListener('change', async () => {
-      const f = file.files[0]; file.value = '';
-      if (!f) return;
-      btn.disabled = true; info.textContent = 'Przygotowuję…';
-      try {
-        const parts = await BnoTajne.split(await BnoTajne.unzip(f));
-        info.textContent = 'Wysyłam mapę do bazy…';
-        await BnoTajne.upload(parts.id, parts.secret);
-        const zip = await (window.BnoZip || window.BnoMapGenUi).zipStore(parts.pub);
-        download(parts.id + '-jawna.zip', zip);
-        info.textContent = `Gotowe. Mapa zawodów „${parts.entry.nazwa}” jest w bazie, a pobrana paczka ${parts.id}-jawna.zip nadaje się do opublikowania na stronie (zamiast pierwotnej).`;
-      } catch (err) { info.textContent = err && err.denied ? 'Baza odmówiła zapisu. Zaloguj się kontem organizatora (identyfikator konta musi być wpisany w bazie w gałęzi „organizatorzy”).' : 'Nie udało się: ' + (err && err.message); }
-      btn.disabled = false;
-    });
-    row.append(btn, file); c.append(row, info);
-    box.append(c);
-  }
   // Pozycje opublikowane z apki: poprawka opisu i terminu, usunięcie.
   function publishedTool(box) {
     const c = mk('div', null, 'orgrow'), host = mk('div'), info = mk('p', 'Pobieram listę…', 'note');
@@ -336,7 +313,7 @@
     if (box._live) { clearInterval(box._live); box._live = null; }
     box.replaceChildren();
     if (!window.BNO_ORG) return; // apka biegacza nie ma panelu organizatora
-    if (window.BnoTajne) { secretTool(box); publishedTool(box); }
+    if (window.BnoTajne) publishedTool(box);
     if (!comps.length) { box.append(mk('p', 'Nie ma jeszcze żadnych zawodów.', 'note')); return; }
     for (const t of comps) {
       const c = mk('div', null, 'orgrow'), info = mk('p', '', 'note'), row = mk('div', null, 'tools');
@@ -395,12 +372,6 @@
           }));
         });
         row.append(sb);
-        if (t.tajne) {
-          const op = mk('button', 'Odkryj mapę dla wszystkich');
-          BnoTajne.isOpen(t.id).then((on) => { op.dataset.on = on ? '1' : ''; op.textContent = on ? 'Ukryj mapę z powrotem' : 'Odkryj mapę dla wszystkich'; });
-          guard(op, async () => { const on = !op.dataset.on; await BnoTajne.setOpen(t.id, on); op.dataset.on = on ? '1' : ''; op.textContent = on ? 'Ukryj mapę z powrotem' : 'Odkryj mapę dla wszystkich'; info.textContent = on ? 'Mapa i trasy są teraz widoczne dla wszystkich (odtwarzanie biegów, trening po zawodach).' : 'Mapa jest znowu ukryta – widzą ją tylko ci, którzy wystartowali.'; });
-          row.append(op);
-        }
       }
       c.append(row, info, liveBox);
       box.append(c);

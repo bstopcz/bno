@@ -357,6 +357,7 @@
       <button id="tabbtn-build" data-tab="build">Budowa tras</button>
       <button id="tabbtn-routes" data-tab="routes">Warianty</button>
       <button id="tabbtn-info" data-tab="info">Założenia</button>
+      <button id="tabbtn-cal" data-tab="cal">Kalendarz</button>
       <button id="tabbtn-live" data-tab="live">Podgląd mapy</button>
       <button id="tabbtn-gen" data-tab="gen" data-ukryta="1" style="display:none" tabindex="-1" aria-hidden="true">Nowe zawody</button>
       <button id="tabbtn-profile" data-tab="profile" data-ukryta="1" style="display:none" tabindex="-1" aria-hidden="true">Profil</button>
@@ -955,6 +956,75 @@
   </details>
 </main>
 
+<main id="tab-cal" hidden>
+  <h2>Kalendarz zawodów</h2>
+  <p class="lead">Terminy imprez na orientację w Polsce i za granicą, zebrane z kalendarzy orienteering.waw.pl i PZOS.
+     Kliknij dzień albo pinezkę na mapie, żeby zobaczyć szczegóły i link do zgłoszeń.</p>
+  <p id="kstatus" class="note"></p>
+  <div id="kbody" hidden>
+    <div id="kfilters">
+      <div id="ktypes"></div>
+      <select id="kscope" aria-label="Zasięg imprezy">
+        <option value="">każdy zasięg</option>
+        <option value="regionalne">regionalne</option>
+        <option value="krajowe">krajowe</option>
+        <option value="zagraniczne">zagraniczne</option>
+      </select>
+      <select id="kregion" aria-label="Województwo"></select>
+      <select id="khome" aria-label="Skąd liczyć odległość"></select>
+      <select id="kkm" aria-label="Największa odległość" disabled>
+        <option value="0">dowolna odległość</option>
+        <option value="30">do 30 km</option>
+        <option value="60">do 60 km</option>
+        <option value="100">do 100 km</option>
+        <option value="200">do 200 km</option>
+        <option value="350">do 350 km</option>
+      </select>
+      <button id="kclear" type="button" hidden>Wyczyść filtry</button>
+    </div>
+    <p id="khomeinfo" class="note"></p>
+    <div id="kview">
+      <button id="kvgrid" type="button">Siatka miesiąca</button>
+      <button id="kvlist" type="button">Najbliższe</button>
+    </div>
+    <details id="kmapbox" open>
+      <summary>Mapa Polski z imprezami</summary>
+      <div id="kmap"></div>
+      <p id="kmapnote" class="note"></p>
+      <div id="kmaplist"></div>
+    </details>
+    <div id="ksoon" hidden></div>
+    <div id="knav">
+      <button id="kprev" type="button" aria-label="Poprzedni miesiąc">‹</button>
+      <h3 id="kmonth"></h3>
+      <button id="ktoday" type="button">Dziś</button>
+      <button id="knext" type="button" aria-label="Następny miesiąc">›</button>
+    </div>
+    <div id="kgrid"></div>
+    <div id="klistbar">
+      <h3 id="klisthead"></h3>
+      <button id="kall" type="button" hidden>Pokaż cały miesiąc</button>
+    </div>
+    <div id="klist"></div>
+    <details class="help">
+      <summary>Skąd są dane i co znaczą oznaczenia</summary>
+      <ul class="note">
+        <li>Listę odświeża raz dziennie automat, który czyta kalendarz orienteering.waw.pl oraz stronę zawodów PZOS.
+            Przy każdej imprezie jest link do źródła – tam są zawsze aktualne informacje.</li>
+        <li><b>Termin zgłoszeń</b> znamy tylko dla zawodów wpisanych do systemu PZOS (czerwony znacznik „zapisy” w siatce).
+            Przy pozostałych jest link „Zgłoszenia” albo strona zawodów, gdzie termin trzeba sprawdzić samemu.</li>
+        <li>Kolory: BnO – bieg na orientację, NBnO – narciarski, RJnO – rowerowa jazda, OP – orientacja precyzyjna,
+            InO – marsze, PMO i RMO – maratony pieszy i rowerowy, Cross – biegi przełajowe i górskie.</li>
+        <li><b>W mojej okolicy:</b> wybierz miasto albo „moja lokalizacja”, a potem największą odległość. Odległość liczona jest
+            w linii prostej do miejsca wskazanego przez organizatora. Imprezy bez podanego miejsca na mapie znikają wtedy z listy.
+            Twoja lokalizacja zostaje w telefonie i nigdzie nie jest wysyłana.</li>
+        <li><b>Najbliższe</b> – zamiast siatki lista wszystkich imprez od dziś, po kolei.</li>
+        <li>Filtry zapamiętują się w tym telefonie.</li>
+      </ul>
+    </details>
+  </div>
+</main>
+
 <main id="tab-gen" hidden>
   <h2>Nowe zawody</h2>
   <p class="lead">Trzy kroki: wgraj pliki z OCAD-a, opisz zawody, opublikuj. Pliki są przeliczane na tym komputerze –
@@ -1110,6 +1180,7 @@
 <script src="mapgen-wzorce.js"></script>
 <script src="mapgen-config.js"></script>
 <script src="mapgen-ui.js"></script>
+<script src="kalendarz.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -22,7 +22,7 @@ NEEDS = {
 PAGES = {
     'biegacz': {
         'out': 'index.html', 'title': 'Internetowy Punkt Kontrolny – BKS Wataha', 'manifest': 'manifest.webmanifest', 'cls': '',
-        'tabs': [('comp', 'Zawody', 1), ('live', 'Na żywo', 1), ('replay', 'Analiza', 1), ('cal', 'Kalendarz', 1),
+        'tabs': [('comp', 'Zawody', 1), ('live', 'Na żywo', 1), ('replay', 'Analiza', 1),
                  ('profile', 'Profil', 0), ('build', 'Ułóż trasę', 0)],
         'foot': '<a href="organizator/">Dla organizatorów</a> · <a href="pracownia/">Pracownia map i tras</a>',
     },
@@ -34,7 +34,7 @@ PAGES = {
     },
     'pracownia': {
         'out': 'pracownia/index.html', 'title': 'BKS Wataha BnO – pracownia map i tras', 'manifest': 'pracownia.webmanifest', 'cls': 'org lab',
-        'tabs': [('mapgen', 'Generator map', 1), ('build', 'Budowa tras', 1), ('routes', 'Warianty', 1), ('info', 'Założenia', 1), ('live', 'Podgląd mapy', 1),
+        'tabs': [('mapgen', 'Generator map', 1), ('build', 'Budowa tras', 1), ('routes', 'Warianty', 1), ('info', 'Założenia', 1), ('cal', 'Kalendarz', 1), ('live', 'Podgląd mapy', 1),
                  ('gen', 'Nowe zawody', 0), ('profile', 'Profil', 0)],
         'foot': '<a href="organizator/">Panel organizatora</a> · <a href="./">Apka biegacza</a>',
     },

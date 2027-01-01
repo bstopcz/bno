@@ -201,6 +201,9 @@
   let leaf = '', lmap = null, lpins = null, lsized = false;
   function loadLeaflet() {
     if (window.L) return Promise.resolve();
+    // w pracowni tę samą bibliotekę wczytuje już generator map – czekamy na nią zamiast pobierać drugi raz
+    const other = document.querySelector('script[src*="leaflet.min.js"]');
+    if (other) return new Promise((resolve, reject) => { other.addEventListener('load', resolve); other.addEventListener('error', () => reject(new Error('brak mapy'))); setTimeout(() => (window.L ? resolve() : reject(new Error('za długo'))), 8000); });
     return new Promise((resolve, reject) => {
       const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = LEAFLET + 'leaflet.min.css'; document.head.append(css);
       const js = document.createElement('script'); js.src = LEAFLET + 'leaflet.min.js';
