@@ -262,10 +262,11 @@
   #kmap .kzoom { position: absolute; top: 6px; right: 6px; display: flex; flex-direction: column; gap: 6px; }
   #kmap .kzoom button { width: 38px; height: 38px; padding: 0; border-radius: 10px; border: 1px solid #5d6b62; background: #141a16; color: #e8efe9; font: 700 20px/1 var(--body, sans-serif); cursor: pointer; }
   #kmap .kzoom button:disabled { opacity: .35; cursor: default; }
-  #kmap .kzoom button:nth-child(4) { font-size: 11px; } #kmap .kzoom button.on { background: #9bd23c; color: #000; border-color: #9bd23c; }
-  #kmap svg.orto { background: #000; border-radius: 10px; } #kmap svg.orto .land { fill: none; stroke: #e8efe9; }
-  #kmap svg.orto .cname { fill: #fff; stroke: #000; stroke-width: 2.5px; paint-order: stroke; vector-effect: non-scaling-stroke; } #kmap svg.orto .city { fill: #fff; }
-  #kmap svg.orto .pin circle { stroke: #fff; stroke-width: 1.5; } #kmap svg.orto .pin.on circle { stroke: #000; stroke-width: 3; }
+  #kmap .kleaf { height: min(70vh, 480px); border-radius: 10px; isolation: isolate; font: inherit; background: #ddd; }
+  #kmap .kpinbox { background: none; border: 0; }
+  #kmap .kpin { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; box-sizing: border-box; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1.5px #1a1a1a, 0 2px 5px rgba(0,0,0,.5); color: #000; font: 700 12px/1 var(--body, sans-serif); }
+  #kmap .kpin.on { border-color: #000; box-shadow: 0 0 0 3px #fff, 0 0 0 5px #000; }
+  #kmap .kleaf a { color: #0645ad; } #kmap .leaflet-bar a { color: #000; }
   #kmap .land { fill: #232b26; stroke: #5d6b62; stroke-width: 1.2; stroke-linejoin: round; }
   #kmap .city { fill: #6d7a72; } #kmap .cname { fill: #8b978f; font: 10px var(--body, sans-serif); }
   #kmap .pin { cursor: pointer; } #kmap .pin circle { stroke: #0e1310; stroke-width: 1.2; } #kmap .pin.on circle { stroke: #fff; stroke-width: 2.5; }

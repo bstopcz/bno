@@ -137,34 +137,16 @@
   const svg = (tag, attrs, text) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs || {}) n.setAttribute(k, attrs[k]); if (text != null) n.textContent = text; return n; };
   // przybliżanie: widok to wycinek mapy (środek + powiększenie); pinezki i napisy trzymają stały rozmiar na ekranie
   let mapPick = null, mapLast = null, zoomCtl = null;
-  const ZMAX = 48;
-  // podkład: ortofotomapa z Geoportalu (GUGiK). Cała Polska to plik w aplikacji (działa offline), dokładniejszy wycinek doczytuje się po przybliżeniu.
-  let orto = true, detail = null, detailWant = '', detailTimer = 0;
-  try { orto = localStorage.getItem('bno-kmap-orto') !== '0'; } catch (e) {}
-  const KX = Math.cos(52 * Math.PI / 180) * K;
-  function wantDetail() {
-    clearTimeout(detailTimer);
-    if (!orto || view.z < 1.5) { detailWant = ''; return; }
-    const w = MAPW / view.z, h = MAPH / view.z, x = view.cx - w / 2, y = view.cy - h / 2, key = [x, y, w].map((v) => v.toFixed(1)).join(',');
-    if (key === detailWant || (detail && detail.key === key)) return;
-    detailWant = key;
-    detailTimer = setTimeout(() => {
-      const pw = 900, ph = Math.round(pw * h / w), bbox = [55.0 - (y + h) / K, 13.9 + x / KX, 55.0 - y / K, 13.9 + (x + w) / KX].map((v) => v.toFixed(5)).join(',');
-      const img = new Image(), href = 'https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolution?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=Raster&STYLES=&FORMAT=image/jpeg&CRS=EPSG:4326&WIDTH=' + pw + '&HEIGHT=' + ph + '&BBOX=' + bbox;
-      img.onload = () => { if (detailWant !== key) return; detail = { key, href, x, y, w, h }; redrawMap(); };
-      img.src = href;
-    }, 600);
-  }
   const view = { z: 1, cx: MAPW / 2, cy: MAPH / 2 };
   function clampView() {
-    view.z = Math.max(1, Math.min(ZMAX, view.z));
+    view.z = Math.max(1, Math.min(12, view.z));
     const w = MAPW / view.z, h = MAPH / view.z;
     view.cx = Math.max(w / 2, Math.min(MAPW - w / 2, view.cx));
     view.cy = Math.max(h / 2, Math.min(MAPH - h / 2, view.cy));
   }
   const viewBox = () => { const w = MAPW / view.z, h = MAPH / view.z; return [view.cx - w / 2, view.cy - h / 2, w, h].map((v) => v.toFixed(2)).join(' '); };
   function zoomMap(f, px, py) { // px, py – punkt mapy, który ma zostać w tym samym miejscu ekranu
-    const z0 = view.z; view.z = Math.max(1, Math.min(ZMAX, z0 * f));
+    const z0 = view.z; view.z = Math.max(1, Math.min(12, z0 * f));
     if (px != null) { const k = z0 / view.z; view.cx = px + (view.cx - px) * k; view.cy = py + (view.cy - py) * k; }
     clampView();
   }
@@ -172,8 +154,7 @@
   function zoomControls() {
     if (zoomCtl) return zoomCtl;
     zoomCtl = el('div', 'kzoom');
-    for (const [txt, lab, fn] of [['+', 'Przybliż', () => zoomMap(1.7)], ['−', 'Oddal', () => zoomMap(1 / 1.7)], ['↺', 'Cała Polska', () => { view.z = 1; clampView(); }],
-      ['foto', 'Ortofotomapa w tle – włącz lub wyłącz', () => { orto = !orto; try { localStorage.setItem('bno-kmap-orto', orto ? '1' : '0'); } catch (e) {} }]]) {
+    for (const [txt, lab, fn] of [['+', 'Przybliż', () => zoomMap(1.7)], ['−', 'Oddal', () => zoomMap(1 / 1.7)], ['↺', 'Cała Polska', () => { view.z = 1; clampView(); }]]) {
       const b = el('button', '', txt); b.type = 'button'; b.title = lab; b.setAttribute('aria-label', lab);
       b.addEventListener('click', () => { fn(); redrawMap(); });
       zoomCtl.append(b);
@@ -214,22 +195,89 @@
     box.addEventListener('dblclick', (ev) => { if (ev.target.closest('.kzoom') || !svgEl()) return; ev.preventDefault(); const m = toMap(ev.clientX, ev.clientY); zoomMap(2, m[0], m[1]); redrawMap(); });
     box.addEventListener('wheel', (ev) => { if (!ev.ctrlKey || !svgEl()) return; ev.preventDefault(); const m = toMap(ev.clientX, ev.clientY); zoomMap(ev.deltaY < 0 ? 1.25 : 0.8, m[0], m[1]); redrawMap(); }, { passive: false });
   }
+  // ---------- mapa z podkładem OpenStreetMap (Leaflet) ----------
+  // Biblioteka i kafelki mapy przychodzą z internetu; gdy się nie da ich wczytać, zostaje prosty zarys Polski rysowany przez renderSvg.
+  const LEAFLET = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/', PLB = [[49.0, 14.1], [54.85, 24.15]];
+  let leaf = '', lmap = null, lpins = null, lsized = false;
+  function loadLeaflet() {
+    if (window.L) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = LEAFLET + 'leaflet.min.css'; document.head.append(css);
+      const js = document.createElement('script'); js.src = LEAFLET + 'leaflet.min.js';
+      js.onload = resolve; js.onerror = () => { js.remove(); reject(new Error('brak mapy')); };
+      document.head.append(js);
+      setTimeout(() => reject(new Error('za długo')), 8000);
+    });
+  }
+  function initLeaflet(box) {
+    const d = el('div', 'kleaf'); box.replaceChildren(d);
+    lmap = L.map(d, { scrollWheelZoom: false, minZoom: 4, maxZoom: 18 });
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(lmap);
+    lmap.attributionControl.setPrefix(false);
+    lpins = L.layerGroup().addTo(lmap);
+    lmap.fitBounds(PLB);
+    const Reset = L.Control.extend({ options: { position: 'topleft' }, onAdd() {
+      const w = L.DomUtil.create('div', 'leaflet-bar'), a = L.DomUtil.create('a', '', w);
+      a.href = '#'; a.textContent = '↺'; a.title = 'Cała Polska'; a.setAttribute('role', 'button'); a.setAttribute('aria-label', 'Cała Polska');
+      L.DomEvent.on(a, 'click', (ev) => { L.DomEvent.stop(ev); lmap.fitBounds(PLB); });
+      L.DomEvent.disableClickPropagation(w);
+      return w;
+    } });
+    lmap.addControl(new Reset());
+    lmap.on('zoomend', () => redrawMap());
+    // kółko myszy przewija stronę, dopóki nie klikniesz mapy; po zjechaniu kursorem z mapy znowu przewija stronę
+    lmap.on('click', () => lmap.scrollWheelZoom.enable());
+    d.addEventListener('mouseleave', () => lmap.scrollWheelZoom.disable());
+    // mapa powstaje czasem w ukrytej zakładce (rozmiar 0) – po pokazaniu trzeba ją przeliczyć i ustawić na Polskę
+    new ResizeObserver(() => { if (!d.clientWidth) return; lmap.invalidateSize(); if (!lsized) { lsized = true; lmap.fitBounds(PLB); } }).observe(d);
+  }
+  function renderLeaflet(events, label) {
+    const here = events.filter((e) => e.lat != null && e.lon != null), groups = new Map();
+    const zf = Math.pow(2, Math.max(0, Math.round(lmap.getZoom()) - 6));
+    for (const e of here) { const k = Math.round(e.lat * 4.5 * zf) + ':' + Math.round(e.lon * 2.9 * zf); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); }
+    lpins.clearLayers();
+    const h = home();
+    if (h) L.circleMarker([h[0], h[1]], { radius: 9, color: '#1a1a1a', weight: 2, fill: false, interactive: false }).addTo(lpins);
+    let picked = null;
+    for (const list of groups.values()) {
+      const lat = list.reduce((a, e) => a + e.lat, 0) / list.length, lon = list.reduce((a, e) => a + e.lon, 0) / list.length;
+      const on = mapPick && list.includes(mapPick);
+      if (on) picked = list;
+      const size = list.length > 1 ? Math.round(Math.min(34, 20 + Math.sqrt(list.length) * 3.5)) : 18;
+      const dot = el('span', 'kpin' + (on ? ' on' : ''), list.length > 1 ? String(list.length) : ''); dot.style.background = color(list[0]);
+      const m = L.marker([lat, lon], { icon: L.divIcon({ className: 'kpinbox', html: dot, iconSize: [size, size] }), zIndexOffset: list.length * 10 + (on ? 5000 : 0),
+        title: list.length === 1 ? list[0].name + ' – ' + list[0].place : list.length + ' imprez: ' + list[0].place });
+      m.on('click', () => { mapPick = on ? null : list[0]; redrawMap(); });
+      m.addTo(lpins);
+    }
+    if (!picked) mapPick = null;
+    const away = events.length - here.length;
+    $('kmapnote').textContent = 'Na mapie: ' + here.length + ' (' + label + ')' + (away ? '; bez podanego miejsca (np. internetowe): ' + away : '') + '. Kliknij pinezkę, żeby zobaczyć imprezy w tym miejscu. Kolor oznacza rodzaj imprezy, liczba – ile imprez jest w jednym miejscu; po przybliżeniu pinezki się rozdzielają. Kółko myszy przybliża po kliknięciu mapy.';
+    const listBox = $('kmaplist'); listBox.replaceChildren();
+    if (picked) for (const e of picked.slice().sort((a, b) => (a.from < b.from ? -1 : 1))) listBox.append(card(e));
+  }
   function renderMap(events, label) {
-    const box = $('kmap'), listBox = $('kmaplist');
+    const box = $('kmap');
     if (!box) return;
-    mapLast = [events, label]; mapGestures(box); clampView();
+    mapLast = [events, label];
+    if (lmap) { renderLeaflet(events, label); return; }
+    if (!leaf) {
+      leaf = 'wait';
+      loadLeaflet().then(() => { if (lmap) return; leaf = 'ok'; initLeaflet(box); redrawMap(); }, () => { if (leaf === 'wait') { leaf = 'fail'; redrawMap(); } });
+    }
+    if (leaf === 'fail') renderSvg(events, label);
+    else $('kmapnote').textContent = 'Wczytuję mapę…';
+  }
+  function renderSvg(events, label) {
+    const box = $('kmap'), listBox = $('kmaplist');
+    mapGestures(box); clampView();
     const u = 1 / view.z, zf = Math.pow(2, Math.round(Math.log2(view.z)));
     const here = events.filter(inPL), groups = new Map();
     // imprezy blisko siebie łączą się w jedną pinezkę z liczbą (ok. 15 km na całej mapie; im większe przybliżenie, tym drobniej)
     for (const e of here) { const k = Math.round(e.lat * 7 * zf) + ':' + Math.round(e.lon * 4.5 * zf); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); }
-    const s = svg('svg', { viewBox: viewBox(), class: orto ? 'orto' : '', role: 'img', 'aria-label': 'Mapa Polski z imprezami: ' + label });
+    const s = svg('svg', { viewBox: viewBox(), role: 'img', 'aria-label': 'Mapa Polski z imprezami: ' + label });
     s.style.touchAction = view.z > 1 ? 'none' : 'pan-y';
     s.style.cursor = view.z > 1 ? 'grab' : '';
-    if (orto) {
-      s.append(svg('image', { href: 'kalendarz-orto.jpg', x: 0, y: 0, width: MAPW, height: (55.0 - 48.85) * K, preserveAspectRatio: 'none' }));
-      if (detail && view.z >= 1.5) s.append(svg('image', { href: detail.href, x: detail.x, y: detail.y, width: detail.w, height: detail.h, preserveAspectRatio: 'none' }));
-      wantDetail();
-    }
     s.append(svg('polygon', { class: 'land', points: PL.map((p) => mx(p[0]).toFixed(1) + ',' + my(p[1]).toFixed(1)).join(' ') }));
     const main = ['Warszawa', 'Gdańsk', 'Kraków', 'Wrocław', 'Poznań', 'Szczecin', 'Białystok', 'Lublin', 'Łódź', 'Rzeszów', 'Olsztyn', 'Katowice'];
     for (const c of (view.z >= 2 ? Object.keys(CITIES) : main)) {
@@ -256,11 +304,10 @@
     }
     if (!picked) mapPick = null;
     const ctl = zoomControls();
-    ctl.children[1].disabled = ctl.children[2].disabled = view.z <= 1; ctl.children[0].disabled = view.z >= ZMAX;
-    ctl.children[3].classList.toggle('on', orto);
+    ctl.children[1].disabled = ctl.children[2].disabled = view.z <= 1; ctl.children[0].disabled = view.z >= 12;
     box.replaceChildren(s, ctl);
     const away = events.length - here.length;
-    $('kmapnote').textContent = 'Na mapie: ' + here.length + ' (' + label + ')' + (away ? '; poza mapą (zagranica, internet albo bez podanego miejsca): ' + away : '') + '. Kliknij pinezkę, żeby zobaczyć imprezy w tym miejscu. Kolor oznacza rodzaj imprezy, liczba – ile imprez jest w jednym miejscu. Przybliżanie: przyciski + i −, dwa palce na telefonie, podwójne kliknięcie albo Ctrl z kółkiem myszy; przybliżoną mapę przesuwasz palcem lub myszą.' + (orto ? ' Podkład: ortofotomapa z Geoportalu (GUGiK); dokładniejsze zdjęcie doczytuje się kilka sekund po przybliżeniu i wymaga internetu.' : '');
+    $('kmapnote').textContent = 'Na mapie: ' + here.length + ' (' + label + ')' + (away ? '; poza mapą (zagranica, internet albo bez podanego miejsca): ' + away : '') + '. Kliknij pinezkę, żeby zobaczyć imprezy w tym miejscu. Kolor oznacza rodzaj imprezy, liczba – ile imprez jest w jednym miejscu. Przybliżanie: przyciski + i −, dwa palce na telefonie, podwójne kliknięcie albo Ctrl z kółkiem myszy; przybliżoną mapę przesuwasz palcem lub myszą.';
     listBox.replaceChildren();
     if (picked) for (const e of picked.slice().sort((a, b) => (a.from < b.from ? -1 : 1))) listBox.append(card(e));
   }
