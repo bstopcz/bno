@@ -137,16 +137,34 @@
   const svg = (tag, attrs, text) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs || {}) n.setAttribute(k, attrs[k]); if (text != null) n.textContent = text; return n; };
   // przybliżanie: widok to wycinek mapy (środek + powiększenie); pinezki i napisy trzymają stały rozmiar na ekranie
   let mapPick = null, mapLast = null, zoomCtl = null;
+  const ZMAX = 48;
+  // podkład: ortofotomapa z Geoportalu (GUGiK). Cała Polska to plik w aplikacji (działa offline), dokładniejszy wycinek doczytuje się po przybliżeniu.
+  let orto = true, detail = null, detailWant = '', detailTimer = 0;
+  try { orto = localStorage.getItem('bno-kmap-orto') !== '0'; } catch (e) {}
+  const KX = Math.cos(52 * Math.PI / 180) * K;
+  function wantDetail() {
+    clearTimeout(detailTimer);
+    if (!orto || view.z < 1.5) { detailWant = ''; return; }
+    const w = MAPW / view.z, h = MAPH / view.z, x = view.cx - w / 2, y = view.cy - h / 2, key = [x, y, w].map((v) => v.toFixed(1)).join(',');
+    if (key === detailWant || (detail && detail.key === key)) return;
+    detailWant = key;
+    detailTimer = setTimeout(() => {
+      const pw = 900, ph = Math.round(pw * h / w), bbox = [55.0 - (y + h) / K, 13.9 + x / KX, 55.0 - y / K, 13.9 + (x + w) / KX].map((v) => v.toFixed(5)).join(',');
+      const img = new Image(), href = 'https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolution?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=Raster&STYLES=&FORMAT=image/jpeg&CRS=EPSG:4326&WIDTH=' + pw + '&HEIGHT=' + ph + '&BBOX=' + bbox;
+      img.onload = () => { if (detailWant !== key) return; detail = { key, href, x, y, w, h }; redrawMap(); };
+      img.src = href;
+    }, 600);
+  }
   const view = { z: 1, cx: MAPW / 2, cy: MAPH / 2 };
   function clampView() {
-    view.z = Math.max(1, Math.min(12, view.z));
+    view.z = Math.max(1, Math.min(ZMAX, view.z));
     const w = MAPW / view.z, h = MAPH / view.z;
     view.cx = Math.max(w / 2, Math.min(MAPW - w / 2, view.cx));
     view.cy = Math.max(h / 2, Math.min(MAPH - h / 2, view.cy));
   }
   const viewBox = () => { const w = MAPW / view.z, h = MAPH / view.z; return [view.cx - w / 2, view.cy - h / 2, w, h].map((v) => v.toFixed(2)).join(' '); };
   function zoomMap(f, px, py) { // px, py – punkt mapy, który ma zostać w tym samym miejscu ekranu
-    const z0 = view.z; view.z = Math.max(1, Math.min(12, z0 * f));
+    const z0 = view.z; view.z = Math.max(1, Math.min(ZMAX, z0 * f));
     if (px != null) { const k = z0 / view.z; view.cx = px + (view.cx - px) * k; view.cy = py + (view.cy - py) * k; }
     clampView();
   }
@@ -154,7 +172,8 @@
   function zoomControls() {
     if (zoomCtl) return zoomCtl;
     zoomCtl = el('div', 'kzoom');
-    for (const [txt, lab, fn] of [['+', 'Przybliż', () => zoomMap(1.7)], ['−', 'Oddal', () => zoomMap(1 / 1.7)], ['↺', 'Cała Polska', () => { view.z = 1; clampView(); }]]) {
+    for (const [txt, lab, fn] of [['+', 'Przybliż', () => zoomMap(1.7)], ['−', 'Oddal', () => zoomMap(1 / 1.7)], ['↺', 'Cała Polska', () => { view.z = 1; clampView(); }],
+      ['foto', 'Ortofotomapa w tle – włącz lub wyłącz', () => { orto = !orto; try { localStorage.setItem('bno-kmap-orto', orto ? '1' : '0'); } catch (e) {} }]]) {
       const b = el('button', '', txt); b.type = 'button'; b.title = lab; b.setAttribute('aria-label', lab);
       b.addEventListener('click', () => { fn(); redrawMap(); });
       zoomCtl.append(b);
@@ -203,9 +222,14 @@
     const here = events.filter(inPL), groups = new Map();
     // imprezy blisko siebie łączą się w jedną pinezkę z liczbą (ok. 15 km na całej mapie; im większe przybliżenie, tym drobniej)
     for (const e of here) { const k = Math.round(e.lat * 7 * zf) + ':' + Math.round(e.lon * 4.5 * zf); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); }
-    const s = svg('svg', { viewBox: viewBox(), role: 'img', 'aria-label': 'Mapa Polski z imprezami: ' + label });
+    const s = svg('svg', { viewBox: viewBox(), class: orto ? 'orto' : '', role: 'img', 'aria-label': 'Mapa Polski z imprezami: ' + label });
     s.style.touchAction = view.z > 1 ? 'none' : 'pan-y';
     s.style.cursor = view.z > 1 ? 'grab' : '';
+    if (orto) {
+      s.append(svg('image', { href: 'kalendarz-orto.jpg', x: 0, y: 0, width: MAPW, height: (55.0 - 48.85) * K, preserveAspectRatio: 'none' }));
+      if (detail && view.z >= 1.5) s.append(svg('image', { href: detail.href, x: detail.x, y: detail.y, width: detail.w, height: detail.h, preserveAspectRatio: 'none' }));
+      wantDetail();
+    }
     s.append(svg('polygon', { class: 'land', points: PL.map((p) => mx(p[0]).toFixed(1) + ',' + my(p[1]).toFixed(1)).join(' ') }));
     const main = ['Warszawa', 'Gdańsk', 'Kraków', 'Wrocław', 'Poznań', 'Szczecin', 'Białystok', 'Lublin', 'Łódź', 'Rzeszów', 'Olsztyn', 'Katowice'];
     for (const c of (view.z >= 2 ? Object.keys(CITIES) : main)) {
@@ -232,10 +256,11 @@
     }
     if (!picked) mapPick = null;
     const ctl = zoomControls();
-    ctl.children[1].disabled = ctl.children[2].disabled = view.z <= 1; ctl.children[0].disabled = view.z >= 12;
+    ctl.children[1].disabled = ctl.children[2].disabled = view.z <= 1; ctl.children[0].disabled = view.z >= ZMAX;
+    ctl.children[3].classList.toggle('on', orto);
     box.replaceChildren(s, ctl);
     const away = events.length - here.length;
-    $('kmapnote').textContent = 'Na mapie: ' + here.length + ' (' + label + ')' + (away ? '; poza mapą (zagranica, internet albo bez podanego miejsca): ' + away : '') + '. Kliknij pinezkę, żeby zobaczyć imprezy w tym miejscu. Kolor oznacza rodzaj imprezy, liczba – ile imprez jest w jednym miejscu. Przybliżanie: przyciski + i −, dwa palce na telefonie, podwójne kliknięcie albo Ctrl z kółkiem myszy; przybliżoną mapę przesuwasz palcem lub myszą.';
+    $('kmapnote').textContent = 'Na mapie: ' + here.length + ' (' + label + ')' + (away ? '; poza mapą (zagranica, internet albo bez podanego miejsca): ' + away : '') + '. Kliknij pinezkę, żeby zobaczyć imprezy w tym miejscu. Kolor oznacza rodzaj imprezy, liczba – ile imprez jest w jednym miejscu. Przybliżanie: przyciski + i −, dwa palce na telefonie, podwójne kliknięcie albo Ctrl z kółkiem myszy; przybliżoną mapę przesuwasz palcem lub myszą.' + (orto ? ' Podkład: ortofotomapa z Geoportalu (GUGiK); dokładniejsze zdjęcie doczytuje się kilka sekund po przybliżeniu i wymaga internetu.' : '');
     listBox.replaceChildren();
     if (picked) for (const e of picked.slice().sort((a, b) => (a.from < b.from ? -1 : 1))) listBox.append(card(e));
   }
