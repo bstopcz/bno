@@ -13,7 +13,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # skrypt -> zakładki, bez których nie działa (skrypt trafia na stronę tylko wtedy, gdy ma wszystkie)
 NEEDS = {
-    'info.js': ['info'], 'app.js': ['routes'], 'treningi.js': ['open', 'comp'], 'budowa-ui.js': ['build'], 'budowa.js': ['build'],
+    'info.js': ['info'], 'app.js': ['routes'], 'treningi.js': ['comp'], 'druk.js': ['comp'], 'budowa-ui.js': ['build'], 'budowa.js': ['build'],
     'gen.js': ['gen'], 'mapgen.js': ['mapgen'], 'mapgen-wzorce.js': ['mapgen'], 'mapgen-config.js': ['mapgen'], 'mapgen-ui.js': ['mapgen'],
     'kalendarz.js': ['cal'], 'analiza.js': ['replay'], 'odtwarzacz.js': ['comp'], 'organizator.js': ['comp'],
 }
@@ -22,13 +22,13 @@ NEEDS = {
 PAGES = {
     'biegacz': {
         'out': 'index.html', 'title': 'Internetowy Punkt Kontrolny – BKS Wataha', 'manifest': 'manifest.webmanifest', 'cls': '',
-        'tabs': [('open', 'Treningi', 1), ('comp', 'Zawody', 1), ('live', 'Na żywo', 1), ('replay', 'Analiza', 1), ('cal', 'Kalendarz', 1),
+        'tabs': [('comp', 'Zawody', 1), ('live', 'Na żywo', 1), ('replay', 'Analiza', 1), ('cal', 'Kalendarz', 1),
                  ('profile', 'Profil', 0), ('build', 'Ułóż trasę', 0)],
         'foot': '<a href="organizator/">Dla organizatorów</a> · <a href="pracownia/">Pracownia map i tras</a>',
     },
     'organizator': {
         'out': 'organizator/index.html', 'title': 'BKS Wataha BnO – organizator', 'manifest': 'organizator.webmanifest', 'cls': 'org',
-        'tabs': [('comp', 'Zawody', 1), ('open', 'Treningi', 1), ('gen', 'Publikacja', 1), ('live', 'Podgląd mapy', 1), ('help', 'Instrukcja', 1),
+        'tabs': [('comp', 'Zawody', 1), ('gen', 'Publikacja', 1), ('live', 'Podgląd mapy', 1), ('help', 'Instrukcja', 1),
                  ('profile', 'Profil', 0)],
         'foot': '<a href="./">Apka biegacza</a> · <a href="pracownia/">Pracownia map i tras</a>',
     },

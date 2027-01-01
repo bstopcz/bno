@@ -106,9 +106,77 @@
     c.append(box);
   }
 
+  // Mapa do druku: kto woli biec z kartką, drukuje mapę z wybraną trasą przed startem (to narzędzie treningowe, nie zawody o medale).
+  function printing(c, t) {
+    if (!window.BnoDruk) return;
+    const row = el('div', 'tools'), pnote = el('p', 'note', '');
+    const list = Array.isArray(t.trasy) && t.trasy.length ? t.trasy.map((k, i) => [i, 'Mapa do druku: ' + k.nazwa]) : [[-1, 'Mapa do druku (PDF)']];
+    for (const [i, label] of list) {
+      const b = el('button', null, label);
+      b.addEventListener('click', async () => {
+        b.disabled = true; pnote.textContent = 'Przygotowuję PDF…';
+        try {
+          const { blob, name } = await BnoDruk.pdf(t, i);
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob); a.download = name.replace(/[^\w\-ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]+/g, '_') + '.pdf'; a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+          pnote.textContent = 'PDF pobrany. Drukuj w rozmiarze rzeczywistym (100%, bez dopasowania do strony), żeby skala się zgadzała.';
+        } catch (err) {
+          pnote.textContent = err.denied ? 'Organizator ukrył mapę tych zawodów do startu, więc nie da się jej wcześniej wydrukować.' : 'Nie udało się przygotować mapy do druku. ' + (err.offline ? 'Sprawdź połączenie z internetem.' : err.message || '');
+        }
+        b.disabled = false;
+      });
+      row.append(b);
+    }
+    c.append(row, pnote);
+  }
+
+  // Mapa z pinezkami startów (OpenStreetMap). Kliknięcie pinezki przewija do karty zawodów.
+  const LEAFLET = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/';
+  let lmap = null, lpins = null, lwait = null, lfit = '';
+  function loadLeaflet() {
+    if (window.L) return Promise.resolve();
+    if (lwait) return lwait;
+    lwait = new Promise((resolve, reject) => {
+      const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = LEAFLET + 'leaflet.min.css'; document.head.append(css);
+      const js = document.createElement('script'); js.src = LEAFLET + 'leaflet.min.js';
+      js.onload = resolve; js.onerror = () => { js.remove(); lwait = null; reject(new Error('brak mapy')); };
+      document.head.append(js);
+    });
+    return lwait;
+  }
+  function pins(list, pick) {
+    const mbox = document.getElementById('cmap');
+    const here = list.filter((t) => t.dojazd && isFinite(t.dojazd.lat) && isFinite(t.dojazd.lon));
+    if (!mbox || !here.length) return;
+    loadLeaflet().then(() => {
+      if (!lmap) {
+        const d = el('div', 'kleaf'); mbox.replaceChildren(d);
+        lmap = L.map(d, { scrollWheelZoom: false });
+        lmap.attributionControl.setPrefix(false);
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(lmap);
+        lpins = L.layerGroup().addTo(lmap);
+        lmap.on('click', () => lmap.scrollWheelZoom.enable());
+        d.addEventListener('mouseleave', () => lmap.scrollWheelZoom.disable());
+        new ResizeObserver(() => { if (d.clientWidth) { lmap.invalidateSize(); if (lfit) fitAll(); } }).observe(d);
+      }
+      lpins.clearLayers();
+      for (const t of here) {
+        const ic = el('span', 'startpin' + (isComp(t) ? '' : ' plain'));
+        const m = L.marker([t.dojazd.lat, t.dojazd.lon], { icon: L.divIcon({ className: 'kpinbox', html: ic, iconSize: [30, 30], iconAnchor: [15, 17] }), title: t.nazwa || '' });
+        m.bindTooltip(t.nazwa || '', { direction: 'top', offset: [0, -14] });
+        m.on('click', () => pick(t));
+        m.addTo(lpins);
+      }
+      const sig = here.map((t) => t.id).join('|');
+      if (sig !== lfit) { lfit = sig; fitAll(); }
+    }).catch(() => { /* bez internetu zostaje sama lista */ });
+    function fitAll() { const b = L.latLngBounds(here.map((t) => [t.dojazd.lat, t.dojazd.lon])); if (lmap.getSize().x) lmap.fitBounds(b.pad(0.3), { maxZoom: 13 }); }
+  }
+
   function card(t) {
     const c = el('article', 'card');
-    if (isComp(t)) c.id = 'zaw-' + t.id;
+    c.id = 'zaw-' + t.id;
     c.append(el('h3', null, t.nazwa || 'Trening bez nazwy'));
     const facts = [];
     if (t.skala) facts.push('skala 1:' + String(t.skala).replace(/\B(?=(\d{3})+(?!\d))/g, ' '));
@@ -116,6 +184,8 @@
     facts.push(t.rodzaj === 'sprint' ? 'sprint' : 'mapa leśna');
     c.append(el('p', 'facts', facts.join(' · ')));
     if (t.opis) c.append(el('p', null, t.opis));
+    if (Array.isArray(t.trasy) && t.trasy.length) c.append(el('p', 'facts', (t.trasy.length > 1 ? 'Trasy do wyboru: ' : 'Trasa: ') + t.trasy.map((k) => k.nazwa + (k.ile ? ' (' + k.ile + ' PK)' : '')).join(', ')));
+    else if (!box) c.insertBefore(el('span', 'badge ended', 'Sama mapa – bez trasy i pomiaru czasu'), c.firstChild);
 
     const where = el('div', 'where');
     where.append(el('b', null, 'Gdzie to jest'));
@@ -139,6 +209,7 @@
       c.append(open);
     }
     if (zw) results(c, t);
+    printing(c, t);
     // mapę można zapisać w telefonie wcześniej (w domu, na Wi-Fi), żeby w lesie działała bez zasięgu
     const files = [t.plik, t.siatka].filter(Boolean);
     if (t.zdalne && !t.tajne) { // mapa z bazy: zapis w telefonie to jej pobranie do pamięci apki
@@ -169,8 +240,11 @@
       // a świeża lista z bazy dochodzi, gdy przyjdzie – słaby zasięg nie blokuje kart ani powrotu do biegu
       let ok = [], comps = [], cycles = new Map(), linked = '';
       const draw = () => {
-        box.replaceChildren(...ok.filter((t) => !isComp(t)).map(card));
-        cbox.replaceChildren(...[...cycles].map(([name, list]) => BnoOrg.cycleCard(name, list)), ...comps.map(card));
+        // wszystko jest w jednej zakładce „Zawody”: najpierw zawody z trasami, na końcu same mapy (strony testowe mają jeszcze osobną listę treningów)
+        const plain = ok.filter((t) => !isComp(t));
+        if (box) box.replaceChildren(...plain.map(card));
+        cbox.replaceChildren(...[...cycles].map(([name, list]) => BnoOrg.cycleCard(name, list)), ...comps.map(card), ...(box ? [] : plain.map(card)));
+        pins(ok, (t) => { const c = document.getElementById('zaw-' + t.id); if (!c) return; for (const o of cbox.querySelectorAll('.card.linked')) o.classList.remove('linked'); linked = t.id; c.classList.add('linked'); c.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
         const mark = linked && document.getElementById('zaw-' + linked);
         if (mark) mark.classList.add('linked'); // karta z linku zostaje podświetlona po każdym przerysowaniu
       };
@@ -181,8 +255,8 @@
         for (const t of comps) if (t.cykl) cycles.set(t.cykl, (cycles.get(t.cykl) || []).concat([t]));
         draw();
         BnoOrg.panel(document.getElementById('korgbox'), comps);
-        note.textContent = ok.some((t) => !isComp(t)) ? '' : 'Nie ma jeszcze żadnego treningu. Wróć tu później albo wczytaj własną mapę w zakładce „Na żywo”.';
-        cnote.textContent = ok.some(isComp) ? '' : 'Nie ma teraz żadnych zawodów. Zajrzyj tu później.';
+        if (note) note.textContent = ok.some((t) => !isComp(t)) ? '' : 'Nie ma jeszcze żadnego treningu. Wróć tu później albo wczytaj własną mapę w zakładce „Na żywo”.';
+        cnote.textContent = ok.some(isComp) || (!box && ok.length) ? '' : 'Nie ma teraz żadnych zawodów. Zajrzyj tu później.';
         // link do konkretnych zawodów (…#zawody=identyfikator): otwiera zakładkę Zawody i przewija do karty
         const want = /[#&]zawody=([^&]+)/.exec(location.hash);
         if (want && !linked) {
@@ -206,7 +280,7 @@
       if (window.BnoKonto) { let uid = BnoKonto.user() ? BnoKonto.user().uid : null; BnoKonto.onChange((u) => { const now = u ? u.uid : null; if (now !== uid) { uid = now; draw(); } }); } // po zalogowaniu karta zawodów pokazuje zgłoszenie
     })
     .catch(() => {
-      note.textContent = 'Nie udało się pobrać listy treningów. Sprawdź połączenie z internetem i odśwież stronę.';
+      if (note) note.textContent = 'Nie udało się pobrać listy treningów. Sprawdź połączenie z internetem i odśwież stronę.';
       cnote.textContent = 'Nie udało się pobrać listy zawodów. Sprawdź połączenie z internetem i odśwież stronę.';
     });
 })();
