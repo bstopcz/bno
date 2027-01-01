@@ -99,14 +99,59 @@
       }
     });
     g.restore();
+    // tabelka punktów (numer, kod, długość odcinka) i strzałka północy – w rogach mapy najdalszych od trasy
+    const corners = [[0, 0], [1, 0], [0, 1], [1, 1]];
+    const free = (w, h, skip) => { // róg, w którym prostokąt w×h zasłania najmniej trasy
+      let best = null, score = -1;
+      for (const [cx, cy] of corners) {
+        if (skip && skip[0] === cx && skip[1] === cy) continue;
+        const x = cx ? dx + dw - w - mm : dx + mm, y = cy ? dy + dh - h - mm : dy + mm;
+        const s = P.length ? Math.min(...P.map((q) => Math.hypot(Math.max(x - q.x, 0, q.x - x - w), Math.max(y - q.y, 0, q.y - y - h)))) : 1;
+        if (s > score) { score = s; best = { x, y, c: [cx, cy] }; }
+      }
+      return best;
+    };
+    let used = null;
+    if (P.length > 1) {
+      const rows = P.map((q, i) => ({ lp: q.typ === 'start' ? 'S' : q.typ === 'meta' ? 'M' : '', kod: q.kod || '', m: i ? Math.hypot(pts[i].px - pts[i - 1].px, pts[i].py - pts[i - 1].py) * mpp : 0 }));
+      let n = 0; for (const r of rows) if (!r.lp) r.lp = String(++n);
+      const total = rows.reduce((a, r) => a + r.m, 0);
+      const rh = Math.min(4.6, 0.62 * ah / (rows.length + 1)) * mm, cw = [8, 11, 15].map((v) => v * mm), tw = cw[0] + cw[1] + cw[2], th = rh * (rows.length + 1);
+      const at = free(tw, th); used = at.c;
+      g.fillStyle = 'rgba(255,255,255,0.93)'; g.fillRect(at.x, at.y, tw, th);
+      g.strokeStyle = '#000'; g.lineWidth = 0.2 * mm; g.strokeRect(at.x, at.y, tw, th);
+      g.fillStyle = '#000'; g.textBaseline = 'middle';
+      g.font = `bold ${(rh * 0.6).toFixed(1)}px sans-serif`; g.textAlign = 'center';
+      g.fillText((total / 1000).toFixed(2).replace('.', ',') + ' km · ' + n + ' PK', at.x + tw / 2, at.y + rh / 2);
+      rows.forEach((r, i) => {
+        const y = at.y + rh * (i + 1);
+        g.lineWidth = (i % 3 === 0 ? 0.3 : 0.12) * mm; g.beginPath(); g.moveTo(at.x, y); g.lineTo(at.x + tw, y); g.stroke();
+        g.font = `bold ${(rh * 0.62).toFixed(1)}px sans-serif`; g.textAlign = 'center'; g.fillText(r.lp, at.x + cw[0] / 2, y + rh / 2);
+        g.font = `${(rh * 0.62).toFixed(1)}px sans-serif`; g.fillText(r.kod, at.x + cw[0] + cw[1] / 2, y + rh / 2);
+        g.textAlign = 'right'; if (i) g.fillText(Math.round(r.m) + ' m', at.x + tw - 1.2 * mm, y + rh / 2);
+      });
+      g.lineWidth = 0.12 * mm; for (const x of [at.x + cw[0], at.x + cw[0] + cw[1]]) { g.beginPath(); g.moveTo(x, at.y + rh); g.lineTo(x, at.y + th); g.stroke(); }
+    }
+    { // północ: kierunek z kalibracji (mapa nie musi być ułożona północą do góry)
+      const cal = full.kalibracja; let a = null, b = null, far = 0;
+      for (let i = 0; i < cal.length; i++) for (let j = i + 1; j < cal.length; j++) { const d = Math.hypot(cal[i].px - cal[j].px, cal[i].py - cal[j].py); if (d > far) { far = d; a = cal[i]; b = cal[j]; } }
+      const east = rad(b.lon - a.lon) * Math.cos(rad((a.lat + b.lat) / 2)), north = rad(b.lat - a.lat);
+      const rot = Math.atan2(b.py - a.py, b.px - a.px) - Math.atan2(-north, east); // obrót mapy względem układu „wschód w prawo, północ w górę”
+      const s = 14 * mm, at = free(s, s, used), cx = at.x + s / 2, cy = at.y + s / 2;
+      g.fillStyle = 'rgba(255,255,255,0.93)'; g.beginPath(); g.arc(cx, cy, s / 2, 0, 7); g.fill();
+      g.save(); g.translate(cx, cy); g.rotate(rot);
+      g.strokeStyle = '#000'; g.fillStyle = '#000'; g.lineWidth = 0.4 * mm;
+      g.beginPath(); g.moveTo(0, s * 0.36); g.lineTo(0, -s * 0.2); g.stroke();
+      g.beginPath(); g.moveTo(0, -s * 0.42); g.lineTo(-s * 0.1, -s * 0.16); g.lineTo(s * 0.1, -s * 0.16); g.closePath(); g.fill();
+      g.font = `bold ${Math.round(3.4 * mm)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('N', s * 0.22, s * 0.16);
+      g.restore();
+    }
     // podpis
     const ty = oy + ah * mm + 6 * mm, name = (t.nazwa || 'Mapa') + (course ? ' – ' + course.nazwa : '');
     g.fillStyle = '#000'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
     g.font = `bold ${Math.round(4.2 * mm)}px sans-serif`; g.fillText(name, M * mm, ty);
     g.font = `${Math.round(3 * mm)}px sans-serif`;
     g.fillText('skala 1:' + String(scale).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (scale > base ? ' (mapa pomniejszona, żeby trasa zmieściła się na kartce)' : '') + ' · drukuj w rozmiarze rzeczywistym (100%) · Internetowy Punkt Kontrolny – BKS Wataha', M * mm, ty + 5 * mm);
-    const codes = P.filter((p) => p.typ !== 'start' && p.typ !== 'meta' && p.kod).map((p, i) => (i + 1) + ' (' + p.kod + ')');
-    if (codes.length) { g.font = `${Math.round(2.6 * mm)}px sans-serif`; let line = 'Kody punktów: ' + codes.join('  '); while (g.measureText(line).width > aw * mm && line.length > 10) line = line.slice(0, -2); g.fillText(line, M * mm, ty + 9.5 * mm); }
     return { canvas: c, pageW: PW, pageH: PH, scale, name };
   }
   async function pdf(t, idx) {
