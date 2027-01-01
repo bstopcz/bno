@@ -62,14 +62,21 @@
     const sig = a.plik.length + ':' + a.plik.slice(-40) + JSON.stringify(a.trasy);
     if (sig === prevSig) return;
     prevSig = sig;
+    const extra = [], st = BnoLive.state(), mkp = (text) => { const e = document.createElement('p'); e.textContent = text; e.className = 'status'; return e; };
+    if (st.own && st.own.length) extra.push(mkp('Uwaga: ' + (st.own.length === 1 ? 'trasa ' : 'trasy ') + st.own.join(', ') + ' nie pochodz' + (st.own.length === 1 ? 'i' : 'ą') + ' z pliku – zostały ułożone wcześniej w pracowni na tej mapie i są zapamiętane w tej przeglądarce. Trafią do zawodów; jeśli to próby, dołącz właściwy plik tras.'));
+    if (st.lost) extra.push(mkp('Uwaga: ' + st.lost + ' punktów z pliku tras leży poza obrazem mapy i zostało pominiętych. Sprawdź w tabelce liczbę punktów oraz start i metę.'));
+    draw(a, box, extra);
+  }
+  // Tabelka tras i mapa z trasami: dla plików wczytanych teraz i dla szkicu z konta (a: { plik: adres obrazu, kalibracja, trasy }).
+  function draw(a, box, extra) {
     const rad = (d) => d * Math.PI / 180, k0 = a.kalibracja[0], k1 = a.kalibracja[1];
     const mpp = Math.hypot(rad(k1.lon - k0.lon) * Math.cos(rad(k0.lat)), rad(k1.lat - k0.lat)) * 6371000 / Math.hypot(k1.px - k0.px, k1.py - k0.py);
     const mk = (tag, text) => { const e = document.createElement(tag); if (text != null) e.textContent = text; return e; };
     const table = mk('table'), head = mk('tr');
     for (const h of ['Trasa', 'Długość po kresce', 'Punkty', 'Start', 'Meta']) head.append(mk('th', h));
     table.append(head);
-    a.trasy.forEach((c, i) => {
-      const p = c.punkty, len = p.reduce((s, q, j) => s + (j ? Math.hypot(q.px - p[j - 1].px, q.py - p[j - 1].py) * mpp : 0), 0);
+    (a.trasy || []).forEach((c, i) => {
+      const p = c.punkty || [], len = p.reduce((s, q, j) => s + (j ? Math.hypot(q.px - p[j - 1].px, q.py - p[j - 1].py) * mpp : 0), 0);
       const tr = mk('tr'), name = mk('td'), dot = mk('i');
       dot.style.background = COLORS[i % COLORS.length]; name.append(dot, c.nazwa);
       tr.append(name, mk('td', (len / 1000).toFixed(2).replace('.', ',') + ' km'), mk('td', String(p.filter((q) => q.typ === 'punkt').length)),
@@ -78,8 +85,8 @@
     });
     const c = document.createElement('canvas'), im = new Image();
     im.onload = () => {
-      const f = Math.min(1, 1100 / a.W);
-      c.width = Math.round(a.W * f); c.height = Math.round(a.H * f);
+      const W = a.W || im.naturalWidth, H = a.H || im.naturalHeight, f = Math.min(1, 1100 / W);
+      c.width = Math.round(W * f); c.height = Math.round(H * f);
       const x = c.getContext('2d');
       x.drawImage(im, 0, 0, c.width, c.height);
       const R = Math.max(5, Math.min(11, 12 / mpp * f)); // kółko ok. 12 m w terenie, ale czytelne także na dużych mapach
@@ -97,12 +104,9 @@
     };
     im.onerror = () => { c.replaceWith(mk('p', 'Nie udało się narysować podglądu mapy (obraz jest za duży albo uszkodzony). Sprawdź mapę przyciskiem „Zobacz mapę z trasami”.')); };
     im.src = a.plik;
-    const extra = [], st = BnoLive.state();
-    if (st.own && st.own.length) extra.push(mk('p', 'Uwaga: ' + (st.own.length === 1 ? 'trasa ' : 'trasy ') + st.own.join(', ') + ' nie pochodz' + (st.own.length === 1 ? 'i' : 'ą') + ' z pliku – zostały ułożone wcześniej w pracowni na tej mapie i są zapamiętane w tej przeglądarce. Trafią do zawodów; jeśli to próby, dołącz właściwy plik tras.'));
-    if (st.lost) extra.push(mk('p', 'Uwaga: ' + st.lost + ' punktów z pliku tras leży poza obrazem mapy i zostało pominiętych. Sprawdź w tabelce liczbę punktów oraz start i metę.'));
-    for (const e of extra) e.className = 'status';
-    box.replaceChildren(...(a.trasy.length ? [table] : []), ...extra, c);
+    box.replaceChildren(...((a.trasy || []).length ? [table] : []), ...(extra || []), c);
   }
+  window.BnoGen = { draw };
   window.addEventListener('bno-courses', showLoaded);
   $('tabbtn-gen').addEventListener('click', showLoaded);
 
@@ -213,7 +217,7 @@
     const box = $('gkonto');
     if (!box) return;
     const u = window.BnoKonto && BnoKonto.user();
-    const lock = (off) => { for (const id of ['gpub', 'gswap']) if ($(id)) $(id).disabled = off; };
+    const lock = (off) => { for (const id of ['gpub', 'gswap', 'gdraft']) if ($(id)) $(id).disabled = off; };
     if (!u) { canPublish = false; lock(true); box.className = 'status'; box.textContent = 'Nie jesteś zalogowany. Pliki możesz wczytać i obejrzeć, ale do publikacji zaloguj się kontem organizatora (przycisk u góry strony).'; return; }
     box.className = 'note'; box.textContent = 'Sprawdzam uprawnienia konta…';
     BnoTajne.isOrg().then((yes) => {
@@ -221,7 +225,8 @@
       canPublish = yes; lock(!yes);
       box.className = yes ? 'note' : 'status';
       box.textContent = yes ? 'Zalogowany jako ' + (u.name || u.email || 'organizator') + ' – konto ma uprawnienia organizatora.'
-        : 'Konto ' + (u.name || u.email || '') + ' nie ma uprawnień organizatora, więc publikacja się nie uda. Przekaż administratorowi bazy identyfikator konta: ' + u.uid;
+        : 'Konto ' + (u.name || u.email || '') + ' nie ma jeszcze uprawnień organizatora, więc publikacja i szkice nie zadziałają. Poproś o konto organizatora poniżej.';
+      if ($('gprosba') && window.BnoOrg && BnoOrg.askBox) { if (yes) $('gprosba').replaceChildren(); else BnoOrg.askBox($('gprosba')); }
     });
   }
   if (window.BnoKonto && window.BnoTajne && $('gkonto')) { BnoKonto.onChange(account); $('tabbtn-gen').addEventListener('click', account); account(); }
@@ -251,6 +256,27 @@
     } catch (err) {
       out.value = err && err.denied ? 'Baza odmówiła zapisu. Publikować może tylko konto organizatora (wpisane w bazie w gałęzi „organizatorzy”).' : 'Nie udało się opublikować: ' + (err && err.message);
     }
+    btn.disabled = false;
+  });
+
+  // Szkic: te same pliki i kontrole co publikacja, ale zawody trafiają na konto organizatora, nie na listę. Opublikujesz je później z panelu.
+  if ($('gdraft')) $('gdraft').addEventListener('click', async () => {
+    const meta = formMeta(), out = $('gout'), btn = $('gdraft');
+    if (!meta) return;
+    out.hidden = false;
+    if (!window.BnoKonto || !BnoKonto.user()) { out.value = 'Zaloguj się kontem organizatora (przycisk u góry strony), żeby zapisać szkic.'; return; }
+    btn.disabled = true; if ($('gdone')) $('gdone').hidden = true;
+    try {
+      out.value = 'Przygotowuję pliki…';
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      const pack = await packFit(meta);
+      const blob = async (suffix) => { const f = pack.files.find((x) => x.name.endsWith(suffix)); return f ? (await fetch(f.url)).blob() : null; };
+      const r = await BnoTajne.draftSave(pack.entry, await blob('.jpg'), await blob('.siatka.png'), (text) => { out.value = text; });
+      const warn = courseWarnings();
+      out.value = (r.replaced ? 'Zastąpiono wcześniejszy szkic o tej nazwie: ' : 'Zapisano szkic: ') + r.entry.nazwa + '.\nSzkic jest na Twoim koncie – zobaczysz go po zalogowaniu na każdym urządzeniu. Zawodnicy go nie widzą.\nPodgląd, poprawki i publikacja: Zawody → Dla organizatora → Moje szkice.'
+        + (warn.length ? '\nUWAGA: ' + warn.join('; ') + '.' : '');
+      window.dispatchEvent(new Event('bno-szkice'));
+    } catch (err) { out.value = 'Nie udało się zapisać szkicu: ' + (err && err.message); }
     btn.disabled = false;
   });
 

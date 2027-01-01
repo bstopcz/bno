@@ -190,14 +190,9 @@
     delete entryPub.siatka; delete entryPub.obiekty; delete entryPub.rogi;
     return { id: e.id, secret, entry: entryPub, pubImg, pub: [[pubName, pubImg], [e.id + '.json', new Blob([JSON.stringify(entryPub)], { type: 'application/json' })]] };
   }
-  // Publikacja z zakładki „Publikacja”: zawody albo sama mapa, zawsze z jawną mapą. say: komunikaty o postępie.
-  let pendingPub = ''; // identyfikator publikacji przerwanej w tej wizycie: ponowne kliknięcie ją dokańcza
-  const twice = async (fn) => { try { return await fn(); } catch (err) { if (err && err.denied) throw err; await new Promise((res) => setTimeout(res, 1500)); return fn(); } }; // jedna ponowna próba przy zerwanym łączu
-  async function publish(e, img, grid, say) {
-    let id = safe(e.id);
-    const resume = pendingPub === id;
-    const taken = 'Pozycja o tej nazwie jest już opublikowana. Zmień nazwę albo usuń starą w panelu organizatora (Zawody → Dla organizatora).';
-    if (!resume && await call(`lista/${id}`, 'GET', null, false)) throw new Error(taken);
+  // Wolny identyfikator dla nowej pozycji: nazwa nie może być zajęta na liście; po usuniętych zawodach z wynikami dostaje dopisek -2, -3…
+  async function freeId(id, e, taken) {
+    if (await call(`lista/${id}`, 'GET', null, false)) throw new Error(taken);
     // pozycje dodane dawniej paczką ZIP (plik na stronie) też zajmują nazwę – inaczej nadpisalibyśmy ich ukrytą mapę
     let fixed = null;
     try { const r = await fetch('treningi/treningi.json', { cache: 'no-cache' }); if (r.ok) fixed = await r.json(); } catch (err) { /* niżej */ }
@@ -205,17 +200,100 @@
     if (fixed.some((t) => t && safe(t.id) === id)) throw new Error(taken);
     // po usuniętych zawodach o tej samej nazwie mogły zostać starty i wyniki: nowe zawody dostają wtedy własny identyfikator
     const used = async (x) => !!(await call(`wyniki/${x}`, 'GET', null, false, { q: 'shallow=true' })) || !!(await call(`starty/${x}`, 'GET', null, true, { q: 'shallow=true' }));
-    if (e.zawody && !resume) { let n = 1; const root = id; while (await used(id)) { n++; if (n > 30) throw new Error('Ta nazwa była już używana wiele razy. Wybierz inną.'); id = root + '-' + n; } }
-    if (id !== safe(e.id)) e = Object.assign({}, e, { id });
-    // mapa z trasami jest jawna od razu: każdy może ją przed biegiem wydrukować (to narzędzie treningowe), więc nie ma już części ukrytej do startu
-    let entry = Object.assign({}, e);
+    if (e.zawody) { let n = 1; const root = id; while (await used(id)) { n++; if (n > 30) throw new Error('Ta nazwa była już używana wiele razy. Wybierz inną.'); id = root + '-' + n; } }
+    return id;
+  }
+  // Wpis do listy i obraz w postaci, w jakiej leżą w bazie. Mapa z trasami jest jawna od razu (każdy może ją wydrukować przed biegiem).
+  async function prep(e, img, grid) {
     const obraz = { img: await dataUrl(new Blob([img], { type: 'image/jpeg' })), siatka: grid ? await dataUrl(new Blob([grid], { type: 'image/png' })) : '' };
-    entry = JSON.parse(JSON.stringify(entry)); // bez pól undefined
+    const entry = JSON.parse(JSON.stringify(e)); // bez pól undefined
     entry.plik = 'baza'; if (entry.siatka) entry.siatka = 'baza';
     entry.zdalne = true; entry.wer = Date.now();
     if (entry.zawody) Object.assign(entry, windowMs(entry.zawody)); // termin w milisekundach: baza sama odrzuci start poza terminem
     if (entry.zawody && !Object.keys(entry.zawody).length) entry.zawody = { bez: true };
+    if (me()) entry.wl = me().uid; // właściciel: tylko on (i administrator) zmienia potem te zawody
     if (obraz.img.length > 9500000) throw new Error('Mapa jest za duża dla bazy (limit ok. 7 MB). Wygeneruj ją w mniejszej rozdzielczości.');
+    return { entry, obraz };
+  }
+  // ---------- szkice: zawody przygotowane wcześniej, zapisane na koncie organizatora (widzi je tylko on, na każdym urządzeniu) ----------
+  const uidOrThrow = () => { const u = me(); if (!u) throw new Error('Zaloguj się kontem organizatora (przycisk u góry strony).'); return u.uid; };
+  const draftDenied = (err) => { if (err && err.denied) { const e = new Error('Baza nie przyjęła zapisu – reguły bazy są nieaktualne albo konto nie ma uprawnień organizatora.'); e.denied = true; return e; } return err; };
+  async function draftSave(e, img, grid, say) {
+    const uid = uidOrThrow();
+    let id = safe(e.id);
+    try {
+      id = await freeId(id, e, 'Zawody o tej nazwie są już opublikowane. Zmień nazwę szkicu albo podmień mapę i trasy w opublikowanych zawodach.');
+      if (id !== safe(e.id)) e = Object.assign({}, e, { id });
+      const { entry, obraz } = await prep(e, img, grid);
+      const old = await call(`szkice/${uid}/${id}`, 'GET', null, true, { q: 'shallow=true' });
+      say('Zapisuję obraz mapy w szkicu…');
+      await call(`szkiceobrazy/${uid}/${id}`, 'PUT', obraz, true, { ms: 300000 });
+      say('Zapisuję szkic…');
+      await twice(() => call(`szkice/${uid}/${id}`, 'PUT', { wpis: entry, at: { '.sv': 'timestamp' } }, true));
+      return { entry, replaced: !!old };
+    } catch (err) { throw draftDenied(err); }
+  }
+  async function drafts() {
+    const uid = uidOrThrow();
+    const d = await call(`szkice/${uid}`, 'GET', null, true);
+    return Object.entries(d || {}).filter(([, v]) => v && v.wpis && v.wpis.id).map(([id, v]) => { if (v.wpis.zawody && v.wpis.zawody.bez) v.wpis.zawody = {}; return { id, wpis: v.wpis, at: v.at || 0 }; }).sort((a, b) => b.at - a.at);
+  }
+  async function draftImage(id) {
+    const o = await call(`szkiceobrazy/${uidOrThrow()}/${safe(id)}`, 'GET', null, true, { ms: 120000 });
+    if (!o || !o.img) throw new Error('W szkicu nie ma obrazu mapy – zapisz szkic jeszcze raz z „Nowych zawodów”.');
+    return o;
+  }
+  const draftEdit = (id, fields) => call(`szkice/${uidOrThrow()}/${safe(id)}/wpis`, 'PATCH', fields.zawody ? Object.assign({}, fields, windowMs(fields.zawody.bez ? {} : fields.zawody)) : fields, true).catch((err) => { throw draftDenied(err); });
+  async function draftDrop(id) {
+    const uid = uidOrThrow();
+    try { await call(`szkice/${uid}/${safe(id)}`, 'PUT', null, true); await call(`szkiceobrazy/${uid}/${safe(id)}`, 'PUT', null, true); } catch (err) { throw draftDenied(err); }
+  }
+  // Publikacja szkicu: obraz i wpis trafiają na listę zawodów, potem szkic znika. Przerwana w połowie – ponowne wywołanie dokańcza.
+  async function draftPublish(id, say) {
+    const uid = uidOrThrow();
+    id = safe(id);
+    const d = await call(`szkice/${uid}/${id}`, 'GET', null, true);
+    if (!d || !d.wpis) throw new Error('Tego szkicu nie ma już na koncie.');
+    const entry = Object.assign({}, d.wpis, { wl: uid });
+    const live = await call(`lista/${id}`, 'GET', null, false);
+    const mine = live && live.wl === uid && live.wer === entry.wer; // poprzednia próba doszła do listy, zabrakło tylko sprzątnięcia szkicu
+    if (live && !mine) throw new Error('Zawody o tej nazwie są już opublikowane (identyfikator „' + id + '”). Usuń tamte w „Moich zawodach” albo zapisz szkic pod inną nazwą.');
+    if (!mine) {
+      say('Pobieram obraz mapy ze szkicu…');
+      const obraz = await draftImage(id);
+      say('Wysyłam obraz mapy…');
+      await call(`obrazy/${id}`, 'PUT', obraz, true, { ms: 300000 });
+      say('Dodaję zawody do listy…');
+      try { await twice(() => call(`lista/${id}`, 'PUT', entry, true)); }
+      catch (err) { if (err && err.denied) throw err; throw new Error('Obraz mapy jest już w bazie, ale wpis zawodów nie doszedł (słabe łącze). Kliknij „Opublikuj” jeszcze raz – dokończę.'); }
+    }
+    try { await draftDrop(id); } catch (err) { /* zawody są opublikowane; szkic da się usunąć ręcznie */ }
+    return entry;
+  }
+  // ---------- konta organizatorów: prośba o uprawnienia i jej zatwierdzanie przez administratora ----------
+  async function isAdmin() { const u = me(); if (!u) return false; try { return (await call(`admini/${u.uid}`, 'GET', null, true)) === true; } catch (err) { return false; } }
+  const askOrg = (n, o) => call(`prosby/${uidOrThrow()}`, 'PUT', { n: String(n || '').trim().slice(0, 60), o: String(o || '').trim().slice(0, 200), at: { '.sv': 'timestamp' } }, true).catch((err) => { throw draftDenied(err); });
+  async function myAsk() { const u = me(); if (!u) return null; try { return await call(`prosby/${u.uid}`, 'GET', null, true); } catch (err) { return null; } }
+  const dropAsk = (uid) => call(`prosby/${safe(uid || uidOrThrow())}`, 'PUT', null, true);
+  // Dla administratora: { asks: prośby czekające, orgs: zatwierdzeni } – nazwy zatwierdzonych bierzemy z ich próśb.
+  async function people() {
+    const [p, o] = await Promise.all([call('prosby', 'GET', null, true), call('organizatorzy', 'GET', null, true)]);
+    const P = p || {}, O = o || {};
+    return { asks: Object.entries(P).filter(([uid]) => O[uid] !== true).map(([uid, v]) => Object.assign({ uid }, v)).sort((a, b) => (a.at || 0) - (b.at || 0)),
+      orgs: Object.keys(O).filter((uid) => O[uid] === true).map((uid) => Object.assign({ uid }, P[uid] || {})) };
+  }
+  const grant = (uid) => call(`organizatorzy/${safe(uid)}`, 'PUT', true, true);
+  const revoke = (uid) => { if (uid === uidOrThrow()) throw new Error('Nie możesz odebrać uprawnień własnemu kontu.'); return call(`organizatorzy/${safe(uid)}`, 'PUT', null, true); };
+  // Publikacja z zakładki „Publikacja”: zawody albo sama mapa, zawsze z jawną mapą. say: komunikaty o postępie.
+  let pendingPub = ''; // identyfikator publikacji przerwanej w tej wizycie: ponowne kliknięcie ją dokańcza
+  const twice = async (fn) => { try { return await fn(); } catch (err) { if (err && err.denied) throw err; await new Promise((res) => setTimeout(res, 1500)); return fn(); } }; // jedna ponowna próba przy zerwanym łączu
+  async function publish(e, img, grid, say) {
+    let id = safe(e.id);
+    const resume = pendingPub === id;
+    const taken = 'Pozycja o tej nazwie jest już opublikowana. Zmień nazwę albo usuń starą w panelu organizatora (Zawody → Dla organizatora).';
+    if (!resume) id = await freeId(id, e, taken);
+    if (id !== safe(e.id)) e = Object.assign({}, e, { id });
+    const { entry, obraz } = await prep(e, img, grid);
     say('Wysyłam obraz mapy…');
     await call(`obrazy/${id}`, 'PUT', obraz, true, { ms: 300000 });
     if (id === safe(e.id)) pendingPub = id; // obraz już jest w bazie: gdyby wpis nie doszedł, ponowne „Opublikuj” dokończy zamiast odmówić
@@ -232,7 +310,7 @@
     if (!old) throw new Error('Tych zawodów nie ma już na liście.');
     const obraz = { img: await dataUrl(new Blob([img], { type: 'image/jpeg' })), siatka: grid ? await dataUrl(new Blob([grid], { type: 'image/png' })) : '' };
     if (obraz.img.length > 9500000) throw new Error('Mapa jest za duża dla bazy (limit ok. 7 MB). Wygeneruj ją w mniejszej rozdzielczości.');
-    const entry = JSON.parse(JSON.stringify(Object.assign({}, e, { id, nazwa: old.nazwa, opis: old.opis, miejsce: old.miejsce, dojazd: old.dojazd || e.dojazd, ciecie: old.ciecie != null ? old.ciecie : e.ciecie, zawody: old.zawody, cykl: old.cykl, odms: old.odms, doms: old.doms })));
+    const entry = JSON.parse(JSON.stringify(Object.assign({}, e, { id, nazwa: old.nazwa, opis: old.opis, miejsce: old.miejsce, dojazd: old.dojazd || e.dojazd, ciecie: old.ciecie != null ? old.ciecie : e.ciecie, zawody: old.zawody, cykl: old.cykl, odms: old.odms, doms: old.doms, wl: old.wl || (me() ? me().uid : undefined) })));
     delete entry.tajne; // dawne zawody z ukrytą mapą stają się jawne jak wszystkie nowe
     entry.plik = 'baza'; if (entry.siatka) entry.siatka = 'baza';
     entry.zdalne = true; entry.wer = Date.now(); // nowa wersja: telefony pobiorą mapę od nowa
@@ -261,7 +339,14 @@
     return n;
   }
   const windowMs = (z) => { const w = window.BnoZawody ? BnoZawody.when(z) : {}; return { odms: w.from ? w.from.getTime() : null, doms: w.to ? w.to.getTime() : null }; };
-  const edit = (id, fields) => call(`lista/${safe(id)}`, 'PATCH', fields.zawody ? Object.assign({}, fields, windowMs(fields.zawody.bez ? {} : fields.zawody)) : fields, true);
+  // Poprawka wpisu. Zawody bez właściciela (sprzed kont organizatorów) przejmuje ten, kto je poprawia; cudzy właściciel zostaje.
+  async function edit(id, fields) {
+    const f = fields.zawody ? Object.assign({}, fields, windowMs(fields.zawody.bez ? {} : fields.zawody)) : Object.assign({}, fields);
+    let old = null;
+    try { old = await call(`lista/${safe(id)}`, 'GET', null, false); } catch (err) { /* zapis i tak pokaże błąd */ }
+    if (old && !old.wl && me()) f.wl = me().uid;
+    return call(`lista/${safe(id)}`, 'PATCH', f, true);
+  }
   // Starty w zawodach (dla organizatora) i kasowanie startu razem z wynikiem – zawodnik może wtedy pobiec jeszcze raz.
   async function starts(id) { const d = await call(`starty/${safe(id)}`, 'GET', null, true); return Object.entries(d || {}).map(([uid, v]) => Object.assign({ uid }, v)).sort((a, b) => b.t - a.t); }
   async function dropStart(id, uid) {
@@ -306,5 +391,5 @@
     return Object.values(d || {}).filter((v) => v && typeof v.n === 'string' && v.up > 0).sort((a, b) => (a.st === 'done') - (b.st === 'done') || b.up - a.up);
   }
 
-  window.BnoTajne = { purge, sweepLive, replace, shared, share, unshare, startDone, list, resolve, savedOffline, publish, unpublish, edit, starts, dropStart, splitEntry, start, myStart, bundle, entry, isOrg, unzip, split, upload, setOpen, isOpen, ping, live, cached };
+  window.BnoTajne = { draftSave, drafts, draftImage, draftEdit, draftDrop, draftPublish, isAdmin, askOrg, myAsk, dropAsk, people, grant, revoke, purge, sweepLive, replace, shared, share, unshare, startDone, list, resolve, savedOffline, publish, unpublish, edit, starts, dropStart, splitEntry, start, myStart, bundle, entry, isOrg, unzip, split, upload, setOpen, isOpen, ping, live, cached };
 })();

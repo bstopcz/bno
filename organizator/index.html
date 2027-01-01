@@ -168,8 +168,8 @@
   #tab-gen p { max-width: 72ch; }
   #gform .mode { margin-top: 12px; }
   .krok { margin: 18px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; max-width: 860px; } .krok h3 { margin: 0 0 8px; font: 700 20px/1.2 var(--display); }
-  #gprev { max-width: 860px; } #gprev canvas { display: block; max-width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); margin: 8px 0; }
-  #gprev table { border-collapse: collapse; margin: 6px 0 4px; } #gprev td, #gprev th { padding: 4px 12px 4px 0; text-align: left; font-size: 14px; } #gprev td i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .gprev { max-width: 860px; } .gprev canvas { display: block; max-width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); margin: 8px 0; }
+  .gprev table { border-collapse: collapse; margin: 6px 0 4px; } .gprev td, .gprev th { padding: 4px 12px 4px 0; text-align: left; font-size: 14px; } .gprev td i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
   .gcheck { list-style: none; padding: 0; margin: 0 0 12px; } .gcheck li { padding: 4px 0 4px 28px; position: relative; color: var(--muted); }
   .gcheck li::before { content: '○'; position: absolute; left: 4px; } .gcheck li.ok { color: var(--fg); } .gcheck li.ok::before { content: '✓'; color: var(--accent); font-weight: 700; }
   .gcheck li.brak::before { content: '✕'; color: #e0705f; }
@@ -384,7 +384,7 @@
       <li>„Nowe zawody” → „Wybierz pliki” → zaznacz wszystkie naraz. Przy każdej z trzech pozycji na liście ma się pojawić ✓.</li>
       <li>Obejrzyj podgląd pod listą plików: miniaturę mapy z trasami i tabelkę tras.</li>
       <li>Wpisz nazwę, krótki opis i dojazd.</li>
-      <li>„Opublikuj zawody” → „Kopiuj link” i wyślij go zawodnikom.</li>
+      <li>„Opublikuj zawody” → „Kopiuj link” i wyślij go zawodnikom. Jeśli to jeszcze nie czas – „Zapisz jako szkic” i opublikuj później z „Moich szkiców”.</li>
       <li>Wyniki, starty i poprawki znajdziesz w „Zawody” → „Dla organizatora”.</li>
     </ol>
   </details>
@@ -404,13 +404,28 @@
   </details>
 
   <details>
-    <summary>Kto może publikować</summary>
+    <summary>Konto organizatora</summary>
     <ul>
-      <li>Publikować, poprawiać i usuwać zawody oraz kasować starty może tylko konto wpisane w bazie w gałęzi „organizatorzy”.</li>
-      <li>Identyfikator swojego konta zobaczysz po zalogowaniu w profilu (przycisk z Twoim imieniem u góry tej strony).</li>
-      <li>Nowego organizatora dopisuje osoba z dostępem do bazy: w gałęzi „organizatorzy” dodaje ten identyfikator z wartością <code>true</code>.</li>
+      <li>Przygotowywać i publikować zawody może tylko <b>konto organizatora</b>. Wszystko, co zrobisz (szkice i opublikowane zawody), jest przypisane do konta, nie do urządzenia: po wylogowaniu nic nie znika, a na innym komputerze albo telefonie wystarczy się zalogować.</li>
+      <li><b>Jak dostać konto:</b> zaloguj się kontem Google na tej stronie. W „Nowych zawodach” i w „Zawody” → „Dla organizatora” pojawi się formularz „Poproś o konto organizatora” – wpisz imię i nazwisko oraz klub i kontakt. Prośbę zatwierdza administrator; potem odśwież stronę.</li>
+      <li><b>Twoje zawody są Twoje:</b> opublikowane zawody poprawia, podmienia i usuwa tylko konto, które je opublikowało (oraz administrator). Zawody innych organizatorów widzisz na osobnej, zwiniętej liście.</li>
+      <li>Zawody opublikowane, zanim pojawiły się konta organizatorów, są „wspólne”: przejmuje je ten organizator, który pierwszy je poprawi.</li>
+      <li><b>Administrator</b> widzi w panelu sekcję „Organizatorzy”: zatwierdza i odrzuca prośby oraz odbiera uprawnienia. Zawody opublikowane przez konto, któremu odebrano uprawnienia, zostają.</li>
     </ul>
-    <p class="note">Gdy baza odmawia zapisu, apka pisze o tym wprost – zwykle oznacza to, że jesteś zalogowany innym kontem.</p>
+    <p class="note">Gdy baza odmawia zapisu, apka pisze o tym wprost – zwykle oznacza to, że jesteś zalogowany innym kontem albo zawody prowadzi ktoś inny.</p>
+  </details>
+
+  <details>
+    <summary>Szkice: przygotuj wcześniej, opublikuj później</summary>
+    <ol>
+      <li>W „Nowych zawodach” wgraj pliki i opisz zawody jak zwykle, a w kroku 3 kliknij <b>„Zapisz jako szkic”</b> zamiast „Opublikuj zawody”.</li>
+      <li>Szkic (obraz mapy, trasy, opis) zapisuje się w bazie na Twoim koncie. Widzisz go tylko Ty; zawodnicy nie.</li>
+      <li>Szkice znajdziesz w „Zawody” → „Dla organizatora” → <b>„Moje szkice”</b> – także po wylogowaniu i na innym urządzeniu.</li>
+      <li>„Podgląd” pokazuje mapę z trasami i tabelkę tras; „Popraw opis / termin / pinezkę” zmienia opis bez ponownego wgrywania plików.</li>
+      <li><b>„Opublikuj”</b> (dwa kliknięcia) przenosi szkic na listę zawodów i pokazuje link dla zawodników. Szkic wtedy znika.</li>
+      <li>Żeby zmienić mapę albo trasy w szkicu, wgraj nowe pliki i zapisz szkic pod tą samą nazwą – zastąpi poprzedni.</li>
+    </ol>
+    <p class="note">Jeśli publikacja szkicu przerwie się w połowie (słabe łącze), kliknij „Opublikuj” jeszcze raz – apka dokończy. Gdy zawody o tej nazwie są już opublikowane, apka powie o tym i niczego nie nadpisze.</p>
   </details>
 
   <details>
@@ -561,7 +576,7 @@
        razem od wybranego punktu albo każdy o swojej godzinie. Zawodników włączasz i wyłączasz; „sam” zostawia jednego.
        Swój ślad możesz podmienić na dokładniejszy z zegarka – plik GPX całej aktywności, apka sama wytnie z niego czas biegu.</p>
     <p class="note">Do tabeli trafia imię i nazwisko, które wpiszesz, czasy na punktach, identyfikator konta i losowy znacznik tego biegu. Ślad GPS trafia do wspólnej bazy tylko wtedy,
-       gdy przy zgłoszeniu zaznaczysz „Pokaż mój ślad GPS innym po biegu” albo sam wgrasz ślad z zegarka; inaczej zostaje w Twoim telefonie.</p>
+       gdy przy zgłoszeniu zostawisz zaznaczone „Pokaż mój ślad GPS innym po biegu” (domyślnie jest zaznaczone) albo sam wgrasz ślad z zegarka; inaczej zostaje w Twoim telefonie.</p>
   </details>
   <details id="korg" class="orgonly">
     <summary>Dla organizatora</summary>
@@ -721,6 +736,7 @@
   <p class="lead">Trzy kroki: wgraj pliki z OCAD-a, opisz zawody, opublikuj. Pliki są przeliczane na tym komputerze –
      do bazy trafia tylko gotowy obraz mapy, trasy i opis. Plików <code>.ocd</code> i <code>.pdf</code> apka nigdzie nie wysyła.</p>
   <p id="gkonto" class="note"></p>
+  <div id="gprosba"></div>
 
   <section class="krok">
     <h3>1. Pliki</h3>
@@ -755,7 +771,7 @@
 
   <div id="gform" hidden>
     <p id="gcourses" class="status" role="status"></p>
-    <div id="gprev"></div>
+    <div id="gprev" class="gprev"></div>
     <section class="krok">
       <h3>2. Opis</h3>
       <label class="mode">Nazwa zawodów:
@@ -797,9 +813,13 @@
       <h3>3. Sprawdź i opublikuj</h3>
       <div class="tools">
         <button id="gpreview">Zobacz mapę z trasami</button>
+        <button id="gdraft">Zapisz jako szkic</button>
         <button id="gpub" class="on">Opublikuj zawody</button>
       </div>
       <p id="gwarn" class="status" hidden></p>
+      <p class="note"><b>Szkic</b> zapisuje zawody na Twoim koncie organizatora: nie widzi ich nikt poza Tobą, nie znikają po wylogowaniu
+         i są dostępne na każdym urządzeniu, na którym się zalogujesz. Opublikujesz je w wybranym momencie na <a href="organizator/">stronie organizatora</a>:
+         Zawody → Dla organizatora → Moje szkice.</p>
       <p class="note">Po publikacji zawody od razu widać w apce biegacza: z pinezką na mapie, wyborem trasy, mapą do druku i tabelą wyników.
          Nazwę, opis, pinezkę i termin poprawisz, a zawody usuniesz na <a href="organizator/">stronie organizatora</a>: Zawody → Dla organizatora.</p>
       <textarea id="gout" rows="4" readonly hidden aria-label="Komunikaty publikacji"></textarea>

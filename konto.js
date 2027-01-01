@@ -123,6 +123,7 @@
     }
     if (failed) return failed; // profil zostaje, żeby dało się spróbować ponownie z tą samą listą zawodów
     say('Usuwam profil i historię startów…');
+    for (const p of ['prosby', 'szkice', 'szkiceobrazy']) await fetch(`${base()}/${p}/${uid}.json?${q}`, { method: 'DELETE' }).catch(() => null); // prośba o konto organizatora i szkice zawodów (odmowa = nie było)
     await del(`biegacze/${uid}`);
     if (failed) return failed;
     try { for (const key of Object.keys(localStorage)) if (/^bno-(zawody:|profil|slad|telefon|imie|start:)/.test(key)) localStorage.removeItem(key); } catch (err) { /* pamięć telefonu wyczyści przeglądarka */ }

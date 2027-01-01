@@ -1326,7 +1326,7 @@
 <script>
 (() => { const __mock = 1; // ATRAPA bazy z regułami: start raz na osobę (czas serwera), mapa tylko po starcie, wynik tylko ze startem
   window.BNO_TEST_USER = { uid: 'UIDME', name: 'Zawodnik Testowy' };
-  window.LIST = []; window.DB = {}; window.CALLS = []; window.ORG = false;
+  window.LIST = []; window.DB = {}; window.CALLS = []; window.ORG = false; window.ADMIN = false; window.ORGS = {}; window.OLDRULES = false;
   const f = window.fetch.bind(window);
   const R = (ok, body) => Promise.resolve(new Response(JSON.stringify(ok ? body : { error: 'Permission denied' }), { status: ok ? 200 : 401 }));
   window.fetch = (u, o) => {
@@ -1344,10 +1344,29 @@
       if (seg[0] === 'nazywo') return auth && window.ORG ? R(true, sub(path)) : R(false);
       if (seg[0] === 'obrazy') return R(true, DB[path] || null);
       if (seg[0] === 'slady' && byU) { const all = sub(path) || {}, out = {}; for (const k in all) if (all[k].u === byU[1]) out[k] = all[k]; return R(true, out); }
-      if (seg[0] === 'organizatorzy') return R(true, window.ORG ? true : null);
+      if (seg[0] === 'organizatorzy') return seg.length === 1 ? (auth && window.ADMIN ? R(true, Object.assign({}, window.ORGS, window.ORG ? { UIDME: true } : {})) : R(false)) : R(true, seg[1] === auth ? (window.ORG ? true : null) : null);
+      if (seg[0] === 'admini') return seg[1] === auth ? R(true, window.ADMIN ? true : null) : R(false);
+      if (seg[0] === 'prosby') return auth && (window.ADMIN || seg[1] === auth) ? R(true, sub(path)) : R(false);
+      if (seg[0] === 'szkice' || seg[0] === 'szkiceobrazy') return auth && seg[1] === auth && window.ORG && !window.OLDRULES ? R(true, sub(path)) : R(false);
       return R(true, sub(path));
     }
     let body = JSON.parse(o.body);
+    const svN = (v) => { if (v && typeof v === 'object') for (const k in v) { if (v[k] && v[k]['.sv']) v[k] = Date.now(); } return v; };
+    const del = (p) => { for (const k in DB) if (k === p || k.startsWith(p + '/')) delete DB[k]; };
+    if (seg[0] === 'organizatorzy') { if (!auth || !window.ADMIN) return R(false); if (body === null) delete window.ORGS[seg[1]]; else window.ORGS[seg[1]] = body; return R(true, body); }
+    if (seg[0] === 'prosby') { if (window.OLDRULES || !auth || !(window.ADMIN || seg[1] === auth)) return R(false); if (body === null) del(path); else DB[path] = svN(body); return R(true, body); }
+    if (seg[0] === 'szkice' || seg[0] === 'szkiceobrazy') {
+      if (window.OLDRULES || !auth || seg[1] !== auth || !window.ORG) return R(false);
+      if (body === null) del(path);
+      else if (method === 'PATCH' && seg[3] === 'wpis') { const d = DB[seg.slice(0, 3).join('/')]; if (!d) return R(false); for (const k in body) { if (body[k] === null) delete d.wpis[k]; else d.wpis[k] = body[k]; } }
+      else DB[path] = svN(body);
+      return R(true, body);
+    }
+    if ((seg[0] === 'lista' || seg[0] === 'obrazy') && auth && window.ORG && !window.ADMIN) { // właściciel zawodów: cudzych nie zmieni nikt poza administratorem
+      const cur = DB['lista/' + seg[1]];
+      if (cur && cur.wl && cur.wl !== auth) return R(false);
+      if (seg[0] === 'lista' && body !== null && !window.OLDRULES && Object.assign({}, method === 'PATCH' ? cur : {}, body).wl !== auth) return R(false);
+    }
     if (body && body['.sv']) { DB[path] = Date.now(); return R(true, DB[path]); }
     if (method === 'POST') { if (!auth || body.u !== auth) return R(false); window.PUSH = (window.PUSH || 0) + 1; DB[path + '/k' + window.PUSH] = body; return R(true, { name: 'k' + window.PUSH }); }
     const wipe = (p) => { for (const k in DB) if (k === p || k.startsWith(p + '/')) delete DB[k]; };
@@ -1555,6 +1574,54 @@ setTimeout(async () => {
     const keysAfter = ['wyniki', 'starty', 'slady', 'nazywo'].map((p) => Object.keys(DB).filter((k) => k.startsWith(p + '/zawody-z-apki/')).length).join(',');
     await BnoTajne.unpublish('zawody-z-apki'); window.ORG = false;
     log('J2 pinezka i ciecie po podmianie bez zmian: ' + (dBefore === dAfter) + ' (' + dAfter + ') | dane zawodnikow przed ' + keysBefore + ' ' + purged + ' po ' + keysAfter + ' | wpis po usunieciu ' + ('lista/zawody-z-apki' in DB));
+    // ---------- szkice na koncie, właściciel zawodów, konta organizatorów ----------
+    const eS = JSON.parse(JSON.stringify(eZw)); eS.id = 'szkic-wiosenny'; eS.nazwa = 'Szkic wiosenny'; eS.opis = 'pierwszy opis';
+    const noRights = await BnoTajne.draftSave(eS, jpg, grid, () => {}).then(() => 'PRZYJETY (blad!)', (e) => 'odmowa ' + e.denied + ' / ' + /reguły/.test(e.message));
+    window.ORG = true;
+    const s1 = await BnoTajne.draftSave(eS, jpg, grid, () => {}), s2 = await BnoTajne.draftSave(eS, jpg, grid, () => {});
+    const dl = await BnoTajne.drafts();
+    log('K1 szkic bez uprawnien: ' + noRights + ' | zapis: nowy ' + !s1.replaced + ' powtorny zastapil ' + s2.replaced + ' | lista szkicow ' + dl.length + ' ' + dl[0].id + ' wl=' + dl[0].wpis.wl + ' data ' + (dl[0].at > 0) + ' trasy ' + dl[0].wpis.trasy.length + ' | na liscie zawodow ' + ('lista/szkic-wiosenny' in DB) + ' obraz szkicu ' + !!(await BnoTajne.draftImage('szkic-wiosenny')).img);
+    await BnoTajne.draftEdit('szkic-wiosenny', { opis: 'poprawiony', nazwa: 'Szkic wiosenny 2', dojazd: { lat: 52.3, lon: 20.9 }, zawody: { od: '2030-01-01', do: '2030-01-31' } });
+    const d2 = (await BnoTajne.drafts())[0].wpis;
+    log('K2 poprawka szkicu: ' + d2.nazwa + ' / ' + d2.opis + ' / pinezka ' + JSON.stringify(d2.dojazd) + ' / termin ' + d2.zawody.od + ' odms ' + (typeof d2.odms));
+    DB['lista/szkic-wiosenny'] = { id: 'szkic-wiosenny', nazwa: 'zajete', wl: 'INNY', wer: 1 };
+    const clash = await BnoTajne.draftPublish('szkic-wiosenny', () => {}).then(() => 'OPUBLIKOWANY (blad!)', (e) => e.message.slice(0, 42));
+    delete DB['lista/szkic-wiosenny'];
+    const pubE = await BnoTajne.draftPublish('szkic-wiosenny', () => {}), lp = DB['lista/szkic-wiosenny'];
+    log('K3 kolizja nazwy: ' + clash + ' | publikacja szkicu: na liscie ' + !!lp + ' wl=' + lp.wl + ' nazwa ' + lp.nazwa + ' obraz ' + !!(DB['obrazy/szkic-wiosenny'] || {}).img + ' ta sama wersja ' + (lp.wer === d2.wer) + ' | szkic skasowany ' + !('szkice/UIDME/szkic-wiosenny' in DB) + ' obraz szkicu skasowany ' + !('szkiceobrazy/UIDME/szkic-wiosenny' in DB) + ' zwrot ' + pubE.id);
+    // przerwana publikacja: wpis doszedł, szkic został – ponowne „Opublikuj” tylko sprząta
+    const eT = JSON.parse(JSON.stringify(eZw)); eT.id = 'szkic-drugi'; eT.nazwa = 'Szkic drugi';
+    await BnoTajne.draftSave(eT, jpg, grid, () => {});
+    DB['lista/szkic-drugi'] = JSON.parse(JSON.stringify(DB['szkice/UIDME/szkic-drugi'].wpis));
+    const againK = await BnoTajne.draftPublish('szkic-drugi', () => {}).then((e) => 'dokonczona ' + e.id, (e) => 'BLAD ' + e.message);
+    await BnoTajne.draftSave(eT, jpg, grid, () => {}).then(() => 0, (e) => { window.K4MSG = e.message.slice(0, 38); });
+    const eU = JSON.parse(JSON.stringify(eZw)); eU.id = 'szkic-trzeci'; eU.nazwa = 'Szkic trzeci';
+    await BnoTajne.draftSave(eU, jpg, grid, () => {}); await BnoTajne.draftDrop('szkic-trzeci');
+    log('K4 ponowienie przerwanej publikacji: ' + againK + ' szkic skasowany ' + !('szkice/UIDME/szkic-drugi' in DB) + ' | szkic o nazwie opublikowanych zawodow: ' + window.K4MSG + ' | usuniecie szkicu: ' + (await BnoTajne.drafts()).length + ' zostalo, obraz ' + ('szkiceobrazy/UIDME/szkic-trzeci' in DB));
+    window.OLDRULES = true;
+    const oldS = await BnoTajne.draftSave(eU, jpg, grid, () => {}).then(() => 'PRZYJETY (blad!)', (e) => e.message.slice(0, 27)), oldL = await BnoTajne.drafts().then(() => 'lista (blad!)', (e) => 'odmowa ' + e.denied);
+    const eO = JSON.parse(JSON.stringify(eZw)); eO.id = 'stare-reguly'; eO.nazwa = 'Stare reguly';
+    const oldP = await BnoTajne.publish(eO, jpg, grid, () => {}).then((e) => 'opublikowane wl=' + e.wl, (e) => 'BLAD ' + e.message);
+    const oldA = await BnoTajne.askOrg('Jan', 'klub').then(() => 'PRZYJETA (blad!)', (e) => 'odmowa ' + /reguły/.test(e.message));
+    window.OLDRULES = false;
+    log('K5 stare reguly: szkic ' + oldS + ' | lista szkicow ' + oldL + ' | publikacja ' + oldP + ' | prosba ' + oldA);
+    // właściciel: publikacja i podmiana ustawiają wl; cudzych zawodów nie zmieni nikt poza administratorem; zawody bez właściciela przejmuje poprawiający
+    DB['lista/cudze'] = { id: 'cudze', nazwa: 'Cudze', wl: 'INNY', wer: 1, plik: 'baza', kalibracja: [], trasy: [] }; DB['lista/niczyje'] = { id: 'niczyje', nazwa: 'Niczyje', wer: 1, plik: 'baza', kalibracja: [], trasy: [] };
+    const fE = await BnoTajne.edit('cudze', { opis: 'x' }).then(() => 'PRZYJETA (blad!)', (e) => 'odmowa ' + e.denied), fR = await BnoTajne.replace('cudze', eZw, jpg, grid, () => {}).then(() => 'PRZYJETA (blad!)', (e) => 'odmowa ' + e.denied), fD = await BnoTajne.unpublish('cudze').then(() => 'USUNIETE (blad!)', (e) => 'odmowa ' + e.denied);
+    await BnoTajne.edit('niczyje', { opis: 'moje' }); await BnoTajne.replace('stare-reguly', eZw, jpg, grid, () => {});
+    window.ADMIN = true; await BnoTajne.edit('cudze', { opis: 'admin' }); window.ADMIN = false;
+    log('K6 cudze zawody: poprawka ' + fE + ' podmiana ' + fR + ' usuniecie ' + fD + ' | niczyje po poprawce wl=' + DB['lista/niczyje'].wl + ' | po podmianie wl=' + DB['lista/stare-reguly'].wl + ' | administrator poprawil cudze: ' + DB['lista/cudze'].opis + ' wl=' + DB['lista/cudze'].wl);
+    // konta: prośba, zatwierdzenie, odebranie
+    window.ORG = false;
+    const adm0 = await BnoTajne.isAdmin(); await BnoTajne.askOrg('  Jan Kowalski ', 'UKS Las, jan@example.com'); const my = await BnoTajne.myAsk();
+    const ppl0 = await BnoTajne.people().then(() => 'lista (blad!)', (e) => 'odmowa ' + e.denied), gr0 = await BnoTajne.grant('X9').then(() => 'NADANE (blad!)', (e) => 'odmowa ' + e.denied);
+    DB['prosby/X7'] = { n: 'Ola Nowak', o: 'KS Bór', at: 5 }; window.ORGS = { X8: true }; DB['prosby/X8'] = { n: 'Piotr Stary', o: 'WKS', at: 1 };
+    window.ORG = true; window.ADMIN = true;
+    const p1 = await BnoTajne.people(); await BnoTajne.grant('X7'); await BnoTajne.dropAsk('UIDME'); const p2 = await BnoTajne.people();
+    const self = await Promise.resolve().then(() => BnoTajne.revoke('UIDME')).then(() => 'ODEBRANE (blad!)', (e) => e.message.slice(0, 24)); await BnoTajne.revoke('X8'); const p3 = await BnoTajne.people();
+    log('K7 prosba: admin przed ' + adm0 + ' | wlasna prosba ' + my.n + ' / ' + my.o + ' data ' + (my.at > 0) + ' | bez admina: lista ' + ppl0 + ' nadanie ' + gr0);
+    log('K8 administrator ' + (await BnoTajne.isAdmin()) + ' | czekaja ' + p1.asks.map((a) => a.n) + ' organizatorzy ' + p1.orgs.map((o) => o.n || o.uid) + ' | po zatwierdzeniu X7 i odrzuceniu: czekaja ' + p2.asks.length + ' organizatorzy ' + p2.orgs.map((o) => o.n || o.uid) + ' | odebranie sobie: ' + self + ' | po odebraniu X8: ' + p3.orgs.map((o) => o.n || o.uid));
+    window.ADMIN = false; window.ORG = false;
     log('KONIEC');
   } catch (e) { log('FAIL ' + e.message + ' ' + (e.stack || '').slice(0, 400)); }
 }, 2500);

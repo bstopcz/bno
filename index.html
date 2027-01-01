@@ -168,8 +168,8 @@
   #tab-gen p { max-width: 72ch; }
   #gform .mode { margin-top: 12px; }
   .krok { margin: 18px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; max-width: 860px; } .krok h3 { margin: 0 0 8px; font: 700 20px/1.2 var(--display); }
-  #gprev { max-width: 860px; } #gprev canvas { display: block; max-width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); margin: 8px 0; }
-  #gprev table { border-collapse: collapse; margin: 6px 0 4px; } #gprev td, #gprev th { padding: 4px 12px 4px 0; text-align: left; font-size: 14px; } #gprev td i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .gprev { max-width: 860px; } .gprev canvas { display: block; max-width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); margin: 8px 0; }
+  .gprev table { border-collapse: collapse; margin: 6px 0 4px; } .gprev td, .gprev th { padding: 4px 12px 4px 0; text-align: left; font-size: 14px; } .gprev td i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
   .gcheck { list-style: none; padding: 0; margin: 0 0 12px; } .gcheck li { padding: 4px 0 4px 28px; position: relative; color: var(--muted); }
   .gcheck li::before { content: '○'; position: absolute; left: 4px; } .gcheck li.ok { color: var(--fg); } .gcheck li.ok::before { content: '✓'; color: var(--accent); font-weight: 700; }
   .gcheck li.brak::before { content: '✕'; color: #e0705f; }
@@ -420,7 +420,7 @@
        razem od wybranego punktu albo każdy o swojej godzinie. Zawodników włączasz i wyłączasz; „sam” zostawia jednego.
        Swój ślad możesz podmienić na dokładniejszy z zegarka – plik GPX całej aktywności, apka sama wytnie z niego czas biegu.</p>
     <p class="note">Do tabeli trafia imię i nazwisko, które wpiszesz, czasy na punktach, identyfikator konta i losowy znacznik tego biegu. Ślad GPS trafia do wspólnej bazy tylko wtedy,
-       gdy przy zgłoszeniu zaznaczysz „Pokaż mój ślad GPS innym po biegu” albo sam wgrasz ślad z zegarka; inaczej zostaje w Twoim telefonie.</p>
+       gdy przy zgłoszeniu zostawisz zaznaczone „Pokaż mój ślad GPS innym po biegu” (domyślnie jest zaznaczone) albo sam wgrasz ślad z zegarka; inaczej zostaje w Twoim telefonie.</p>
   </details>
   <details id="korg" class="orgonly">
     <summary>Dla organizatora</summary>
@@ -829,7 +829,7 @@
     <summary>Ślad GPS z biegu w zawodach</summary>
     <ul>
       <li><b>Co:</b> trasa, którą przebiegłeś, z czasem – od startu do mety.</li>
-      <li><b>Kiedy jest wysyłany:</b> tylko gdy przed startem sam zaznaczysz „Pokaż mój ślad GPS innym po biegu”. Pole jest domyślnie puste. Apka pamięta Twój wybór na następne zawody.</li>
+      <li><b>Kiedy jest wysyłany:</b> gdy przed startem zaznaczone jest pole „Pokaż mój ślad GPS innym po biegu”. Pole jest domyślnie zaznaczone – jeśli nie chcesz pokazywać śladu, odznacz je przed startem. Apka pamięta Twój wybór na następne zawody.</li>
       <li><b>Ślad z zegarka:</b> trafia do bazy tylko wtedy, gdy sam wgrasz plik GPX; apka przycina go do czasu Twojego biegu.</li>
       <li><b>Kto widzi:</b> każdy, kto otworzy „Odtwórz biegi” w tych zawodach – razem z Twoim imieniem i nazwiskiem.</li>
       <li><b>Bez zgody:</b> ślad zostaje tylko w telefonie. Możesz go udostępnić później.</li>
@@ -844,6 +844,15 @@
       <li><b>Po co:</b> żeby organizator widział, kto jest w terenie i czy wrócił.</li>
       <li><b>Kto widzi:</b> organizator w swoim panelu. W biegu treningowym poza zawodami nic takiego nie jest wysyłane.</li>
       <li><b>Jak długo:</b> na mecie i po „Zakończ bieg” pozycja znika z bazy – zostaje tylko informacja, że ukończyłeś. Gdy bieg urwie się inaczej (rozładowany telefon, brak zasięgu na mecie), ostatnia pozycja zostaje do sprzątania: wpisy starsze niż tydzień kasują się przy najbliższym otwarciu panelu przez organizatora.</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary>Konto organizatora: prośba i szkice zawodów</summary>
+    <ul>
+      <li><b>Prośba o konto organizatora:</b> imię i nazwisko oraz klub i kontakt, które sam wpiszesz w formularzu na stronie organizatora. Widzi je tylko administrator aplikacji. Prośbę możesz wycofać przyciskiem „Wycofaj prośbę”.</li>
+      <li><b>Szkice zawodów:</b> mapa, trasy i opis przygotowywanych zawodów zapisane na koncie organizatora. Widzi je tylko to konto, do chwili publikacji.</li>
+      <li><b>Opublikowane zawody:</b> przy zawodach zapisany jest identyfikator konta organizatora, który je prowadzi (ciąg znaków, bez e-maila).</li>
     </ul>
   </details>
 

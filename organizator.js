@@ -272,71 +272,208 @@
     t.append(thead, body); wrap.append(t);
     return wrap;
   }
-  // Pozycje opublikowane z apki: poprawka opisu i terminu, usunięcie.
+  // ---------- konto organizatora, szkice, opublikowane zawody ----------
+  const day = (ms) => (ms ? new Date(ms).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
+  const twoClicks = (btn, ask, ms) => { // pierwsze kliknięcie pyta, drugie (w ciągu kilku sekund) potwierdza
+    if (btn.dataset.sure === '1') { btn.dataset.sure = ''; btn.textContent = btn.dataset.label; return true; }
+    btn.dataset.label = btn.textContent; btn.dataset.sure = '1'; btn.textContent = ask;
+    setTimeout(() => { if (btn.dataset.sure === '1') { btn.dataset.sure = ''; btn.textContent = btn.dataset.label; } }, ms || 6000);
+    return false;
+  };
+  // Prośba o konto organizatora: formularz dla zalogowanego bez uprawnień; po wysłaniu stan prośby i możliwość wycofania.
+  function askBox(host) {
+    const u = window.BnoKonto && BnoKonto.user();
+    if (!host || !u || !window.BnoTajne || !BnoTajne.myAsk) { if (host) host.replaceChildren(); return; }
+    const tick = (host._ask = (host._ask || 0) + 1);
+    BnoTajne.myAsk().then((a) => {
+      if (host._ask !== tick) return;
+      const box = mk('div', null, 'orgrow'), info = mk('p', '', 'note');
+      if (a && a.n) {
+        const back = mk('button', 'Wycofaj prośbę');
+        box.append(mk('b', 'Prośba o konto organizatora'), mk('p', 'Prośba wysłana ' + day(a.at) + ' – czeka na zatwierdzenie przez administratora. Gdy zostanie zatwierdzona, odśwież tę stronę.', 'note'), back, info);
+        back.addEventListener('click', async () => { back.disabled = true; try { await BnoTajne.dropAsk(); askBox(host); } catch (err) { back.disabled = false; info.textContent = 'Nie udało się wycofać prośby: ' + err.message; } });
+      } else {
+        const field = (label, value, max) => { const l = mk('label', label, 'f'), i = document.createElement('input'); i.type = 'text'; i.maxLength = max; i.value = value || ''; l.append(i); return [l, i]; };
+        const [ln, fn] = field('Imię i nazwisko', u.name, 60), [lo, fo] = field('Klub i kontakt do Ciebie (e-mail albo telefon)', '', 200), send = mk('button', 'Poproś o konto organizatora', 'on'), row = mk('div', null, 'tools');
+        row.append(send);
+        box.append(mk('b', 'Poproś o konto organizatora'), mk('p', 'Konto organizatora pozwala przygotowywać i publikować zawody. Prośbę zatwierdza administrator; widzi w niej tylko to, co tu wpiszesz.', 'note'), ln, lo, row, info);
+        send.addEventListener('click', async () => {
+          if (!fn.value.trim() || !fo.value.trim()) { info.textContent = 'Wpisz imię i nazwisko oraz klub i kontakt.'; return; }
+          send.disabled = true;
+          try { await BnoTajne.askOrg(fn.value, fo.value); askBox(host); } catch (err) { send.disabled = false; info.textContent = 'Nie udało się wysłać prośby: ' + err.message; }
+        });
+      }
+      host.replaceChildren(box);
+    });
+  }
+  // Formularz poprawek wpisu (nazwa, opis, miejsce, pinezka, cykl, termin) – wspólny dla opublikowanych zawodów i szkiców.
+  function editForm(t, save, done) {
+    const isC = !!t.zawody && Array.isArray(t.trasy) && t.trasy.length > 0, form = mk('div'), info = mk('p', '', 'note'); form.hidden = true;
+    const field = (label, value, type) => { const l = mk('label', label, 'f'), i = document.createElement('input'); i.type = type || 'text'; i.value = value || ''; l.append(i); form.append(l); return i; };
+    const fn = field('Nazwa (link do zawodów się nie zmienia)', t.nazwa), fo = field('Opis', t.opis), fm = field('Miejsce (dojazd słownie)', t.miejsce);
+    const fp = field('Pinezka na mapie zawodów (szerokość, długość)', t.dojazd && isFinite(t.dojazd.lat) ? t.dojazd.lat + ', ' + t.dojazd.lon : ''), fc = isC ? field('Cykl / liga (puste = bez cyklu)', t.cykl) : null;
+    const fa = isC ? field('Zawody od (puste = bez początku)', t.zawody.od, 'date') : null, fb = isC ? field('Zawody do (puste = bez końca)', t.zawody.do, 'date') : null;
+    const btn = mk('button', 'Zapisz zmiany', 'on'), srow = mk('div', null, 'tools'); srow.append(btn); form.append(srow, info);
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try {
+        const fields = { opis: fo.value.trim(), miejsce: fm.value.trim() };
+        if (!fn.value.trim()) throw new Error('Nazwa nie może być pusta.');
+        fields.nazwa = fn.value.trim().slice(0, 80);
+        if (fp.value.trim()) { const ll = BnoGeo.parseLatLon(fp.value); if (!ll) throw new Error('Nie rozumiem współrzędnych pinezki. Wpisz np. 52.2747, 20.9306.'); fields.dojazd = { lat: Math.round(ll.lat * 1e5) / 1e5, lon: Math.round(ll.lon * 1e5) / 1e5 }; }
+        if (fc) fields.cykl = fc.value.trim().replace(/\s+/g, ' ') || null; // null kasuje pole w bazie
+        if (isC) { if (fa.value && fb.value && fa.value > fb.value) throw new Error('Koniec zawodów jest przed początkiem.'); fields.zawody = fa.value || fb.value ? Object.assign({}, fa.value ? { od: fa.value } : {}, fb.value ? { do: fb.value } : {}) : { bez: true }; }
+        await save(fields);
+        info.textContent = ''; form.hidden = true; done(fields);
+      } catch (err) { info.textContent = err.denied ? (/reguły/.test(err.message) ? err.message : 'Baza odmówiła zapisu. Te zawody prowadzi inny organizator albo konto nie ma uprawnień.') : 'Nie udało się: ' + err.message; }
+      btn.disabled = false;
+    });
+    return form;
+  }
+  const kind = (t) => (!!t.zawody && Array.isArray(t.trasy) && t.trasy.length > 0 ? 'Zawody: ' : 'Sama mapa: ');
   function publishedTool(box) {
-    const c = mk('div', null, 'orgrow'), host = mk('div'), info = mk('p', 'Pobieram listę…', 'note');
-    const acc = mk('p', '', 'note');
-    c.append(mk('b', 'Opublikowane z apki'), acc, mk('p', 'Zawody dodane przyciskiem „Opublikuj zawody” w zakładce „Nowe zawody”. Tu poprawisz nazwę, opis, pinezkę, termin i cykl albo usuniesz zawody; mapę i trasy podmienisz w „Nowych zawodach”.', 'note'), host, info);
-    box.append(c);
-    // stan konta: zmieniać może tylko konto organizatora – mówimy to od razu, nie dopiero po odmowie bazy
-    const account = () => {
-      if (!acc.isConnected) return; // panel został zbudowany od nowa
-      const u = window.BnoKonto && BnoKonto.user();
-      if (!u) { acc.className = 'status'; acc.textContent = 'Nie jesteś zalogowany – zmiany wymagają konta organizatora (przycisk u góry strony).'; return; }
-      BnoTajne.isOrg().then((yes) => {
-        acc.className = yes ? 'note' : 'status';
-        acc.textContent = yes ? 'Zalogowany jako ' + (u.name || u.email || 'organizator') + ' – konto ma uprawnienia organizatora.'
-          : 'Konto ' + (u.name || u.email || '') + ' nie ma uprawnień organizatora, więc baza odrzuci zmiany. Przekaż administratorowi bazy identyfikator konta: ' + u.uid;
-      });
-    };
-    account();
-    if (window.BnoKonto && BnoKonto.onChange) BnoKonto.onChange(account);
-    BnoTajne.list().then((list) => {
-      info.textContent = list.length ? '' : 'Nie ma jeszcze pozycji opublikowanych z apki.';
-      if (BnoTajne.sweepLive) (async () => { for (const t of list) await BnoTajne.sweepLive(t.id, 7).catch(() => {}); })(); // stare pozycje zawodników nie leżą w bazie bez końca
-      for (const t of list) {
-        const row = mk('div', null, 'tools'), isC = !!t.zawody && Array.isArray(t.trasy) && t.trasy.length > 0;
-        const name = mk('span', (isC ? 'Zawody: ' : 'Sama mapa: ') + t.nazwa), ed = mk('button', 'Popraw opis' + (isC ? ' i termin' : '')), del = mk('button', 'Usuń'), delAll = mk('button', 'Usuń razem z wynikami, startami i śladami');
-        const form = mk('div'); form.hidden = true;
-        const field = (label, value, type) => { const l = mk('label', label, 'f'), i = document.createElement('input'); i.type = type || 'text'; i.value = value || ''; l.append(i); form.append(l); return i; };
-        const fn = field('Nazwa (link do zawodów się nie zmienia)', t.nazwa), fo = field('Opis', t.opis), fm = field('Miejsce (dojazd słownie)', t.miejsce);
-        const fp = field('Pinezka na mapie zawodów (szerokość, długość)', t.dojazd && isFinite(t.dojazd.lat) ? t.dojazd.lat + ', ' + t.dojazd.lon : ''), fc = isC ? field('Cykl / liga (puste = bez cyklu)', t.cykl) : null;
-        const fa = isC ? field('Zawody od (puste = bez początku)', t.zawody.od, 'date') : null, fb = isC ? field('Zawody do (puste = bez końca)', t.zawody.do, 'date') : null;
-        const save = mk('button', 'Zapisz zmiany'); save.className = 'on';
-        const srow = mk('div', null, 'tools'); srow.append(save); form.append(srow);
+    const c = mk('div', null, 'orgrow'), acc = mk('p', '', 'note'), askHost = mk('div');
+    const dBox = mk('div', null, 'orgrow'), dHost = mk('div'), dInfo = mk('p', '', 'note'); dBox.hidden = true;
+    const mBox = mk('div', null, 'orgrow'), mHost = mk('div'), info = mk('p', 'Pobieram listę…', 'note');
+    const oBox = document.createElement('details'), oHost = mk('div'); oBox.hidden = true;
+    const pBox = mk('div', null, 'orgrow'), pHost = mk('div'), pInfo = mk('p', '', 'note'); pBox.hidden = true;
+    c.append(mk('b', 'Konto organizatora'), acc);
+    dBox.append(mk('b', 'Moje szkice'), mk('p', 'Zawody zapisane przyciskiem „Zapisz jako szkic” w „Nowych zawodach”. Leżą na Twoim koncie: widzisz je tylko Ty, na każdym urządzeniu po zalogowaniu. Zawodnicy zobaczą je dopiero po publikacji.', 'note'), dHost, dInfo);
+    mBox.append(mk('b', 'Moje zawody'), mk('p', 'Opublikowane zawody, które prowadzisz. Tu poprawisz nazwę, opis, pinezkę, termin i cykl albo usuniesz zawody; mapę i trasy podmienisz w „Nowych zawodach”.', 'note'), mHost, info);
+    oBox.append(mk('summary', 'Zawody innych organizatorów'), oHost);
+    pBox.append(mk('b', 'Organizatorzy'), mk('p', 'Widzisz to jako administrator: tu zatwierdzasz prośby o konto organizatora i odbierasz uprawnienia.', 'note'), pHost, pInfo);
+    box.append(c, askHost, dBox, mBox, oBox, pBox);
+    let tick = 0, swept = false;
+
+    const draftRows = async () => {
+      const my = tick;
+      let list;
+      try { list = await BnoTajne.drafts(); } catch (err) { if (my === tick) { dHost.replaceChildren(); dInfo.textContent = err.denied ? 'Szkice nie są jeszcze włączone w bazie (reguły bazy są nieaktualne).' : 'Nie udało się pobrać szkiców (brak internetu?).'; } return; }
+      if (my !== tick) return;
+      dHost.replaceChildren(); dInfo.textContent = list.length ? '' : 'Nie masz jeszcze szkiców.';
+      for (const d of list) {
+        const t = d.wpis, row = mk('div', null, 'tools'), names = (t.trasy || []).map((x) => x.nazwa).join(', ');
+        const name = mk('span', kind(t) + t.nazwa + ' · zapisano ' + day(d.at) + (names ? ' · trasy: ' + names : ''));
+        const see = mk('button', 'Podgląd'), ed = mk('button', 'Popraw opis / termin / pinezkę'), pub = mk('button', 'Opublikuj', 'on'), del = mk('button', 'Usuń szkic'), prev = mk('div', null, 'gprev'); prev.hidden = true;
+        const form = editForm(t, (f) => BnoTajne.draftEdit(d.id, f), (f) => { dInfo.textContent = 'Zapisano zmiany w szkicu „' + f.nazwa + '”.'; draftRows(); });
         ed.addEventListener('click', () => { form.hidden = !form.hidden; });
-        save.addEventListener('click', async () => {
-          save.disabled = true;
+        see.addEventListener('click', async () => {
+          if (!prev.hidden) { prev.hidden = true; return; }
+          prev.hidden = false;
+          if (prev.childNodes.length) return;
+          prev.textContent = 'Pobieram mapę szkicu…';
+          try { const o = await BnoTajne.draftImage(d.id); if (window.BnoGen) BnoGen.draw(Object.assign({}, t, { plik: o.img }), prev, []); else { const im = new Image(); im.src = o.img; im.style.maxWidth = '100%'; prev.replaceChildren(im); } }
+          catch (err) { prev.textContent = 'Nie udało się pobrać mapy szkicu: ' + err.message; }
+        });
+        pub.addEventListener('click', async () => {
+          if (!twoClicks(pub, 'Opublikować dla wszystkich? Kliknij jeszcze raz')) return;
+          pub.disabled = true;
           try {
-            const fields = { opis: fo.value.trim(), miejsce: fm.value.trim() };
-            if (!fn.value.trim()) throw new Error('Nazwa nie może być pusta.');
-            fields.nazwa = fn.value.trim().slice(0, 80);
-            if (fp.value.trim()) { const ll = BnoGeo.parseLatLon(fp.value); if (!ll) throw new Error('Nie rozumiem współrzędnych pinezki. Wpisz np. 52.2747, 20.9306.'); fields.dojazd = { lat: Math.round(ll.lat * 1e5) / 1e5, lon: Math.round(ll.lon * 1e5) / 1e5 }; }
-            if (fc) fields.cykl = fc.value.trim().replace(/\s+/g, ' ') || null; // null kasuje pole w bazie
-            if (isC) { if (fa.value && fb.value && fa.value > fb.value) throw new Error('Koniec zawodów jest przed początkiem.'); fields.zawody = fa.value || fb.value ? Object.assign({}, fa.value ? { od: fa.value } : {}, fb.value ? { do: fb.value } : {}) : { bez: true }; }
-            await BnoTajne.edit(t.id, fields);
-            info.textContent = 'Zapisano zmiany w „' + fields.nazwa + '”. Odśwież stronę, żeby zobaczyć je na karcie.'; form.hidden = true; name.textContent = (isC ? 'Zawody: ' : 'Sama mapa: ') + fields.nazwa;
-          } catch (err) { info.textContent = err.denied ? 'Baza odmówiła zapisu. Zaloguj się kontem organizatora.' : 'Nie udało się: ' + err.message; }
-          save.disabled = false;
+            const e = await BnoTajne.draftPublish(d.id, (text) => { dInfo.textContent = text; });
+            const url = linkTo(e);
+            dInfo.replaceChildren('Opublikowano „' + e.nazwa + '”. Link dla zawodników: ', Object.assign(mk('a', url, 'maplink'), { href: url, target: '_blank', rel: 'noopener' }));
+            row.remove(); form.remove(); prev.remove(); published();
+          } catch (err) { pub.disabled = false; dInfo.textContent = err.denied ? 'Baza odmówiła publikacji. Publikować może tylko konto organizatora.' : 'Nie udało się opublikować: ' + err.message; }
         });
         del.addEventListener('click', async () => {
-          if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Na pewno usunąć? Kliknij jeszcze raz'; setTimeout(() => { del.dataset.sure = ''; del.textContent = 'Usuń'; }, 5000); return; }
+          if (!twoClicks(del, 'Na pewno usunąć szkic? Kliknij jeszcze raz')) return;
           del.disabled = true;
-          try { await BnoTajne.unpublish(t.id); row.remove(); form.remove(); info.textContent = 'Usunięto „' + t.nazwa + '” z listy (wpis i obraz mapy). Wyniki, starty i ślady zostały w bazie. Odśwież stronę.'; }
-          catch (err) { del.disabled = false; info.textContent = err.denied ? 'Baza odmówiła. Zaloguj się kontem organizatora.' : 'Nie udało się usunąć: ' + err.message; }
+          try { await BnoTajne.draftDrop(d.id); row.remove(); form.remove(); prev.remove(); dInfo.textContent = 'Usunięto szkic „' + t.nazwa + '”.'; }
+          catch (err) { del.disabled = false; dInfo.textContent = 'Nie udało się usunąć szkicu: ' + err.message; }
         });
-        delAll.addEventListener('click', async () => {
-          if (delAll.dataset.sure !== '1') { delAll.dataset.sure = '1'; delAll.textContent = 'Na pewno? Znikną też wyniki, starty i ślady – kliknij jeszcze raz'; setTimeout(() => { delAll.dataset.sure = ''; delAll.textContent = 'Usuń razem z wynikami, startami i śladami'; }, 6000); return; }
-          delAll.disabled = true; del.disabled = true;
-          try {
-            const n = await BnoTajne.purge(t.id, (text) => { info.textContent = text; }); // najpierw dane osobowe: gdyby się nie udało, zawody zostają na liście i można ponowić
-            await BnoTajne.unpublish(t.id); row.remove(); form.remove();
-            info.textContent = 'Usunięto „' + t.nazwa + '” razem z wynikami, startami i śladami (wpisów: ' + n + '). Odśwież stronę.';
-          } catch (err) { delAll.disabled = false; del.disabled = false; info.textContent = err.denied ? 'Baza odmówiła. Zaloguj się kontem organizatora.' : 'Nie udało się usunąć wszystkiego: ' + err.message + ' Spróbuj ponownie.'; }
-        });
-        row.append(name, ed, del, delAll); host.append(row, form);
+        row.append(name, see, ed, pub, del); dHost.append(row, prev, form);
       }
-    }).catch(() => { info.textContent = 'Nie udało się pobrać listy (brak internetu?).'; });
+    };
+    const peopleRows = async () => {
+      const my = tick, meUid = (BnoKonto.user() || {}).uid;
+      let d;
+      try { d = await BnoTajne.people(); } catch (err) { if (my === tick) pInfo.textContent = err.denied ? 'Baza nie pozwala odczytać listy organizatorów (reguły bazy są nieaktualne).' : 'Nie udało się pobrać listy organizatorów.'; return; }
+      if (my !== tick) return;
+      pHost.replaceChildren(mk('p', d.asks.length ? 'Prośby czekające na zatwierdzenie:' : 'Nie ma próśb czekających na zatwierdzenie.', 'note'));
+      const act = (btn, fn, ok) => btn.addEventListener('click', async () => { btn.disabled = true; try { await fn(); pInfo.textContent = ok; peopleRows(); } catch (err) { btn.disabled = false; pInfo.textContent = err.denied ? 'Baza odmówiła – to może zrobić tylko administrator.' : 'Nie udało się: ' + err.message; } });
+      for (const a of d.asks) {
+        const row = mk('div', null, 'tools'), yes = mk('button', 'Zatwierdź', 'on'), no = mk('button', 'Odrzuć');
+        row.append(mk('span', (a.n || '(bez imienia)') + ' · ' + (a.o || '') + ' · ' + day(a.at)), yes, no);
+        act(yes, () => BnoTajne.grant(a.uid), 'Zatwierdzono: ' + (a.n || a.uid) + ' ma teraz konto organizatora.');
+        act(no, () => BnoTajne.dropAsk(a.uid), 'Odrzucono prośbę: ' + (a.n || a.uid) + '.');
+        pHost.append(row);
+      }
+      pHost.append(mk('p', 'Konta organizatorów (' + d.orgs.length + '):', 'note'));
+      for (const o of d.orgs) {
+        const row = mk('div', null, 'tools'), off = mk('button', 'Odbierz uprawnienia');
+        row.append(mk('span', (o.n ? o.n + (o.o ? ' · ' + o.o : '') : o.uid === meUid ? (BnoKonto.user().name || 'Twoje konto') : 'konto ' + o.uid) + (o.uid === meUid ? ' · to Ty' : '')));
+        if (o.uid !== meUid) {
+          row.append(off);
+          off.addEventListener('click', async () => {
+            if (!twoClicks(off, 'Na pewno odebrać? Kliknij jeszcze raz')) return;
+            off.disabled = true;
+            try { await BnoTajne.revoke(o.uid); pInfo.textContent = 'Odebrano uprawnienia: ' + (o.n || o.uid) + '. Opublikowane przez to konto zawody zostają.'; peopleRows(); }
+            catch (err) { off.disabled = false; pInfo.textContent = err.denied ? 'Baza odmówiła – to może zrobić tylko administrator.' : 'Nie udało się: ' + err.message; }
+          });
+        }
+        pHost.append(row);
+      }
+    };
+    let who = { uid: '', org: false, admin: false };
+    const published = () => {
+      const my = tick;
+      BnoTajne.list().then((list) => {
+        if (my !== tick) return;
+        if (BnoTajne.sweepLive && who.org && !swept) { swept = true; (async () => { for (const t of list) await BnoTajne.sweepLive(t.id, 7).catch(() => {}); })(); } // stare pozycje zawodników nie leżą w bazie bez końca
+        const theirs = (t) => !!t.wl && t.wl !== who.uid, mine = list.filter((t) => !theirs(t)), other = list.filter(theirs);
+        mHost.replaceChildren(); oHost.replaceChildren();
+        info.textContent = mine.length ? '' : 'Nie masz jeszcze opublikowanych zawodów.';
+        oBox.hidden = !other.length;
+        for (const t of list) {
+          const foreign = theirs(t), host = foreign ? oHost : mHost, row = mk('div', null, 'tools'), label = () => kind(t) + t.nazwa + (!t.wl && who.org ? ' · wspólne (sprzed kont organizatorów)' : '');
+          const name = mk('span', label());
+          row.append(name); host.append(row);
+          if (!who.org) continue; // bez konta organizatora sama lista
+          if (foreign && !who.admin) { row.append(mk('span', '– prowadzi inny organizator', 'note')); continue; }
+          const ed = mk('button', 'Popraw opis' + (kind(t) === 'Zawody: ' ? ' i termin' : '')), del = mk('button', 'Usuń'), delAll = mk('button', 'Usuń razem z wynikami, startami i śladami');
+          const form = editForm(t, (f) => BnoTajne.edit(t.id, f), (f) => { Object.assign(t, f); name.textContent = label(); info.textContent = 'Zapisano zmiany w „' + f.nazwa + '”. Odśwież stronę, żeby zobaczyć je na karcie.'; });
+          ed.addEventListener('click', () => { form.hidden = !form.hidden; });
+          const denied = 'Baza odmówiła. Te zawody prowadzi inny organizator albo konto nie ma uprawnień.';
+          del.addEventListener('click', async () => {
+            if (!twoClicks(del, 'Na pewno usunąć? Kliknij jeszcze raz', 5000)) return;
+            del.disabled = true;
+            try { await BnoTajne.unpublish(t.id); row.remove(); form.remove(); info.textContent = 'Usunięto „' + t.nazwa + '” z listy (wpis i obraz mapy). Wyniki, starty i ślady zostały w bazie. Odśwież stronę.'; }
+            catch (err) { del.disabled = false; info.textContent = err.denied ? denied : 'Nie udało się usunąć: ' + err.message; }
+          });
+          delAll.addEventListener('click', async () => {
+            if (!twoClicks(delAll, 'Na pewno? Znikną też wyniki, starty i ślady – kliknij jeszcze raz')) return;
+            delAll.disabled = true; del.disabled = true;
+            try {
+              const n = await BnoTajne.purge(t.id, (text) => { info.textContent = text; }); // najpierw dane osobowe: gdyby się nie udało, zawody zostają na liście i można ponowić
+              await BnoTajne.unpublish(t.id); row.remove(); form.remove();
+              info.textContent = 'Usunięto „' + t.nazwa + '” razem z wynikami, startami i śladami (wpisów: ' + n + '). Odśwież stronę.';
+            } catch (err) { delAll.disabled = false; del.disabled = false; info.textContent = err.denied ? denied : 'Nie udało się usunąć wszystkiego: ' + err.message + ' Spróbuj ponownie.'; }
+          });
+          row.append(ed, del, delAll); host.append(form);
+        }
+      }).catch(() => { if (my === tick) info.textContent = 'Nie udało się pobrać listy (brak internetu?).'; });
+    };
+    // stan konta decyduje o wszystkim poniżej: mówimy go od razu, nie dopiero po odmowie bazy
+    const render = async () => {
+      if (!acc.isConnected) return; // panel został zbudowany od nowa
+      const my = ++tick, u = window.BnoKonto && BnoKonto.user();
+      dBox.hidden = true; pBox.hidden = true; askHost.replaceChildren();
+      if (!u) { who = { uid: '', org: false, admin: false }; acc.className = 'status'; acc.textContent = 'Nie jesteś zalogowany. Zaloguj się kontem organizatora (przycisk u góry strony) – zobaczysz swoje szkice i zawody.'; published(); return; }
+      acc.className = 'note'; acc.textContent = 'Sprawdzam uprawnienia konta…';
+      const [org, admin] = await Promise.all([BnoTajne.isOrg(), BnoTajne.isAdmin ? BnoTajne.isAdmin() : false]);
+      if (my !== tick) return;
+      who = { uid: u.uid, org, admin: org && admin };
+      acc.className = org ? 'note' : 'status';
+      acc.textContent = org ? 'Zalogowany jako ' + (u.name || u.email || 'organizator') + ' – konto organizatora' + (who.admin ? ' i administratora' : '') + '. Szkice i zawody są przypisane do tego konta, nie do urządzenia.'
+        : 'Konto ' + (u.name || u.email || '') + ' nie ma jeszcze uprawnień organizatora.';
+      published();
+      if (!org) { askBox(askHost); return; }
+      dBox.hidden = false; draftRows();
+      if (who.admin) { pBox.hidden = false; peopleRows(); }
+    };
+    render();
+    if (window.BnoKonto && BnoKonto.onChange) BnoKonto.onChange(render);
+    window.addEventListener('bno-szkice', () => { if (acc.isConnected && who.org) draftRows(); });
   }
   function panel(box, comps) {
     if (box._live) { clearInterval(box._live); box._live = null; }
@@ -407,5 +544,5 @@
     }
   }
 
-  window.BnoOrg = { liveTable, headerSize, csv, iofCourses, iofResults, worldFile, kml, utm, liveloxPack, ranking, rankingTable, cycleCard, panel, linkTo };
+  window.BnoOrg = { askBox, liveTable, headerSize, csv, iofCourses, iofResults, worldFile, kml, utm, liveloxPack, ranking, rankingTable, cycleCard, panel, linkTo };
 })();
