@@ -106,11 +106,13 @@
       for (const [cx, cy] of corners) {
         if (skip && skip[0] === cx && skip[1] === cy) continue;
         const x = cx ? dx + dw - w - mm : dx + mm, y = cy ? dy + dh - h - mm : dy + mm;
-        const s = P.length ? Math.min(...P.map((q) => Math.hypot(Math.max(x - q.x, 0, q.x - x - w), Math.max(y - q.y, 0, q.y - y - h)))) : 1;
+        const s = Q.length ? Math.min(...Q.map((q) => Math.hypot(Math.max(x - q.x, 0, q.x - x - w), Math.max(y - q.y, 0, q.y - y - h)))) : 1;
         if (s > score) { score = s; best = { x, y, c: [cx, cy] }; }
       }
       return best;
     };
+    // odległość liczymy także od przebiegów między punktami, nie tylko od samych punktów
+    const Q = []; P.forEach((q, i) => { Q.push(q); if (i + 1 < P.length) for (let k = 1; k < 8; k++) Q.push({ x: q.x + (P[i + 1].x - q.x) * k / 8, y: q.y + (P[i + 1].y - q.y) * k / 8 }); });
     let used = null;
     if (P.length > 1) {
       const rows = P.map((q, i) => ({ lp: q.typ === 'start' ? 'S' : q.typ === 'meta' ? 'M' : '', kod: q.kod || '', m: i ? Math.hypot(pts[i].px - pts[i - 1].px, pts[i].py - pts[i - 1].py) * mpp : 0 }));

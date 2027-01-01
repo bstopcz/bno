@@ -1868,7 +1868,7 @@
       la: fix && !done ? Math.round(fix.lat * 1e5) / 1e5 : null, lo: fix && !done ? Math.round(fix.lon * 1e5) / 1e5 : null }, force); // po mecie pozycja znika z bazy
   }
   function saveComp() { // stan biegu do telefonu: po przypadkowym odświeżeniu strony bieg da się wznowić
-    if (run && run.comp && comp) BnoZawody.save(comp.id, { state: 'run', uid: (window.BnoKonto && BnoKonto.user() || {}).uid || (BnoZawody.load(comp.id) || {}).uid || '', stamped: !!(comp.st || (BnoZawody.load(comp.id) || {}).stamped), off: run.off || 0, t0: run.t0, course: courseName, at: courseAt, splits: run.splits, missing: run.missing, name: comp.name });
+    if (run && run.comp && comp) BnoZawody.save(comp.id, { state: 'run', uid: (window.BnoKonto && BnoKonto.user() || {}).uid || (BnoZawody.load(comp.id) || {}).uid || '', stamped: !!(comp.st || (BnoZawody.load(comp.id) || {}).stamped), off: run.off || 0, t0: run.t0, course: courseName, at: courseAt, splits: run.splits, missing: run.missing, name: comp.name, track: run.track.length > 1 ? BnoZawody.encode(run.track) : '' }); // ślad też: po odświeżeniu strony nie zaczyna się od zera
   }
   function resumeComp() {
     const st = BnoZawody.load(comp.id);
@@ -1882,7 +1882,7 @@
     if (st.state !== 'run' || i < 0) return;
     $('lcourse').value = String(i);
     setCourse(courses[i].points, courses[i].name);
-    run = { t0: st.t0, off: st.off || 0, key: mapKey, title: $('ltitle').textContent || mapName, course: courseName, splits: st.splits || [], track: [], comp: comp.id, missing: st.missing || [] };
+    run = { t0: st.t0, off: st.off || 0, key: mapKey, title: $('ltitle').textContent || mapName, course: courseName, splits: st.splits || [], track: st.track ? BnoZawody.decode(st.track).map((p) => [p[0], p[1], p[2], 10]) : [], comp: comp.id, missing: st.missing || [] };
     courseAt = Math.max(0, Math.min(st.at, course.length - 1));
     target = { x: course[courseAt].x, y: course[courseAt].y };
     lastPunch = Date.now(); courseRev++;
@@ -2077,6 +2077,7 @@
       }
       if (run) {
         if (run.track.length < 30000) run.track.push([fix.lat, fix.lon, (Date.now() - run.t0) / 1000, fix.acc]);
+        if (run.comp && run.track.length % 60 === 0) saveComp(); // co ok. minutę ślad trafia do pamięci telefonu
         autoPunch();
       }
       refresh();
