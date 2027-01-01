@@ -1039,6 +1039,7 @@
   <h2>Nowe zawody</h2>
   <p class="lead">Trzy kroki: wgraj pliki z OCAD-a, opisz zawody, opublikuj. Pliki są przeliczane na tym komputerze –
      do bazy trafia tylko gotowy obraz mapy, trasy i opis. Plików <code>.ocd</code> i <code>.pdf</code> apka nigdzie nie wysyła.</p>
+  <p id="gkonto" class="note"></p>
 
   <section class="krok">
     <h3>1. Pliki</h3>
@@ -1117,21 +1118,23 @@
         <button id="gpreview">Zobacz mapę z trasami</button>
         <button id="gpub" class="on">Opublikuj zawody</button>
       </div>
+      <p id="gwarn" class="status" hidden></p>
       <p class="note">Po publikacji zawody od razu widać w apce biegacza: z pinezką na mapie, wyborem trasy, mapą do druku i tabelą wyników.
-         Opis i termin poprawisz, a zawody usuniesz w: Zawody → Dla organizatora.</p>
+         Nazwę, opis, pinezkę i termin poprawisz, a zawody usuniesz na <a href="organizator/">stronie organizatora</a>: Zawody → Dla organizatora.</p>
       <textarea id="gout" rows="4" readonly hidden aria-label="Komunikaty publikacji"></textarea>
       <p id="gdone" hidden><a id="glink" class="maplink" target="_blank" rel="noopener"></a> <button id="glinkcopy">Kopiuj link</button></p>
       <details id="gswapbox">
         <summary>Podmień mapę i trasy w opublikowanych zawodach</summary>
         <p class="note">Gdy w opublikowanych zawodach trzeba poprawić mapę albo trasy: wczytaj w kroku 1 nowe pliki, wybierz zawody i kliknij „Podmień mapę i trasy”.
-           Nazwa, opis, termin, starty i wyniki zostają. Wyniki na trasie, której nazwę zmienisz, zostaną w tabeli pod starą nazwą.</p>
+           Nazwa, opis, pinezka, termin, starty i wyniki zostają. Wyniki na trasie, której nazwę zmienisz, zostaną w tabeli pod starą nazwą;
+           gdy zmieniasz punkty trasy, która ma już wyniki, nadaj jej nową nazwę.</p>
         <div class="tools"><select id="gswapsel" style="width:auto;max-width:100%"><option value="">— wybierz zawody —</option></select><button id="gswap">Podmień mapę i trasy</button></div>
         <p id="gswapnote" class="note"></p>
       </details>
       <details>
         <summary>Kopia zapasowa (ZIP)</summary>
-        <p class="note">Paczka z obrazem mapy, siatką terenu i opisem zawodów – na wypadek, gdyby trzeba było opublikować je ponownie.
-           Nie ma w niej pliku OCAD ani PDF.</p>
+        <p class="note">Paczka z obrazem mapy, siatką terenu i opisem zawodów – samo archiwum do schowania u siebie. Apka nie wczytuje jej z powrotem:
+           żeby opublikować zawody ponownie, wczytaj jeszcze raz pliki z OCAD-a. Nie ma w niej pliku OCAD ani PDF.</p>
         <div class="tools"><button id="ggen">Przygotuj kopię (ZIP)</button><button id="gcopy" hidden>Kopiuj wpis</button></div>
         <div id="gfiles"></div>
       </details>

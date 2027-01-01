@@ -21,15 +21,18 @@
     c.insertBefore(el('span', 'badge', open ? 'Zawody stałe' : 'Zawody'), c.firstChild);
     if (t.cykl) c.append(el('p', 'facts', 'Etap cyklu „' + t.cykl + '” – ranking cyklu jest na górze tej zakładki.'));
     c.append(el('p', 'facts', (open ? 'Bez terminu – biegniesz w dowolnym dniu' : 'Termin: ' + BnoZawody.windowText(t.zawody) + '. Biegniesz, kiedy chcesz') + '; liczy się czas od Twojego startu do mety.'));
-    if (zw.phase === 'before') { c.append(el('p', null, 'Zawody jeszcze się nie zaczęły. Mapa i trasa pojawią się w dniu startu.')); return; }
-    const st = BnoZawody.load(t.id);
+    if (zw.phase === 'before') { c.append(el('p', null, 'Zawody jeszcze się nie zaczęły – start z telefonem będzie możliwy w terminie. Mapę z trasą możesz już obejrzeć i wydrukować.')); return; }
+    let st = BnoZawody.load(t.id);
+    const who = window.BnoKonto && BnoKonto.user();
+    if (st && st.uid && who && st.uid !== who.uid) st = null; // bieg innej osoby na tym samym telefonie nie jest „Twoim biegiem”
     // organizator skasował start (np. po awarii telefonu): w bazie startu nie ma, więc stan z telefonu też znika i można pobiec ponownie
     // (tylko dla biegu zapisanego na tym samym koncie i ze startem w bazie – starsze wyniki i biegi innych osób zostają)
     const meNow = window.BnoKonto && BnoKonto.user();
     if (st && st.state && st.stamped && meNow && st.uid === meNow.uid && window.BnoTajne && (st.state !== 'done' || st.sent)) BnoTajne.myStart(t.id).then((s) => { if (s === null) { BnoZawody.save(t.id, null); window.dispatchEvent(new Event('bno-zawody')); } });
-    if (st && st.state === 'done') { c.append(el('p', null, 'Twój bieg jest już zapisany. Wynik znajdziesz w tabeli poniżej.')); return; }
+    const again = !!st && st.state === 'done' && open; // zawody stałe: można biec wiele razy, w tabeli zostaje najlepszy czas
+    if (st && st.state === 'done') { c.append(el('p', null, 'Twój bieg jest już zapisany. Wynik znajdziesz w tabeli poniżej.' + (open ? ' Możesz pobiec jeszcze raz – w tabeli zostaje Twój najlepszy czas.' : ''))); if (!open) return; }
     if (window.BnoKonto && BnoKonto.available() && !BnoKonto.user()) { // zawody tylko z kontem: jeden start na osobę, wynik przypisany do konta
-      const lb = el('button', 'on', 'Zaloguj się przez Google'), ln = el('p', 'note', 'Zawody wymagają konta: start zapisuje się w bazie raz na osobę, a wynik trafia do Twojego profilu.');
+      const lb = el('button', 'on', 'Zaloguj się przez Google'), ln = el('p', 'note', 'Start z pomiarem czasu wymaga konta: wynik trafia do tabeli i do Twojego profilu. Mapę możesz wydrukować bez logowania.');
       lb.addEventListener('click', () => { lb.disabled = true; BnoKonto.login().catch(() => { ln.textContent = 'Logowanie nie powiodło się. Spróbuj ponownie albo użyj przycisku u góry strony.'; }).finally(() => { lb.disabled = false; }); });
       c.append(ln, lb);
       return;
@@ -38,19 +41,21 @@
     name.type = 'text'; name.maxLength = 40; name.placeholder = 'Imię i nazwisko (do tabeli wyników)';
     try { name.value = (st && st.name) || localStorage.getItem('bno-imie') || ''; } catch (err) { /* nieistotne */ }
     if (!name.value && window.BnoKonto && BnoKonto.user()) name.value = BnoKonto.fullName(); // zalogowany: imię i nazwisko z konta
-    const join = el('button', 'on', st && st.state === 'run' ? 'Wróć do biegu' : 'Weź udział');
-    const warn = el('p', 'note', 'Przed startem widać tylko wycinek mapy z trójkątem startu i Twoją pozycję. Cała mapa z trasą pokaże się po naciśnięciu „Start zawodów” przy trójkącie; w biegu nie ma Twojej pozycji ani podpowiedzi. Punkty zalicza GPS, po kolei. Start jest tylko jeden na osobę i wymaga internetu' + (t.tajne ? ' (wtedy pobiera się mapa)' : '') + '. W czasie biegu organizator widzi, gdzie jesteś.');
-    if (window.BnoTajne && !(st && st.state)) BnoTajne.myStart(t.id).then((s) => { if (s && s.t > 0) warn.textContent = 'Uwaga: na Twoim koncie jest już zapisany start w tych zawodach (' + new Date(s.t).toLocaleString('pl-PL') + '). Liczy się jeden start – po naciśnięciu „Start zawodów” zegar policzy czas od tamtej chwili.'; });
+    const join = el('button', 'on', st && st.state === 'run' ? 'Wróć do biegu' : again ? 'Pobiegnij jeszcze raz' : 'Weź udział');
+    const warn = el('p', 'note', 'Potrzebujesz: internetu w chwili startu, włączonego GPS i ekranu włączonego przez cały bieg. Zegar rusza po naciśnięciu „Start zawodów” przy trójkącie startu; w biegu nie ma Twojej pozycji ani podpowiedzi, punkty zalicza GPS, po kolei. ' + (open ? 'Możesz biec wiele razy – w tabeli zostaje Twój najlepszy czas.' : 'Start jest tylko jeden na osobę.') + ' W czasie biegu Twoja pozycja trafia do podglądu organizatora i znika z niego na mecie.');
+    if (window.BnoTajne && !open && !(st && st.state)) BnoTajne.myStart(t.id).then((s) => { if (s && s.t > 0) warn.textContent = 'Uwaga: na Twoim koncie jest już zapisany start w tych zawodach (' + new Date(s.t).toLocaleString('pl-PL') + '). Liczy się jeden start – po naciśnięciu „Start zawodów” zegar policzy czas od tamtej chwili.'; });
     const shareBox = el('label', 'sharebox'), share = el('input');
     share.type = 'checkbox';
-    try { share.checked = localStorage.getItem('bno-slad') === 'tak'; } catch (err) { share.checked = false; } // zgoda wyraźna: domyślnie ślad zostaje w telefonie
+    try { share.checked = localStorage.getItem('bno-slad2') === 'tak'; } catch (err) { share.checked = false; } // zgoda wyraźna: domyślnie ślad zostaje w telefonie
     shareBox.append(share, document.createTextNode(' Pokaż mój ślad GPS innym po biegu (odtwarzanie biegów)'));
     join.addEventListener('click', () => {
       const n = name.value.trim().replace(/\s+/g, ' ');
       if (n.length < 3) { warn.textContent = 'Wpisz imię i nazwisko – pod nim Twój wynik trafi do tabeli.'; name.focus(); return; }
       try { localStorage.setItem('bno-imie', n); } catch (err) { /* nieistotne */ }
-      try { localStorage.setItem('bno-slad', share.checked ? 'tak' : 'nie'); } catch (err) { /* nieistotne */ }
-      go({ comp: true, name: n, share: share.checked });
+      try { localStorage.setItem('bno-slad2', share.checked ? 'tak' : 'nie'); } catch (err) { /* nieistotne */ }
+      const enterRun = () => go({ comp: true, name: n, share: share.checked });
+      if (again) { join.disabled = true; BnoZawody.flush(t.id).catch(() => {}).then(() => { BnoZawody.save(t.id, null); enterRun(); }); } // poprzedni wynik najpierw do bazy, potem nowa próba
+      else enterRun();
     });
     c.append(name, shareBox, join, warn);
   }
@@ -65,7 +70,7 @@
   function replay(c, t) {
     const st = BnoZawody.load(t.id), done = !!st && st.state === 'done', over = BnoZawody.when(t.zawody).phase === 'after';
     const btn = el('button', null, 'Odtwórz biegi'), box = el('div', 'replay'), note = el('p', 'note', '');
-    if (!done && !over) { btn.disabled = true; note.textContent = 'Odtwarzanie biegów innych zawodników odblokuje się po Twoim biegu' + (t.zawody && t.zawody.do ? ' albo po zakończeniu zawodów.' : '.'); }
+    void done; void over; // mapa i trasy są jawne, więc odtwarzanie jest dostępne dla każdego
     btn.addEventListener('click', async () => {
       btn.textContent = 'Odśwież odtwarzanie';
       box.replaceChildren(el('p', 'note', 'Pobieram ślady…'));
@@ -181,12 +186,13 @@
 
   // Rekord trasy i własne miejsce: wyniki zawodów pobierane raz na wizytę i liczone osobno dla każdej trasy.
   const statCache = new Map();
-  const stats = (id) => { if (!statCache.has(id)) statCache.set(id, BnoZawody.list(id).catch(() => null)); return statCache.get(id); };
+  const stats = (id) => { if (!statCache.has(id)) statCache.set(id, BnoZawody.list(id).catch(() => { statCache.delete(id); return null; })); return statCache.get(id); };
+  window.addEventListener('bno-zawody', () => statCache.clear()); // po własnym biegu rekordy liczą się od nowa
   const clock = (ms) => { const s = Math.max(0, Math.round(ms / 1000)), m = Math.floor(s / 60); return (m >= 60 ? Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
   const runsText = (n) => n + (n === 1 ? ' bieg' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? ' biegi' : ' biegów');
   function courseStats(t, rows, name) {
     const all = (rows || []).filter((r) => t.trasy.length === 1 || (r.c || '') === name), ok = all.filter((r) => r.st === 'OK').sort((a, b) => a.t - b.t);
-    const me = window.BnoKonto && BnoKonto.user && BnoKonto.user(), st = BnoZawody.load(t.id), own = st && st.state === 'done' && st.result ? st.result : null;
+    const me = window.BnoKonto && BnoKonto.user && BnoKonto.user(), st = BnoZawody.load(t.id), own = st && st.state === 'done' && st.result && (!st.uid || !me || st.uid === me.uid) ? st.result : null;
     const mine = ok.find((r) => (me && r.u === me.uid) || (own && r.at === own.at && r.d === own.d));
     return { runs: all.length, best: ok[0] || null, mine: mine || null, place: mine ? ok.filter((r) => r.t < mine.t).length + 1 : 0 };
   }
@@ -275,9 +281,9 @@
     c.append(where);
 
     const go = (o) => {
-      BnoLive.openTraining(t, o); document.getElementById('tabbtn-live').click(); window.scrollTo(0, 0);
+      BnoLive.openTraining(t, Object.assign({}, o, { course: sel ? +sel.value : 0 })); // wybrana trasa idzie razem z mapą document.getElementById('tabbtn-live').click(); window.scrollTo(0, 0);
       // trasa wybrana na karcie zawodów ustawia się na mapie, gdy tylko mapa się wczyta (nie w biegu, który już trwa)
-      if (sel && +sel.value > 0) { const want = sel.value; let tries = 0; const timer = setInterval(() => {
+      if (false) { const want = sel.value; let tries = 0; const timer = setInterval(() => {
         const ls = document.getElementById('lcourse');
         if (++tries > 60 || ls.disabled) { clearInterval(timer); return; }
         if (ls.options.length > +want) { clearInterval(timer); if (ls.value !== want) { ls.value = want; ls.dispatchEvent(new Event('change')); } }
@@ -293,6 +299,11 @@
     }
     if (zw) results(c, t);
     printing(c, t, sel ? () => +sel.value : null);
+    if (zw && window.BnoAnaliza && BnoAnaliza.openComp && document.getElementById('tabbtn-replay')) { // biegacz z kartką: swój ślad z zegarka ogląda i porównuje w Analizie
+      const an = el('button', null, 'Biegłem z kartką – dodaj ślad z zegarka');
+      an.addEventListener('click', () => BnoAnaliza.openComp(t.id));
+      c.append(an);
+    }
     // mapę można zapisać w telefonie wcześniej (w domu, na Wi-Fi), żeby w lesie działała bez zasięgu
     const files = [t.plik, t.siatka].filter(Boolean);
     if (t.zdalne && !t.tajne) { // mapa z bazy: zapis w telefonie to jej pobranie do pamięci apki
@@ -321,7 +332,7 @@
       fixed = (Array.isArray(fixed) ? fixed : []).filter((x) => x && !x.demo); // przykład z fikcyjnymi biegami jest tylko w Analizie
       // pozycje opublikowane z apki leżą w bazie: najpierw rysujemy to, co już jest w telefonie (lista ze strony + ostatnia znana lista z bazy),
       // a świeża lista z bazy dochodzi, gdy przyjdzie – słaby zasięg nie blokuje kart ani powrotu do biegu
-      let ok = [], comps = [], cycles = new Map(), linked = '';
+      let ok = [], comps = [], cycles = new Map(), linked = '', fresh = '';
       const draw = () => {
         // wszystko jest w jednej zakładce „Zawody”: najpierw zawody z trasami, na końcu same mapy (strony testowe mają jeszcze osobną listę treningów)
         const plain = ok.filter((t) => !isComp(t));
@@ -346,7 +357,7 @@
         draw();
         BnoOrg.panel(document.getElementById('korgbox'), comps);
         if (note) note.textContent = ok.some((t) => !isComp(t)) ? '' : 'Nie ma jeszcze żadnego treningu. Wróć tu później albo wczytaj własną mapę w zakładce „Na żywo”.';
-        cnote.textContent = ok.some(isComp) || (!box && ok.length) ? '' : 'Nie ma teraz żadnych zawodów. Zajrzyj tu później.';
+        cnote.textContent = ok.some(isComp) || (!box && ok.length) ? '' : !fresh ? 'Pobieram listę zawodów…' : fresh === 'blad' ? 'Nie udało się pobrać listy zawodów. Sprawdź połączenie z internetem i odśwież stronę.' : 'Nie ma teraz żadnych zawodów. Zajrzyj tu później.';
         // link do konkretnych zawodów (…#zawody=identyfikator): otwiera zakładkę Zawody i przewija do karty
         const want = /[#&]zawody=([^&]+)/.exec(location.hash);
         if (want && !linked) {
@@ -358,15 +369,16 @@
           else if (target) { linked = wanted; target.classList.add('linked'); setTimeout(() => target.scrollIntoView({ block: 'start' }), 100); }
         }
       };
-      let known = [], knownText = '';
+      let known = [], knownText = ''; // fresh (niżej): czy baza już odpowiedziała
       try { knownText = localStorage.getItem('bno-lista') || ''; known = JSON.parse(knownText) || []; } catch (err) { known = []; }
       build(known);
       BnoTajne.list().then((extra) => {
         const text = JSON.stringify(extra);
-        if (text === knownText) return;
+        fresh = 'tak';
+        if (text === knownText) { build(extra); return; }
         try { localStorage.setItem('bno-lista', text); } catch (err) { /* nieistotne */ }
         build(extra);
-      }).catch(() => {});
+      }).catch(() => { fresh = 'blad'; build(known); });
       window.addEventListener('bno-zawody', draw);
       if (window.BnoKonto) { let uid = BnoKonto.user() ? BnoKonto.user().uid : null; BnoKonto.onChange((u) => { const now = u ? u.uid : null; if (now !== uid) { uid = now; draw(); } }); } // po zalogowaniu karta zawodów pokazuje zgłoszenie
     })

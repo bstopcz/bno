@@ -52,6 +52,7 @@
       s = { t, off: Math.round(t - (sent + back) / 2), fresh: true };
       // start zapisany, bieg jeszcze nie ruszył (np. mapa się pobiera): gdyby pobieranie się nie udało, ponowna próba nadal jest pierwszym startem
       try { localStorage.setItem(pkey, JSON.stringify({ t: s.t, off: s.off, uid: u.uid })); } catch (err) { /* nieistotne */ }
+      call(`biegacze/${u.uid}/zawody/${safe(id)}`, 'PUT', true, true).catch(() => {}); // lista zawodów tej osoby: potrzebna, żeby „Usuń moje dane” znalazło wszystko
     } catch (err) {
       if (!err.denied) throw err;
       const old = await call(path, 'GET', null, true); // start już był (inne urządzenie albo wcześniejsza próba)
@@ -190,10 +191,13 @@
     return { id: e.id, secret, entry: entryPub, pubImg, pub: [[pubName, pubImg], [e.id + '.json', new Blob([JSON.stringify(entryPub)], { type: 'application/json' })]] };
   }
   // Publikacja z zakładki „Publikacja”: zawody albo sama mapa, zawsze z jawną mapą. say: komunikaty o postępie.
+  let pendingPub = ''; // identyfikator publikacji przerwanej w tej wizycie: ponowne kliknięcie ją dokańcza
+  const twice = async (fn) => { try { return await fn(); } catch (err) { if (err && err.denied) throw err; await new Promise((res) => setTimeout(res, 1500)); return fn(); } }; // jedna ponowna próba przy zerwanym łączu
   async function publish(e, img, grid, say) {
     let id = safe(e.id);
+    const resume = pendingPub === id;
     const taken = 'Pozycja o tej nazwie jest już opublikowana. Zmień nazwę albo usuń starą w panelu organizatora (Zawody → Dla organizatora).';
-    if (await call(`lista/${id}`, 'GET', null, false)) throw new Error(taken);
+    if (!resume && await call(`lista/${id}`, 'GET', null, false)) throw new Error(taken);
     // pozycje dodane dawniej paczką ZIP (plik na stronie) też zajmują nazwę – inaczej nadpisalibyśmy ich ukrytą mapę
     let fixed = null;
     try { const r = await fetch('treningi/treningi.json', { cache: 'no-cache' }); if (r.ok) fixed = await r.json(); } catch (err) { /* niżej */ }
@@ -201,7 +205,7 @@
     if (fixed.some((t) => t && safe(t.id) === id)) throw new Error(taken);
     // po usuniętych zawodach o tej samej nazwie mogły zostać starty i wyniki: nowe zawody dostają wtedy własny identyfikator
     const used = async (x) => !!(await call(`wyniki/${x}`, 'GET', null, false, { q: 'shallow=true' })) || !!(await call(`starty/${x}`, 'GET', null, true, { q: 'shallow=true' }));
-    if (e.zawody) { let n = 1; const root = id; while (await used(id)) { n++; if (n > 30) throw new Error('Ta nazwa była już używana wiele razy. Wybierz inną.'); id = root + '-' + n; } }
+    if (e.zawody && !resume) { let n = 1; const root = id; while (await used(id)) { n++; if (n > 30) throw new Error('Ta nazwa była już używana wiele razy. Wybierz inną.'); id = root + '-' + n; } }
     if (id !== safe(e.id)) e = Object.assign({}, e, { id });
     // mapa z trasami jest jawna od razu: każdy może ją przed biegiem wydrukować (to narzędzie treningowe), więc nie ma już części ukrytej do startu
     let entry = Object.assign({}, e);
@@ -214,8 +218,11 @@
     if (obraz.img.length > 9500000) throw new Error('Mapa jest za duża dla bazy (limit ok. 7 MB). Wygeneruj ją w mniejszej rozdzielczości.');
     say('Wysyłam obraz mapy…');
     await call(`obrazy/${id}`, 'PUT', obraz, true, { ms: 300000 });
+    if (id === safe(e.id)) pendingPub = id; // obraz już jest w bazie: gdyby wpis nie doszedł, ponowne „Opublikuj” dokończy zamiast odmówić
     say('Dodaję pozycję do listy…');
-    await call(`lista/${id}`, 'PUT', entry, true);
+    try { await twice(() => call(`lista/${id}`, 'PUT', entry, true)); }
+    catch (err) { if (err && err.denied) throw err; throw new Error('Obraz mapy jest już w bazie, ale wpis zawodów nie doszedł (słabe łącze). Kliknij „Opublikuj zawody” jeszcze raz – dokończę.'); }
+    pendingPub = '';
     return entry;
   }
   // Podmienia mapę i trasy w opublikowanych zawodach. Identyfikator, nazwa, opis, dojazd słowny, termin i cykl zostają, więc starty i wyniki też.
@@ -225,19 +232,34 @@
     if (!old) throw new Error('Tych zawodów nie ma już na liście.');
     const obraz = { img: await dataUrl(new Blob([img], { type: 'image/jpeg' })), siatka: grid ? await dataUrl(new Blob([grid], { type: 'image/png' })) : '' };
     if (obraz.img.length > 9500000) throw new Error('Mapa jest za duża dla bazy (limit ok. 7 MB). Wygeneruj ją w mniejszej rozdzielczości.');
-    const entry = JSON.parse(JSON.stringify(Object.assign({}, e, { id, nazwa: old.nazwa, opis: old.opis, miejsce: old.miejsce, zawody: old.zawody, cykl: old.cykl, odms: old.odms, doms: old.doms })));
+    const entry = JSON.parse(JSON.stringify(Object.assign({}, e, { id, nazwa: old.nazwa, opis: old.opis, miejsce: old.miejsce, dojazd: old.dojazd || e.dojazd, ciecie: old.ciecie != null ? old.ciecie : e.ciecie, zawody: old.zawody, cykl: old.cykl, odms: old.odms, doms: old.doms })));
     delete entry.tajne; // dawne zawody z ukrytą mapą stają się jawne jak wszystkie nowe
     entry.plik = 'baza'; if (entry.siatka) entry.siatka = 'baza';
     entry.zdalne = true; entry.wer = Date.now(); // nowa wersja: telefony pobiorą mapę od nowa
     say('Wysyłam obraz mapy…');
     await call(`obrazy/${id}`, 'PUT', obraz, true, { ms: 300000 });
     say('Zapisuję trasy…');
-    await call(`lista/${id}`, 'PUT', entry, true);
+    try { await twice(() => call(`lista/${id}`, 'PUT', entry, true)); }
+    catch (err) { if (err && err.denied) throw err; throw new Error('Nowy obraz mapy jest już w bazie, ale trasy się nie zapisały (słabe łącze). Kliknij „Podmień mapę i trasy” jeszcze raz – dokończę. Do tego czasu zawodnicy mogą widzieć nową mapę ze starymi trasami.'); }
     for (const p of ['mapy', 'jawne']) { try { await call(`${p}/${id}`, 'PUT', null, true); } catch (err) { /* nie było części ukrytej */ } }
     return entry;
   }
   // Usuwa opublikowaną pozycję: wpis, obraz, ukrytą mapę. Wyniki i ślady zostają w bazie.
-  async function unpublish(id) { for (const p of ['lista', 'obrazy', 'mapy', 'jawne']) await call(`${p}/${safe(id)}`, 'PUT', null, true); }
+  async function unpublish(id) {
+    for (const p of ['lista', 'obrazy']) await call(`${p}/${safe(id)}`, 'PUT', null, true);
+    for (const p of ['mapy', 'jawne']) { try { await call(`${p}/${safe(id)}`, 'PUT', null, true); } catch (err) { /* dawna część ukryta: mogło jej nie być */ } }
+  }
+  // Kasuje dane osobowe zawodów: wyniki, ślady, starty i stany „na żywo” (wpis po wpisie – tak pozwalają reguły bazy). Zwraca liczbę usuniętych wpisów.
+  async function purge(id, say) {
+    id = safe(id);
+    let n = 0;
+    for (const [p, auth, label] of [['wyniki', false, 'wyniki'], ['slady', true, 'ślady'], ['nazywo', true, 'stany na żywo'], ['starty', true, 'starty']]) {
+      const keys = Object.keys((await call(`${p}/${id}`, 'GET', null, auth, { q: 'shallow=true' })) || {});
+      if (say && keys.length) say(`Usuwam ${label} (${keys.length})…`);
+      for (const k of keys) { await call(`${p}/${id}/${k}`, 'PUT', null, true); n++; }
+    }
+    return n;
+  }
   const windowMs = (z) => { const w = window.BnoZawody ? BnoZawody.when(z) : {}; return { odms: w.from ? w.from.getTime() : null, doms: w.to ? w.to.getTime() : null }; };
   const edit = (id, fields) => call(`lista/${safe(id)}`, 'PATCH', fields.zawody ? Object.assign({}, fields, windowMs(fields.zawody.bez ? {} : fields.zawody)) : fields, true);
   // Starty w zawodach (dla organizatora) i kasowanie startu razem z wynikiem – zawodnik może wtedy pobiec jeszcze raz.
@@ -263,11 +285,14 @@
   // ---------- na żywo ----------
   let lastPing = 0;
   // rec: { n, c, i: zaliczone punkty, k: wszystkie punkty, t0: start wg serwera, st: 'run' | 'done', la, lo }
-  function ping(id, rec, force) {
+  function ping(id, rec, force, tries) {
     const u = me();
     if (!u || !base() || (!force && Date.now() - lastPing < 25000)) return;
     lastPing = Date.now();
-    call(`nazywo/${safe(id)}/${u.uid}`, 'PUT', Object.assign({}, rec, { up: { '.sv': 'timestamp' } }), true).catch(() => {}); // brak zasięgu w lesie to nie błąd
+    call(`nazywo/${safe(id)}/${u.uid}`, 'PUT', Object.assign({}, rec, { up: { '.sv': 'timestamp' } }), true).catch(() => {
+      // brak zasięgu w lesie to nie błąd; stan „ukończył” (bez pozycji) ponawiamy, żeby ostatnia pozycja nie została w bazie
+      if (rec.st === 'done' && (tries || 0) < 8) setTimeout(() => ping(id, rec, true, (tries || 0) + 1), 30000);
+    });
   }
   // Sprzątanie: stany „na żywo” starsze niż tydzień znikają z bazy, gdy organizator otwiera swój panel.
   async function sweepLive(id, days) {
@@ -281,5 +306,5 @@
     return Object.values(d || {}).filter((v) => v && typeof v.n === 'string' && v.up > 0).sort((a, b) => (a.st === 'done') - (b.st === 'done') || b.up - a.up);
   }
 
-  window.BnoTajne = { sweepLive, replace, shared, share, unshare, startDone, list, resolve, savedOffline, publish, unpublish, edit, starts, dropStart, splitEntry, start, myStart, bundle, entry, isOrg, unzip, split, upload, setOpen, isOpen, ping, live, cached };
+  window.BnoTajne = { purge, sweepLive, replace, shared, share, unshare, startDone, list, resolve, savedOffline, publish, unpublish, edit, starts, dropStart, splitEntry, start, myStart, bundle, entry, isOrg, unzip, split, upload, setOpen, isOpen, ping, live, cached };
 })();

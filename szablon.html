@@ -416,7 +416,7 @@
     </ul>
     <ol>
       <li>„Wybierz pliki” i zaznacz wszystkie naraz (przytrzymaj Ctrl). Przeliczenie trwa kilkanaście sekund.</li>
-      <li>Lista kontrolna pokazuje ✓ przy tym, co jest, i ✕ przy tym, czego brakuje.</li>
+      <li>Lista kontrolna pokazuje ✓ przy tym, co jest, i ✕ przy tym, czego brakuje. Gdy pliki się nie wczytają, formularz znika, a nad listą jest komunikat z przyczyną.</li>
       <li>Pod listą pojawia się podgląd: miniatura mapy z narysowanymi trasami i tabelka tras (nazwa, długość, liczba punktów, czy jest start i meta). Sprawdź, czy trasy leżą tam, gdzie powinny.</li>
     </ol>
     <p class="note">Z plikiem <code>.ocd</code> apka zna też teren (ścieżki, płoty, budynki, warstwice) i zalicza punkty tylko z właściwej strony płotu czy muru.
@@ -443,10 +443,11 @@
       <li>„Zobacz mapę z trasami” otwiera mapę w „Podglądzie mapy” – tak zobaczy ją biegacz.</li>
       <li>„Opublikuj zawody”. Obraz mapy, trasy i opis trafiają do bazy, a zawody od razu widać w apce biegacza.</li>
       <li>Pod przyciskiem pojawia się link dla zawodników i „Kopiuj link”.</li>
-      <li>Opcjonalnie „Kopia zapasowa (ZIP)” → „Przygotuj kopię (ZIP)”: obraz mapy, siatka terenu i opis zawodów, bez pliku OCAD i PDF.</li>
+      <li>Opcjonalnie „Kopia zapasowa (ZIP)” → „Przygotuj kopię (ZIP)”: obraz mapy, siatka terenu i opis zawodów, bez pliku OCAD i PDF. To archiwum dla Ciebie – apka nie wczytuje go z powrotem.</li>
     </ol>
     <p class="note">Mapa z trasami jest jawna od chwili publikacji – każdy może ją wydrukować przed biegiem. To narzędzie treningowe, nie ma ukrywania mapy do startu.</p>
-    <p class="note">Nazwa musi być inna niż w zawodach już opublikowanych. Obraz mapy ma limit ok. 7 MB.</p>
+    <p class="note">Nazwa musi różnić się od opublikowanych zawodów literami lub cyframi (wielkość liter, odstępy i znaki przestankowe się nie liczą). Obraz mapy ma limit ok. 7 MB – apka sama mocniej go kompresuje, gdy trzeba.
+       Trasa bez startu lub mety albo z punktami poza mapą wymaga potwierdzenia drugim kliknięciem „Opublikuj zawody”. U góry zakładki widać, czy konto ma uprawnienia organizatora.</p>
   </details>
 
   <details>
@@ -464,11 +465,12 @@
 
   <details>
     <summary>Poprawki po publikacji</summary>
-    <p><b>Opis, dojazd, termin, usunięcie</b></p>
+    <p><b>Nazwa, opis, dojazd, pinezka, termin, cykl, usunięcie</b></p>
     <ol>
       <li>„Zawody” → „Dla organizatora” → „Opublikowane z apki”.</li>
-      <li>„Popraw opis” → zmień pola → „Zapisz zmiany”.</li>
-      <li>„Usuń” (dwa kliknięcia) zdejmuje zawody z listy. Wyniki i ślady zostają w bazie.</li>
+      <li>„Popraw opis i termin” → zmień pola → „Zapisz zmiany”. Zmiana nazwy nie zmienia linku do zawodów.</li>
+      <li>„Usuń” (dwa kliknięcia) zdejmuje zawody z listy. Wyniki, starty i ślady zostają w bazie.</li>
+      <li>„Usuń razem z wynikami, startami i śladami” (dwa kliknięcia) kasuje także dane zawodników – tego nie da się cofnąć.</li>
     </ol>
     <p><b>Mapa i trasy</b></p>
     <ol>
@@ -476,7 +478,8 @@
       <li>W kroku 3 rozwiń „Podmień mapę i trasy w opublikowanych zawodach”.</li>
       <li>Wybierz zawody z listy → „Podmień mapę i trasy”.</li>
     </ol>
-    <p class="note">Nazwa, opis, termin, starty i wyniki zostają. Wyniki na trasach, którym zmieniono nazwę, zostają w tabeli pod starą nazwą.</p>
+    <p class="note">Nazwa, opis, pinezka, termin, starty i wyniki zostają. Wyniki na trasach, którym zmieniono nazwę, zostają w tabeli pod starą nazwą.
+       Jeśli zmieniasz punkty trasy, na której są już wyniki, nadaj jej nową nazwę (np. „A v2”) – inaczej stare i nowe czasy trafią do jednej tabeli.</p>
   </details>
 
   <details>
@@ -484,7 +487,7 @@
     <p>„Zawody” → „Dla organizatora”. Przy każdych zawodach:</p>
     <ul>
       <li><b>„Kopiuj link do zawodów”</b> – adres, który otwiera od razu te zawody w apce biegacza.</li>
-      <li><b>„Policz starty”</b> – ile osób wystartowało, ile ukończyło, ile z pominiętym punktem i nieukończonych.</li>
+      <li><b>„Policz wyniki”</b> – ile jest wyników: ukończonych, z pominiętym punktem i nieukończonych. Osoby w trakcie biegu pokazują „Na żywo” i „Starty zawodników”.</li>
       <li><b>„Na żywo”</b> – kto biegnie, na który punkt i kiedy ostatnio odezwał się jego telefon; odświeża się samo.</li>
       <li><b>„Starty zawodników”</b> – lista startów. „Usuń start” (dwa kliknięcia) kasuje start razem z wynikiem, np. po awarii telefonu – ta osoba może wtedy pobiec ponownie.</li>
       <li><b>„Wyniki do CSV”</b> – tabela z międzyczasami do otwarcia w Excelu.</li>
@@ -520,7 +523,7 @@
     <ol class="kroki3">
       <li><b>Wejdź w zawody</b> – wybierz pinezkę na mapie albo pozycję z listy. Pinezka stoi w miejscu startu.</li>
       <li><b>Wybierz trasę</b> – krótszą albo dłuższą. Mapę z trasą możesz wydrukować i biec z kartką.</li>
-      <li><b>Biegnij</b> – z telefonem: punkty zalicza GPS, telefon pika na każdym punkcie, a Twój czas trafia do tabeli.</li>
+      <li><b>Biegnij</b> – z telefonem: punkty zalicza GPS, telefon pika na każdym punkcie, a Twój czas trafia do tabeli. Potrzebujesz konta Google, internetu na starcie i ekranu włączonego w biegu.</li>
     </ol>
     <p class="note">Na telefonie najwygodniej dodać stronę do ekranu głównego (menu przeglądarki → „Dodaj do ekranu głównego”) – działa wtedy jak aplikacja.
        To narzędzie treningowe i jest bezpłatne.</p>
@@ -534,10 +537,10 @@
     <p>Zawody mają wspólną tabelę wyników. Mogą mieć termin (od–do) albo być stałe, bez terminu. Każdy biegnie, kiedy chce,
        w czasie trwania zawodów; liczy się czas od własnego startu do mety.</p>
     <ol>
-      <li>Wpisz imię i nazwisko i naciśnij „Weź udział”. Otworzy się mapa z samym trójkątem startu – trasy jeszcze nie widać.</li>
-      <li>Przed startem widzisz tylko mały wycinek mapy z trójkątem startu i swoją pozycję, żeby do niego dojść. Włącz GPS, podejdź do trójkąta i naciśnij „Start zawodów”. Dopiero wtedy pokazuje się cała mapa z trasą i rusza zegar. Start jest tylko jeden na osobę.</li>
-      <li>Zawody wymagają konta Google i internetu w chwili startu: start zapisuje się w bazie z czasem serwera. Mapę z trasą możesz wcześniej wydrukować przyciskiem „Mapa do druku” na karcie zawodów.</li>
-      <li>W czasie biegu organizator widzi, przy którym punkcie jesteś i gdzie ostatnio był Twój telefon – dla bezpieczeństwa.</li>
+      <li>Wejdź w zawody i wybierz trasę. Mapę z trasą widać od razu; możesz ją wydrukować („Mapa z wybraną trasą do druku”) i biec z kartką.</li>
+      <li>Start z pomiarem czasu: zaloguj się kontem Google, wpisz imię i naciśnij „Weź udział”. Otworzy się mapa z trasą i Twoją pozycją. Włącz GPS, podejdź do trójkąta i naciśnij „Start zawodów” – wtedy rusza zegar. Potrzebny jest internet w chwili startu i ekran włączony przez cały bieg.</li>
+      <li>Zawody stałe możesz biec wiele razy – w tabeli zostaje Twój najlepszy ukończony bieg. W zawodach z terminem start jest jeden na osobę.</li>
+      <li>W czasie biegu Twoja pozycja trafia do podglądu organizatora; na mecie znika z bazy.</li>
       <li>W biegu na mapie nie ma Twojej pozycji ani żadnych podpowiedzi. Punkty zalicza wyłącznie GPS, po kolei, i tylko z właściwej strony płotu czy muru.
           Zaliczenie potwierdza sygnał i wibracja.</li>
       <li>Jeśli punktu nie możesz zaliczyć, „Pomiń punkt (NKL)” pozwala biec dalej, ale wynik będzie poza klasyfikacją.
@@ -545,11 +548,13 @@
       <li>Po mecie wynik wysyła się do tabeli. Bez zasięgu zostaje w telefonie i wyśle się, gdy otworzysz wyniki z internetem.</li>
     </ol>
     <p>Gdy strona się przypadkiem odświeży w trakcie biegu, wejdź w zawody jeszcze raz („Wróć do biegu”) – zegar liczy od pierwotnego startu.
-       Po terminie zawody stają się zwykłym treningiem z widoczną trasą.</p>
-    <p><b>Odtwarzanie biegów.</b> Po swoim biegu (albo po zakończeniu zawodów) „Odtwórz biegi” pokazuje na mapie, którędy kto biegł: wszyscy razem od startu,
+       Po terminie zawody stają się zwykłym treningiem.</p>
+    <p><b>Biegłeś z kartką?</b> „Biegłem z kartką – dodaj ślad z zegarka” otwiera Analizę na mapie tych zawodów: dodajesz plik GPX i oglądasz swój bieg obok innych,
+       z międzyczasami policzonymi ze śladu. Taki bieg nie trafia do tabeli wyników.</p>
+    <p><b>Odtwarzanie biegów.</b> „Odtwórz biegi” pokazuje na mapie, którędy kto biegł: wszyscy razem od startu,
        razem od wybranego punktu albo każdy o swojej godzinie. Zawodników włączasz i wyłączasz; „sam” zostawia jednego.
        Swój ślad możesz podmienić na dokładniejszy z zegarka – plik GPX całej aktywności, apka sama wytnie z niego czas biegu.</p>
-    <p class="note">Do tabeli trafia imię i nazwisko, które wpiszesz, czasy na punktach i losowy znacznik telefonu. Ślad GPS trafia do wspólnej bazy tylko wtedy,
+    <p class="note">Do tabeli trafia imię i nazwisko, które wpiszesz, czasy na punktach, identyfikator konta i losowy znacznik tego biegu. Ślad GPS trafia do wspólnej bazy tylko wtedy,
        gdy przy zgłoszeniu zaznaczysz „Pokaż mój ślad GPS innym po biegu” albo sam wgrasz ślad z zegarka; inaczej zostaje w Twoim telefonie.</p>
   </details>
   <details id="korg" class="orgonly">
@@ -565,8 +570,8 @@
       <li><b>Ranking cyklu</b> – zawody, którym w „Nowych zawodach” wpisano tę samą nazwę cyklu, mają na górze zakładki wspólny ranking:
           1000 punktów za wygraną trasę, reszta proporcjonalnie do czasu.</li>
     </ul>
-    <p class="note">Wyników nie da się zmienić ani usunąć ze strony – robi się to w konsoli bazy (Firebase → Realtime Database → wyniki → identyfikator zawodów).
-       Nowe zawody dodaje administrator strony z paczki przygotowanej w „Nowych zawodach”.</p>
+    <p class="note">Pojedynczy wynik usuniesz razem ze startem w „Starty zawodników” → „Usuń start”; samego czasu nie da się poprawić.
+       Nowe zawody publikuje się w zakładce „Nowe zawody”.</p>
   </details>
 </main>
 
@@ -1268,6 +1273,7 @@
   <h2>Nowe zawody</h2>
   <p class="lead">Trzy kroki: wgraj pliki z OCAD-a, opisz zawody, opublikuj. Pliki są przeliczane na tym komputerze –
      do bazy trafia tylko gotowy obraz mapy, trasy i opis. Plików <code>.ocd</code> i <code>.pdf</code> apka nigdzie nie wysyła.</p>
+  <p id="gkonto" class="note"></p>
 
   <section class="krok">
     <h3>1. Pliki</h3>
@@ -1346,21 +1352,23 @@
         <button id="gpreview">Zobacz mapę z trasami</button>
         <button id="gpub" class="on">Opublikuj zawody</button>
       </div>
+      <p id="gwarn" class="status" hidden></p>
       <p class="note">Po publikacji zawody od razu widać w apce biegacza: z pinezką na mapie, wyborem trasy, mapą do druku i tabelą wyników.
-         Opis i termin poprawisz, a zawody usuniesz w: Zawody → Dla organizatora.</p>
+         Nazwę, opis, pinezkę i termin poprawisz, a zawody usuniesz na <a href="organizator/">stronie organizatora</a>: Zawody → Dla organizatora.</p>
       <textarea id="gout" rows="4" readonly hidden aria-label="Komunikaty publikacji"></textarea>
       <p id="gdone" hidden><a id="glink" class="maplink" target="_blank" rel="noopener"></a> <button id="glinkcopy">Kopiuj link</button></p>
       <details id="gswapbox">
         <summary>Podmień mapę i trasy w opublikowanych zawodach</summary>
         <p class="note">Gdy w opublikowanych zawodach trzeba poprawić mapę albo trasy: wczytaj w kroku 1 nowe pliki, wybierz zawody i kliknij „Podmień mapę i trasy”.
-           Nazwa, opis, termin, starty i wyniki zostają. Wyniki na trasie, której nazwę zmienisz, zostaną w tabeli pod starą nazwą.</p>
+           Nazwa, opis, pinezka, termin, starty i wyniki zostają. Wyniki na trasie, której nazwę zmienisz, zostaną w tabeli pod starą nazwą;
+           gdy zmieniasz punkty trasy, która ma już wyniki, nadaj jej nową nazwę.</p>
         <div class="tools"><select id="gswapsel" style="width:auto;max-width:100%"><option value="">— wybierz zawody —</option></select><button id="gswap">Podmień mapę i trasy</button></div>
         <p id="gswapnote" class="note"></p>
       </details>
       <details>
         <summary>Kopia zapasowa (ZIP)</summary>
-        <p class="note">Paczka z obrazem mapy, siatką terenu i opisem zawodów – na wypadek, gdyby trzeba było opublikować je ponownie.
-           Nie ma w niej pliku OCAD ani PDF.</p>
+        <p class="note">Paczka z obrazem mapy, siatką terenu i opisem zawodów – samo archiwum do schowania u siebie. Apka nie wczytuje jej z powrotem:
+           żeby opublikować zawody ponownie, wczytaj jeszcze raz pliki z OCAD-a. Nie ma w niej pliku OCAD ani PDF.</p>
         <div class="tools"><button id="ggen">Przygotuj kopię (ZIP)</button><button id="gcopy" hidden>Kopiuj wpis</button></div>
         <div id="gfiles"></div>
       </details>
@@ -1446,6 +1454,7 @@
     <summary>Start i wynik w zawodach</summary>
     <ul>
       <li><b>Start:</b> po naciśnięciu „Start zawodów” w bazie zapisuje się Twoje imię i nazwisko (wpisane przed startem), trasa i chwila startu. Widzi to organizator.</li>
+      <li><b>Wiele prób:</b> zawody stałe można biec wielokrotnie; w tabeli zostaje najlepszy ukończony bieg, a nowy start zastępuje zapis poprzedniego.</li>
       <li><b>Wynik:</b> na mecie (albo po „Zakończ bieg”) do bazy trafia imię i nazwisko, klub, trasa, czas, międzyczasy na punktach, status (ukończony, pominięty punkt, nieukończony), chwila mety, identyfikator konta (potrzebny, żeby nazwisko w tabeli mogło prowadzić do profilu) i losowy znacznik tego jednego biegu.</li>
       <li><b>Kto widzi wynik:</b> wszyscy – tabela wyników jest publiczna, także dla niezalogowanych.</li>
       <li><b>Jak długo:</b> dopóki ich nie usuniesz („Usuń moje dane” w profilu) albo nie zrobi tego organizator. Rekord trasy ma sens tylko wtedy, gdy wyniki zostają.</li>
@@ -1470,7 +1479,7 @@
       <li><b>Co:</b> w czasie biegu w zawodach telefon co około 25 sekund wysyła do bazy: imię i nazwisko, trasę, liczbę zaliczonych punktów, chwilę startu oraz aktualną pozycję GPS (z dokładnością do około metra).</li>
       <li><b>Po co:</b> żeby organizator widział, kto jest w terenie i czy wrócił.</li>
       <li><b>Kto widzi:</b> organizator w swoim panelu. W biegu treningowym poza zawodami nic takiego nie jest wysyłane.</li>
-      <li><b>Jak długo:</b> na mecie pozycja znika z bazy – zostaje tylko informacja, że ukończyłeś. Cały wpis jest kasowany po tygodniu, przy najbliższym otwarciu panelu przez organizatora.</li>
+      <li><b>Jak długo:</b> na mecie i po „Zakończ bieg” pozycja znika z bazy – zostaje tylko informacja, że ukończyłeś. Gdy bieg urwie się inaczej (rozładowany telefon, brak zasięgu na mecie), ostatnia pozycja zostaje do sprzątania: wpisy starsze niż tydzień kasują się przy najbliższym otwarciu panelu przez organizatora.</li>
     </ul>
   </details>
 
@@ -1504,8 +1513,8 @@
 
   <h3>Usunięcie danych</h3>
   <ul>
-    <li><b>Sam usuniesz wszystko naraz:</b> w profilu (przycisk z Twoim imieniem u góry) → „Usuń moje dane”. Znikają wyniki, ślady GPS z zawodów, profil, historia startów i konto logowania.</li>
-    <li><b>Osobno:</b> ślady udostępnione w „Analizie” (przycisk „usuń z bazy” przy śladzie) i pamięć telefonu (ustawienia przeglądarki).</li>
+    <li><b>Sam usuniesz wszystko naraz:</b> w profilu (przycisk z Twoim imieniem u góry) → „Usuń moje dane”. Znikają wyniki, ślady GPS z zawodów i z Analizy, profil, historia startów i konto logowania (Google może wymagać ponownego zalogowania i powtórzenia tego kroku).</li>
+    <li><b>Pojedynczy ślad z „Analizy”:</b> przycisk „usuń z bazy” przy śladzie. Pamięć telefonu czyścisz w ustawieniach przeglądarki.</li>
     <li><b>Co zostaje:</b> zapis, że w danych zawodach już startowałeś (imię i chwila startu) – widzi go tylko organizator i tylko on może go usunąć. Pilnuje zasady jednego startu.</li>
     <li>Usunięcie startu przez organizatora kasuje razem: start, wynik, pozycję „na żywo” i Twoje ślady z tych zawodów.</li>
   </ul>

@@ -126,7 +126,7 @@
   function drawMarkers() {
     if (!W) return;
     const u = 1 / vs; // 1 piksel ekranu w jednostkach mapy
-    const ps = preStart(), sp0 = ps && course ? startPoint() : null;
+    const ps = false, sp0 = null; // mapa zawodów jest jawna: przed startem nic nie zakrywamy
     const clip = !ps ? '' : sp0 ? `circle(${(START_PEEK_M * (cal ? cal.pxPerM : W / 2000)).toFixed(1)}px at ${sp0.x.toFixed(1)}px ${sp0.y.toFixed(1)}px)` : 'circle(0px at 0px 0px)';
     if (img.style.clipPath !== clip) { img.style.clipPath = clip; img.style.webkitClipPath = clip; }
     el.cals.replaceChildren();
@@ -267,7 +267,7 @@
     const sc = mapScale || ($('lmode').value === 'sprint' ? 4000 : 10000);
     const R = !course ? 0 : cal ? 0.003 * sc * cal.pxPerM : Math.max(W, H) * 0.008;
     el.course.setAttribute('stroke-width', Math.max(R * 0.12, 1.5 * u));
-    const onlyStart = preStart(); // zawody przed startem: widać tylko trójkąt
+    const onlyStart = false; // trasa jest widoczna także przed startem
     const sig = courseRev + ':' + courseAt + ':' + R.toFixed(2) + ':' + Math.round(viewRot * 12) + (onlyStart ? ':s' : '');
     if (sig === courseSig) return;
     courseSig = sig;
@@ -337,10 +337,6 @@
     const crsGeo = courseFile.geo && BnoAlign.detectCrs(courseFile.geo);
     let lost = 0;
     // trasa bez startu albo bez mety zwykle oznacza, że w Course Setterze nie dodano ich do tej trasy
-    const gaps = courseFile.courses.map((c) => {
-      const miss = [c.controls[0].type !== 'start' && 'startu', c.controls[c.controls.length - 1].type !== 'meta' && 'mety'].filter(Boolean);
-      return miss.length ? `${c.name} nie ma ${miss.join(' ani ')}` : '';
-    }).filter(Boolean);
     const list = courseFile.courses.map((c) => ({
       name: c.name,
       points: c.controls.map((q) => {
@@ -353,8 +349,21 @@
         return { x: p.x, y: p.y, type: q.type, code: q.code };
       }).filter(Boolean),
     })).filter((c) => c.points.some((p) => p.type === 'punkt'));
+    // dwie trasy o tej samej nazwie mieszałyby się w wynikach: druga dostaje dopisek
+    const seen = new Map();
+    for (const c of list) { const k = seen.get(c.name) || 0; seen.set(c.name, k + 1); if (k) c.name = `${c.name} (${k + 1})`; }
+    // brak startu albo mety liczymy po odrzuceniu punktów spoza obrazu – tak trasa trafi do zawodów
+    const gaps = list.map((c) => {
+      const miss = [c.points[0].type !== 'start' && 'startu', c.points[c.points.length - 1].type !== 'meta' && 'mety'].filter(Boolean);
+      return miss.length ? `${c.name} nie ma ${miss.join(' ani ')}` : '';
+    }).filter(Boolean);
+    lostPts = lost;
     setCourses(list);
-    if (!list.length) return '. UWAGA: żaden punkt trasy nie leży na tym obrazie mapy – sprawdź, czy plik trasy jest do tej mapy';
+    if (!list.length) {
+      const noGeo = !courseFile.courses.some((c) => c.controls.some((q) => q.lat != null)) && !crsGeo;
+      return noGeo && !mmImg ? '. UWAGA: plik tras nie ma współrzędnych geograficznych, a mapa jest bez pliku .ocd – dołącz plik .ocd tej mapy albo wyeksportuj trasy do IOF XML z mapy z georeferencją'
+        : '. UWAGA: żaden punkt trasy nie leży na tym obrazie mapy – sprawdź, czy plik trasy jest do tej mapy';
+    }
     return `. Trasy z pliku: ${list.map((c) => `${c.name} (${c.points.filter((p) => p.type === 'punkt').length} pkt)`).join(', ')}`
       + (lost ? `; ${lost} pozycji poza obrazem pominięto` : '')
       + (gaps.length ? `. UWAGA: trasa ${gaps.join(', trasa ')} – sprawdź w Course Setterze, czy tak ma być` : '') + (courseFile.notes.length ? '. ' + courseFile.notes.join(' ') : '');
@@ -381,10 +390,11 @@
     };
     gi.src = url;
   }
+  let loadErr = '', lostPts = 0; // dla „Nowych zawodów”: ostatnie wczytanie plików się nie udało / ile punktów tras wypadło poza obraz
   async function openPair(ocdFile, imgFile, worldFile, courseSrc) {
     try {
       let map = null, world = null;
-      courseFile = null;
+      courseFile = null; loadErr = ''; lostPts = 0;
       if (courseSrc) {
         say('Czytam plik trasy…');
         courseFile = /\.xml$/i.test(courseSrc.name) ? BnoCourse.parseIofXml(await courseSrc.text()) : BnoCourse.parseOcadCourses(await courseSrc.arrayBuffer());
@@ -394,12 +404,14 @@
         // sześć liczb: rozmiar piksela w X, obrót, obrót, rozmiar piksela w Y (ujemny), współrzędne środka lewego górnego piksela
         const v = (await worldFile.text()).trim().split(/\s+/).map((t) => parseFloat(t.replace(',', '.')));
         if (v.length >= 6 && v.every(isFinite) && v[0] > 0) world = { a: v[0], d: v[1], b: v[2], e: v[3], c: v[4], f: v[5] };
+        else if (!ocdFile) throw new Error(`Plik położenia ${worldFile.name} nie wygląda na plik georeferencji obrazu (powinien mieć sześć liczb). Wyeksportuj mapę z OCAD-a jeszcze raz z opcją pliku World albo dołącz plik .ocd.`);
+        if (world && !ocdFile && /\.pdf$/i.test(imgFile.name)) throw new Error('Do mapy w PDF dołącz plik .ocd tej mapy. Plik .jgw/.pgw opisuje obraz JPG albo PNG, nie PDF.');
       }
       say(/\.pdf$/i.test(imgFile.name) ? 'Zamieniam PDF na obraz…' : 'Wczytuję mapę…');
       const f = await BnoFile.open(imgFile);
       loadMap(f.url, { key: 'bno-pair:' + imgFile.name + ':' + imgFile.size, name: f.name, image: f.pdf ? f.url : null, dpi: f.dpi,
         ocad: map ? { map, dpi: f.dpi, world } : null, world: map ? null : world });
-    } catch (err) { say(err.message); }
+    } catch (err) { loadErr = err.message; say(err.message); }
   }
 
   // Kalibracja z samego pliku georeferencji obrazu (bez pliku OCAD).
@@ -478,6 +490,7 @@
   // Wczytuje obraz mapy. opts: { key, name, title?, preset? (gotowa kalibracja treningu), mode?, contour?, ocad? }
   function loadMap(src, opts) {
     img.onload = () => {
+      loadErr = '';
       W = img.naturalWidth; H = img.naturalHeight;
       world.style.width = W + 'px'; world.style.height = H + 'px';
       svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
@@ -503,6 +516,7 @@
       $('ltitle').textContent = opts.title || '';
       setTapMode(null);
       fitView(); describe(); guide(); renderRuns();
+      if (comp && comp.pick > 0 && $('lcourse').options.length > comp.pick) { $('lcourse').value = String(comp.pick); $('lcourse').dispatchEvent(new Event('change')); } // trasa wybrana na karcie zawodów
       if (comp) { if (comp.secret) secretResume(); else resumeComp(); }
       if (opts.world) attachWorld(opts.world);
       if (opts.ocad && opts.ocad.map) { // trening z gotową siatką ma tu tylko znacznik "teren pochodzi z OCAD-a", bez pliku
@@ -538,15 +552,15 @@
           if (BnoCourse.isCourseProject(await f.slice(0, 8).arrayBuffer())) { if (!courseSrc) courseSrc = f; } else if (!ocd) ocd = f;
         }
         const world = files.find(isWorld), other = files.find((f) => !isOcd(f) && !isWorld(f) && !isXml(f));
-        if (!other) { say('Brakuje obrazu mapy: dołącz PDF albo JPG/PNG tej samej mapy.'); return; }
+        if (!other) { loadErr = 'Brakuje obrazu mapy: dołącz PDF albo JPG/PNG tej samej mapy.'; say(loadErr); return; }
         openPair(ocd, other, world, courseSrc);
-      })().catch((err) => say(err.message));
+      })().catch((err) => { loadErr = err.message; say(err.message); });
     },
     exportPackage,
     // dla zakładki "Budowa tras": teren wczytanej mapy. pxPerM = 0, gdy nie znamy skali obrazu (brak kalibracji i pliku OCAD).
     // dla zakładki "Analiza": wczytana mapa z georeferencją i trasami (w tym samym kształcie co wpis treningu); null, gdy mapy brak albo nie jest skalibrowana
     analysis() {
-      if (!W || !cal || preStart()) return null; // przed startem zawodów mapa jest zakryta, więc Analiza też jej nie dostaje
+      if (!W || !cal) return null;
       const pair = (x, y) => { const p = BnoGeo.toLatLon(cal, x, y); return { lat: p.lat, lon: p.lon, px: x, py: y }; };
       return { nazwa: ($('ltitle').textContent || mapName || 'mapa').replace(/\.(png|jpe?g|pdf|gif|webp)$/i, ''), plik: img.src, W, H, key: mapKey, kalibracja: [pair(0, 0), pair(W, 0), pair(0, H), pair(W, H)],
         trasy: courses.map((c) => ({ nazwa: c.name, punkty: c.points.map((p) => ({ px: p.x, py: p.y, typ: p.type, kod: p.code })) })) }; // przed startem zawodów trasa jest ukryta
@@ -575,7 +589,7 @@
       try { localStorage.setItem('bno-own:' + mapKey, JSON.stringify(list.filter((c) => c.own).slice(-5))); } catch (err) { /* brak pamięci – trasa zostaje do zamknięcia strony */ }
       window.dispatchEvent(new Event('bno-courses'));
     },
-    state: () => ({ loaded: !!W, calibrated: !!cal, ocad: !!ocadCtx, name: mapName, courses: courses.map((c) => c.name),
+    state: () => ({ loaded: !!W, calibrated: !!cal, ocad: !!ocadCtx, name: mapName, courses: courses.map((c) => c.name), error: loadErr, lost: lostPts, own: courses.filter((c) => c.own).map((c) => c.name),
       courseInfo: courses.map((c) => `${c.name} (${c.points.filter((p) => p.type === 'punkt').length} pkt)`) }),
     openTraining(t, o) {
       say('Pobieram mapę treningu…');
@@ -588,7 +602,7 @@
         BnoTajne.entry(t).then((full) => window.BnoLive.openTraining(full, o), (err) => say(err.denied ? 'Mapa tych zawodów jest ukryta. Zobaczysz ją po swoim starcie albo gdy organizator ją odkryje.' : 'Nie udało się pobrać mapy: ' + err.message));
         return;
       }
-      loadMap(t.plik, { comp: o && o.comp ? { id: t.id, title: t.nazwa, name: o.name, share: o.share !== false, z: t.zawody || {}, secret: !!t.tajne, wer: t.wer } : null, key: 'trening:' + t.id, name: /^(data|blob):/.test(t.plik) ? t.id + '.jpg' : t.plik, title: t.nazwa, preset: t.kalibracja, mode: t.rodzaj, contour: t.ciecie, grid: t.siatka, scale: t.skala, objects: t.obiekty, corners: t.rogi, ocad: t.zrodlo === 'OCAD',
+      loadMap(t.plik, { comp: o && o.comp ? { id: t.id, title: t.nazwa, name: o.name, share: o.share === true, pick: +o.course || 0, z: t.zawody || {}, secret: !!t.tajne, wer: t.wer } : null, key: 'trening:' + t.id, name: /^(data|blob):/.test(t.plik) ? t.id + '.jpg' : t.plik, title: t.nazwa, preset: t.kalibracja, mode: t.rodzaj, contour: t.ciecie, grid: t.siatka, scale: t.skala, objects: t.obiekty, corners: t.rogi, ocad: t.zrodlo === 'OCAD',
         courses: Array.isArray(t.trasy) ? t.trasy.map((c) => ({ name: c.nazwa, count: c.ile, points: (c.punkty || []).map((p) => ({ x: +p.px, y: +p.py, type: p.typ, code: p.kod })) })) : [] });
     },
   };
@@ -602,7 +616,7 @@
   let exportUrls = [];
   async function exportPackage(meta) {
     if (!W) throw new Error('Najpierw wczytaj pliki mapy.');
-    if (!cal) throw new Error('Mapa nie ma kalibracji. Dołącz plik OCAD albo plik georeferencji obrazu, albo skalibruj mapę ręcznie w zakładce „Na żywo”.');
+    if (!cal) throw new Error('Mapa nie ma kalibracji. Dołącz plik OCAD albo plik georeferencji obrazu, albo skalibruj mapę ręcznie w zakładce „' + (($('tabbtn-live') || {}).textContent || 'Na żywo') + '”.');
     ensureProc();
     for (const u of exportUrls) URL.revokeObjectURL(u);
     exportUrls = [];
@@ -621,7 +635,7 @@
     for (let i = 0; i < proc.cls.length; i++) { data.data[i * 4] = proc.cls[i]; data.data[i * 4 + 1] = proc.contour[i] ? 255 : 0; data.data[i * 4 + 3] = 255; }
     gc.getContext('2d').putImageData(data, 0, 0);
     const files = [];
-    for (const [blob, name, label] of [[await toBlob(ic, 'image/jpeg', 0.88), id + '.jpg', 'obraz mapy'], [await toBlob(gc, 'image/png'), id + '.siatka.png', 'siatka terenu']]) {
+    for (const [blob, name, label] of [[await toBlob(ic, 'image/jpeg', meta.jakosc || 0.88), id + '.jpg', 'obraz mapy'], [await toBlob(gc, 'image/png'), id + '.siatka.png', 'siatka terenu']]) {
       if (!blob) throw new Error('Przeglądarka nie zapisała pliku (za mało pamięci?).');
       const url = URL.createObjectURL(blob);
       exportUrls.push(url);
@@ -1332,7 +1346,7 @@
     run.splits.push({ i: courseAt, type: c.type, code: c.code, t: Date.now() - run.t0, auto });
     lastPunch = Date.now();
     signal();
-    livePing(true);
+    if (courseAt < course.length - 1) livePing(true); // na mecie idzie od razu stan „ukończył” bez pozycji
   }
   function advance() {
     blocked = false;
@@ -1788,12 +1802,12 @@
     try { const v = localStorage.getItem('bno-help'); if (v === 'dir' || v === 'map') h = v; } catch (err) { /* nieistotne */ }
     help = comp ? 'map' : h;
     $('lhelp').value = help;
-    compNote = comp ? `Zawody: ${comp.title}. Włącz GPS, podejdź do trójkąta startu i naciśnij „Start zawodów”. Do startu widać tylko wycinek mapy przy trójkącie i Twoją pozycję – cała mapa odkryje się po starcie.` : '';
+    compNote = comp ? `Zawody: ${comp.title}. Włącz GPS, podejdź do trójkąta startu i naciśnij „Start zawodów”. Do startu widzisz na mapie swoją pozycję; po starcie znika, a punkty zalicza GPS. Ekran musi być włączony przez cały bieg.` : '';
   }
   const startPoint = () => course.find((p) => p.type === 'start') || course[0];
   function compStart() { // czy wolno teraz wystartować
-    const st = BnoZawody.load(comp.id);
-    if (st && st.state === 'done') { compNote = 'Masz już zapisany wynik w tych zawodach – drugi start się nie liczy.'; return false; }
+    const st = BnoZawody.load(comp.id), w0 = BnoZawody.when(comp.z);
+    if (st && st.state === 'done' && (w0.from || w0.to)) { compNote = 'Masz już zapisany wynik w tych zawodach – drugi start się nie liczy.'; return false; } // w zawodach stałych można biec ponownie
     if (!window.BnoKonto || !BnoKonto.user()) { compNote = 'Zawody wymagają konta. Zaloguj się przyciskiem u góry strony i naciśnij „Start zawodów” jeszcze raz.'; return false; }
     if (navigator.onLine === false) { compNote = 'Start zawodów wymaga internetu (zapis startu w bazie). Poczekaj na zasięg i spróbuj ponownie.'; return false; }
     const w = BnoZawody.when(comp.z);
@@ -1860,8 +1874,11 @@
     const st = BnoZawody.load(comp.id);
     if (!st) return;
     if (run) return; // już wznowiony
+    const meNow = window.BnoKonto && BnoKonto.user();
+    if (st.uid && meNow && st.uid !== meNow.uid) return; // bieg innej osoby na tym telefonie
     if (st.state === 'done') { compDone = true; compNote = 'Masz już wynik w tych zawodach. Tabela wyników jest w zakładce „Zawody”.'; fitView(); refresh(); return; }
     const i = courses.findIndex((c) => c.name === st.course);
+    if (st.state === 'run' && i < 0) { BnoZawody.save(comp.id, null); compNote = 'Organizator zmienił trasy w trakcie Twojego biegu, więc nie da się go wznowić. Bieg został anulowany – możesz wystartować ponownie.'; describe(); return; }
     if (st.state !== 'run' || i < 0) return;
     $('lcourse').value = String(i);
     setCourse(courses[i].points, courses[i].name);

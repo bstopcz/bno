@@ -137,9 +137,11 @@
       for (let i = 0; i < cal.length; i++) for (let j = i + 1; j < cal.length; j++) { const d = Math.hypot(cal[i].px - cal[j].px, cal[i].py - cal[j].py); if (d > far) { far = d; a = cal[i]; b = cal[j]; } }
       const east = rad(b.lon - a.lon) * Math.cos(rad((a.lat + b.lat) / 2)), north = rad(b.lat - a.lat);
       const rot = Math.atan2(b.py - a.py, b.px - a.px) - Math.atan2(-north, east); // obrót mapy względem układu „wschód w prawo, północ w górę”
+      // mapy do biegu na orientację są ułożone do północy magnetycznej: przy małym odchyleniu strzałka idzie równo z krawędzią arkusza (jak południki mapy)
+      const turn = Math.abs(Math.atan2(Math.sin(rot), Math.cos(rot))) < 0.21 ? 0 : rot;
       const s = 14 * mm, at = free(s, s, used), cx = at.x + s / 2, cy = at.y + s / 2;
       g.fillStyle = 'rgba(255,255,255,0.93)'; g.beginPath(); g.arc(cx, cy, s / 2, 0, 7); g.fill();
-      g.save(); g.translate(cx, cy); g.rotate(rot);
+      g.save(); g.translate(cx, cy); g.rotate(turn);
       g.strokeStyle = '#000'; g.fillStyle = '#000'; g.lineWidth = 0.4 * mm;
       g.beginPath(); g.moveTo(0, s * 0.36); g.lineTo(0, -s * 0.2); g.stroke();
       g.beginPath(); g.moveTo(0, -s * 0.42); g.lineTo(-s * 0.1, -s * 0.16); g.lineTo(s * 0.1, -s * 0.16); g.closePath(); g.fill();

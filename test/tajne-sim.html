@@ -1543,6 +1543,18 @@ setTimeout(async () => {
     window.ORG = true; await new Promise((r) => setTimeout(r, 5)); const rep = await BnoTajne.replace('zawody-z-apki', eNew, jpg, grid, () => {}); window.ORG = false;
     const lz = DB['lista/zawody-z-apki'];
     log('J1 podmiana bez uprawnien: ' + deny + ' | po podmianie: nazwa ' + lz.nazwa + ' opis=' + lz.opis + ' zawody=' + JSON.stringify(lz.zawody) + ' trasy ' + lz.trasy.map((c) => c.nazwa) + ' nowa wersja ' + (lz.wer > werOld) + ' | brak zawodow: ' + await BnoTajne.replace('nie-ma', eNew, jpg, grid, () => {}).then(() => 'PRZYJETA (blad!)', (e) => e.message.slice(0, 30)));
+    // podmiana nie rusza pinezki ani cięcia; usuwanie z danymi zawodników; ponowienie przerwanej publikacji
+    const eP = JSON.parse(JSON.stringify(eZw)); eP.dojazd = { lat: 1, lon: 2 }; eP.ciecie = 9;
+    DB['lista/zawody-z-apki'].dojazd = { lat: 52.5, lon: 21.5 }; DB['lista/zawody-z-apki'].ciecie = 5;
+    const dBefore = JSON.stringify(DB['lista/zawody-z-apki'].dojazd) + '/' + DB['lista/zawody-z-apki'].ciecie;
+    window.ORG = true; await BnoTajne.replace('zawody-z-apki', eP, jpg, grid, () => {});
+    const dAfter = JSON.stringify(DB['lista/zawody-z-apki'].dojazd) + '/' + DB['lista/zawody-z-apki'].ciecie;
+    for (const p of ['wyniki', 'starty', 'slady', 'nazywo']) { DB[p + '/zawody-z-apki/X1'] = { n: 'x', u: 'X1' }; DB[p + '/zawody-z-apki/X2'] = { n: 'y', u: 'X2' }; }
+    const keysBefore = ['wyniki', 'starty', 'slady', 'nazywo'].map((p) => Object.keys(DB).filter((k) => k.startsWith(p + '/zawody-z-apki/')).length).join(',');
+    const purged = await BnoTajne.purge('zawody-z-apki', () => {}).then((n) => 'usunieto ' + n, (e) => 'BLAD ' + e.message);
+    const keysAfter = ['wyniki', 'starty', 'slady', 'nazywo'].map((p) => Object.keys(DB).filter((k) => k.startsWith(p + '/zawody-z-apki/')).length).join(',');
+    await BnoTajne.unpublish('zawody-z-apki'); window.ORG = false;
+    log('J2 pinezka i ciecie po podmianie bez zmian: ' + (dBefore === dAfter) + ' (' + dAfter + ') | dane zawodnikow przed ' + keysBefore + ' ' + purged + ' po ' + keysAfter + ' | wpis po usunieciu ' + ('lista/zawody-z-apki' in DB));
     log('KONIEC');
   } catch (e) { log('FAIL ' + e.message + ' ' + (e.stack || '').slice(0, 400)); }
 }, 2500);

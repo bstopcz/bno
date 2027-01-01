@@ -49,6 +49,12 @@
     const k = window.BnoKonto, me = k && k.user(), tok = me ? await k.token() : null;
     if (!tok) throw new Error('brak konta'); // wyśle się po zalogowaniu
     const club = k.profile() ? k.profile().klub : '';
+    // zawody stałe: można biec wiele razy, w tabeli zostaje najlepszy ukończony bieg tej osoby
+    try {
+      const g0 = await fetch(`${base()}/wyniki/${safe(id)}/${me.uid}.json`, { cache: 'no-store' }), have0 = g0.ok ? await g0.json() : null;
+      if (have0 && have0.at === res.at && have0.t === res.t) return;
+      if (have0 && have0.st === 'OK' && (res.st !== 'OK' || have0.t <= res.t)) return 'kept';
+    } catch (err) { /* brak odczytu: próbujemy zapisać */ }
     const r = await fetch(`${base()}/wyniki/${safe(id)}/${me.uid}.json?auth=${encodeURIComponent(tok)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({}, res, { u: me.uid }, club ? { k: club } : {})) });
     if (r.status === 401 || r.status === 403) {
       // odmowa może znaczyć, że wynik już jest w bazie: poprzednia wysyłka doszła, tylko odpowiedź zginęła na słabym zasięgu
@@ -169,8 +175,9 @@
     if (st.uid && cur && cur.uid !== st.uid) return !!st.sent; // bieg innej osoby na tym samym telefonie: czeka na jej konto
     if (!st.sent) {
       let rejected = false;
-      try { await send(id, st.result); } catch (err) { if (!err.denied) throw err; rejected = true; } // odrzucony: jest już wynik tej osoby albo nie ma zapisanego startu – nie ponawiamy
-      st = load(id) || st; st.sent = true; if (rejected) st.rejected = true; save(id, st);
+      let kept = false;
+      try { kept = (await send(id, st.result)) === 'kept'; } catch (err) { if (!err.denied) throw err; rejected = true; } // odrzucony: jest już wynik tej osoby albo nie ma zapisanego startu – nie ponawiamy
+      st = load(id) || st; st.sent = true; if (rejected) st.rejected = true; if (kept) st.kept = true; save(id, st);
     }
     if (st.share && st.track && !st.trackSent) {
       try { await sendTrack(id, trackRec(st, st.track, 'apka')); st = load(id) || st; st.trackSent = true; save(id, st); } catch (err) { /* ślad wyśle się przy następnej okazji; wynik już jest */ }
@@ -249,7 +256,7 @@
   }
   // Tabela wyników zawodów w podanym pudełku (osobno dla każdej trasy, gdy jest ich kilka).
   async function show(box, id) {
-    const st0 = load(id), mine = st0 && st0.state === 'done' && !st0.rejected ? st0.result : null;
+    const st0 = load(id), mine = st0 && st0.state === 'done' && !st0.rejected && !st0.kept ? st0.result : null;
     box.replaceChildren(mk('h3', 'Wyniki zawodów'));
     if (!base()) {
       box.append(mk('p', 'Wspólna tabela wyników nie jest jeszcze podłączona. Twój wynik jest zapisany w tym telefonie' + (mine ? ` (${mine.st === 'DNF' ? 'bieg nieukończony' : mmss(mine.t)}).` : '.'), 'note'));
@@ -262,6 +269,7 @@
       let late = false;
       try { await flush(id); } catch (err) { late = true; }
       const now = load(id);
+      if (now && now.kept) box.append(mk('p', 'Ostatni bieg był wolniejszy od Twojego najlepszego – w tabeli zostaje najlepszy czas.', 'status'));
       if (now && now.rejected) box.append(mk('p', 'Baza nie przyjęła wyniku z tego biegu: na Twoim koncie jest już wynik w tych zawodach albo start nie został zapisany. Liczy się pierwszy bieg.', 'status'));
       const rows = await list(id);
       if (mine && !rows.some((r) => r.d === mine.d && r.at === mine.at)) rows.push(mine);

@@ -319,6 +319,14 @@
     window.scrollTo(0, 0);
     return true;
   }
-  window.BnoAnaliza = { openRun, detect, build, splitsTable, state: () => ({ map, tracks }), setMap, addTrack: (n, pts) => { tracks.push({ id: 'x' + (++seq), n, src: 'zegarek', pts }); render(); }, player: () => render.player };
+  // Z karty zawodów: otwiera Analizę na mapie tych zawodów (ślady z zawodów wczytują się same, swój GPX dodaje się przyciskiem).
+  function openComp(id) {
+    $('tabbtn-replay').click(); fillMaps();
+    const i = trainings.findIndex((t) => t.id === id);
+    if (i < 0) return false;
+    $('amap').value = 't' + i; pickMap(); fillMaps(); window.scrollTo(0, 0);
+    return true;
+  }
+  window.BnoAnaliza = { openComp, openRun, detect, build, splitsTable, state: () => ({ map, tracks }), setMap, addTrack: (n, pts) => { tracks.push({ id: 'x' + (++seq), n, src: 'zegarek', pts }); render(); }, player: () => render.player };
   init();
 })();

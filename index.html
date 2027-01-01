@@ -388,7 +388,7 @@
     <ol class="kroki3">
       <li><b>Wejdź w zawody</b> – wybierz pinezkę na mapie albo pozycję z listy. Pinezka stoi w miejscu startu.</li>
       <li><b>Wybierz trasę</b> – krótszą albo dłuższą. Mapę z trasą możesz wydrukować i biec z kartką.</li>
-      <li><b>Biegnij</b> – z telefonem: punkty zalicza GPS, telefon pika na każdym punkcie, a Twój czas trafia do tabeli.</li>
+      <li><b>Biegnij</b> – z telefonem: punkty zalicza GPS, telefon pika na każdym punkcie, a Twój czas trafia do tabeli. Potrzebujesz konta Google, internetu na starcie i ekranu włączonego w biegu.</li>
     </ol>
     <p class="note">Na telefonie najwygodniej dodać stronę do ekranu głównego (menu przeglądarki → „Dodaj do ekranu głównego”) – działa wtedy jak aplikacja.
        To narzędzie treningowe i jest bezpłatne.</p>
@@ -402,10 +402,10 @@
     <p>Zawody mają wspólną tabelę wyników. Mogą mieć termin (od–do) albo być stałe, bez terminu. Każdy biegnie, kiedy chce,
        w czasie trwania zawodów; liczy się czas od własnego startu do mety.</p>
     <ol>
-      <li>Wpisz imię i nazwisko i naciśnij „Weź udział”. Otworzy się mapa z samym trójkątem startu – trasy jeszcze nie widać.</li>
-      <li>Przed startem widzisz tylko mały wycinek mapy z trójkątem startu i swoją pozycję, żeby do niego dojść. Włącz GPS, podejdź do trójkąta i naciśnij „Start zawodów”. Dopiero wtedy pokazuje się cała mapa z trasą i rusza zegar. Start jest tylko jeden na osobę.</li>
-      <li>Zawody wymagają konta Google i internetu w chwili startu: start zapisuje się w bazie z czasem serwera. Mapę z trasą możesz wcześniej wydrukować przyciskiem „Mapa do druku” na karcie zawodów.</li>
-      <li>W czasie biegu organizator widzi, przy którym punkcie jesteś i gdzie ostatnio był Twój telefon – dla bezpieczeństwa.</li>
+      <li>Wejdź w zawody i wybierz trasę. Mapę z trasą widać od razu; możesz ją wydrukować („Mapa z wybraną trasą do druku”) i biec z kartką.</li>
+      <li>Start z pomiarem czasu: zaloguj się kontem Google, wpisz imię i naciśnij „Weź udział”. Otworzy się mapa z trasą i Twoją pozycją. Włącz GPS, podejdź do trójkąta i naciśnij „Start zawodów” – wtedy rusza zegar. Potrzebny jest internet w chwili startu i ekran włączony przez cały bieg.</li>
+      <li>Zawody stałe możesz biec wiele razy – w tabeli zostaje Twój najlepszy ukończony bieg. W zawodach z terminem start jest jeden na osobę.</li>
+      <li>W czasie biegu Twoja pozycja trafia do podglądu organizatora; na mecie znika z bazy.</li>
       <li>W biegu na mapie nie ma Twojej pozycji ani żadnych podpowiedzi. Punkty zalicza wyłącznie GPS, po kolei, i tylko z właściwej strony płotu czy muru.
           Zaliczenie potwierdza sygnał i wibracja.</li>
       <li>Jeśli punktu nie możesz zaliczyć, „Pomiń punkt (NKL)” pozwala biec dalej, ale wynik będzie poza klasyfikacją.
@@ -413,11 +413,13 @@
       <li>Po mecie wynik wysyła się do tabeli. Bez zasięgu zostaje w telefonie i wyśle się, gdy otworzysz wyniki z internetem.</li>
     </ol>
     <p>Gdy strona się przypadkiem odświeży w trakcie biegu, wejdź w zawody jeszcze raz („Wróć do biegu”) – zegar liczy od pierwotnego startu.
-       Po terminie zawody stają się zwykłym treningiem z widoczną trasą.</p>
-    <p><b>Odtwarzanie biegów.</b> Po swoim biegu (albo po zakończeniu zawodów) „Odtwórz biegi” pokazuje na mapie, którędy kto biegł: wszyscy razem od startu,
+       Po terminie zawody stają się zwykłym treningiem.</p>
+    <p><b>Biegłeś z kartką?</b> „Biegłem z kartką – dodaj ślad z zegarka” otwiera Analizę na mapie tych zawodów: dodajesz plik GPX i oglądasz swój bieg obok innych,
+       z międzyczasami policzonymi ze śladu. Taki bieg nie trafia do tabeli wyników.</p>
+    <p><b>Odtwarzanie biegów.</b> „Odtwórz biegi” pokazuje na mapie, którędy kto biegł: wszyscy razem od startu,
        razem od wybranego punktu albo każdy o swojej godzinie. Zawodników włączasz i wyłączasz; „sam” zostawia jednego.
        Swój ślad możesz podmienić na dokładniejszy z zegarka – plik GPX całej aktywności, apka sama wytnie z niego czas biegu.</p>
-    <p class="note">Do tabeli trafia imię i nazwisko, które wpiszesz, czasy na punktach i losowy znacznik telefonu. Ślad GPS trafia do wspólnej bazy tylko wtedy,
+    <p class="note">Do tabeli trafia imię i nazwisko, które wpiszesz, czasy na punktach, identyfikator konta i losowy znacznik tego biegu. Ślad GPS trafia do wspólnej bazy tylko wtedy,
        gdy przy zgłoszeniu zaznaczysz „Pokaż mój ślad GPS innym po biegu” albo sam wgrasz ślad z zegarka; inaczej zostaje w Twoim telefonie.</p>
   </details>
   <details id="korg" class="orgonly">
@@ -433,8 +435,8 @@
       <li><b>Ranking cyklu</b> – zawody, którym w „Nowych zawodach” wpisano tę samą nazwę cyklu, mają na górze zakładki wspólny ranking:
           1000 punktów za wygraną trasę, reszta proporcjonalnie do czasu.</li>
     </ul>
-    <p class="note">Wyników nie da się zmienić ani usunąć ze strony – robi się to w konsoli bazy (Firebase → Realtime Database → wyniki → identyfikator zawodów).
-       Nowe zawody dodaje administrator strony z paczki przygotowanej w „Nowych zawodach”.</p>
+    <p class="note">Pojedynczy wynik usuniesz razem ze startem w „Starty zawodników” → „Usuń start”; samego czasu nie da się poprawić.
+       Nowe zawody publikuje się w zakładce „Nowe zawody”.</p>
   </details>
 </main>
 
@@ -816,6 +818,7 @@
     <summary>Start i wynik w zawodach</summary>
     <ul>
       <li><b>Start:</b> po naciśnięciu „Start zawodów” w bazie zapisuje się Twoje imię i nazwisko (wpisane przed startem), trasa i chwila startu. Widzi to organizator.</li>
+      <li><b>Wiele prób:</b> zawody stałe można biec wielokrotnie; w tabeli zostaje najlepszy ukończony bieg, a nowy start zastępuje zapis poprzedniego.</li>
       <li><b>Wynik:</b> na mecie (albo po „Zakończ bieg”) do bazy trafia imię i nazwisko, klub, trasa, czas, międzyczasy na punktach, status (ukończony, pominięty punkt, nieukończony), chwila mety, identyfikator konta (potrzebny, żeby nazwisko w tabeli mogło prowadzić do profilu) i losowy znacznik tego jednego biegu.</li>
       <li><b>Kto widzi wynik:</b> wszyscy – tabela wyników jest publiczna, także dla niezalogowanych.</li>
       <li><b>Jak długo:</b> dopóki ich nie usuniesz („Usuń moje dane” w profilu) albo nie zrobi tego organizator. Rekord trasy ma sens tylko wtedy, gdy wyniki zostają.</li>
@@ -840,7 +843,7 @@
       <li><b>Co:</b> w czasie biegu w zawodach telefon co około 25 sekund wysyła do bazy: imię i nazwisko, trasę, liczbę zaliczonych punktów, chwilę startu oraz aktualną pozycję GPS (z dokładnością do około metra).</li>
       <li><b>Po co:</b> żeby organizator widział, kto jest w terenie i czy wrócił.</li>
       <li><b>Kto widzi:</b> organizator w swoim panelu. W biegu treningowym poza zawodami nic takiego nie jest wysyłane.</li>
-      <li><b>Jak długo:</b> na mecie pozycja znika z bazy – zostaje tylko informacja, że ukończyłeś. Cały wpis jest kasowany po tygodniu, przy najbliższym otwarciu panelu przez organizatora.</li>
+      <li><b>Jak długo:</b> na mecie i po „Zakończ bieg” pozycja znika z bazy – zostaje tylko informacja, że ukończyłeś. Gdy bieg urwie się inaczej (rozładowany telefon, brak zasięgu na mecie), ostatnia pozycja zostaje do sprzątania: wpisy starsze niż tydzień kasują się przy najbliższym otwarciu panelu przez organizatora.</li>
     </ul>
   </details>
 
@@ -874,8 +877,8 @@
 
   <h3>Usunięcie danych</h3>
   <ul>
-    <li><b>Sam usuniesz wszystko naraz:</b> w profilu (przycisk z Twoim imieniem u góry) → „Usuń moje dane”. Znikają wyniki, ślady GPS z zawodów, profil, historia startów i konto logowania.</li>
-    <li><b>Osobno:</b> ślady udostępnione w „Analizie” (przycisk „usuń z bazy” przy śladzie) i pamięć telefonu (ustawienia przeglądarki).</li>
+    <li><b>Sam usuniesz wszystko naraz:</b> w profilu (przycisk z Twoim imieniem u góry) → „Usuń moje dane”. Znikają wyniki, ślady GPS z zawodów i z Analizy, profil, historia startów i konto logowania (Google może wymagać ponownego zalogowania i powtórzenia tego kroku).</li>
+    <li><b>Pojedynczy ślad z „Analizy”:</b> przycisk „usuń z bazy” przy śladzie. Pamięć telefonu czyścisz w ustawieniach przeglądarki.</li>
     <li><b>Co zostaje:</b> zapis, że w danych zawodach już startowałeś (imię i chwila startu) – widzi go tylko organizator i tylko on może go usunąć. Pilnuje zasady jednego startu.</li>
     <li>Usunięcie startu przez organizatora kasuje razem: start, wynik, pozycję „na żywo” i Twoje ślady z tych zawodów.</li>
   </ul>

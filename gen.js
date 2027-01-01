@@ -34,14 +34,18 @@
     end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
     return new Blob([...parts, ...central, end.buffer], { type: 'application/zip' });
   }
-  let zipUrl = null;
+  let zipUrl = null, loading = false, tried = false; // loading: trwa wczytywanie plików; tried: w tej wizycie wybierano już pliki
 
   // Mapa mogła zostać wczytana w innej zakładce ("Na żywo", "Budowa tras"): pokazujemy, co trafi do paczki.
   function showLoaded() {
-    const st = BnoLive.state();
-    if (!st.loaded) return;
+    const st = BnoLive.state(), chk = $('gcheck'); // lista kontrolna plików: co już jest, czego brakuje
+    if (loading) return; // w trakcie wczytywania nowych plików nie pokazujemy poprzedniej mapy
+    if (st.error || !st.loaded) { // nieudane wczytanie: poprzednia mapa nie może zostać „gotowa do publikacji”
+      if (st.error || tried) { $('gform').hidden = true; if ($('gprev')) $('gprev').replaceChildren(); prevSig = ''; $('gcourses').textContent = ''; }
+      if (chk && (st.error || tried)) for (const li of chk.children) li.className = 'brak';
+      return;
+    }
     $('gform').hidden = false;
-    const chk = $('gcheck'); // lista kontrolna plików: co już jest, czego brakuje
     if (chk) for (const li of chk.children) { const ok = li.dataset.k === 'mapa' ? st.loaded : li.dataset.k === 'geo' ? st.calibrated : st.courses.length > 0; li.className = ok ? 'ok' : 'brak'; }
     $('gcourses').textContent = `Wczytana mapa: ${st.name}. ` + (st.courseInfo.length ? 'Trasy w zawodach: ' + st.courseInfo.join(', ') + '.' : 'Nie ma jeszcze żadnej trasy – dołącz plik tras albo ułóż trasę w pracowni („Budowa tras”) i kliknij tam „Dodaj trasę do mapy”.')
       + (st.calibrated ? '' : ' Mapa nie ma jeszcze położenia – dołącz plik .jgw albo .ocd.');
@@ -91,8 +95,13 @@
         });
       });
     };
+    im.onerror = () => { c.replaceWith(mk('p', 'Nie udało się narysować podglądu mapy (obraz jest za duży albo uszkodzony). Sprawdź mapę przyciskiem „Zobacz mapę z trasami”.')); };
     im.src = a.plik;
-    box.replaceChildren(...(a.trasy.length ? [table] : []), c);
+    const extra = [], st = BnoLive.state();
+    if (st.own && st.own.length) extra.push(mk('p', 'Uwaga: ' + (st.own.length === 1 ? 'trasa ' : 'trasy ') + st.own.join(', ') + ' nie pochodz' + (st.own.length === 1 ? 'i' : 'ą') + ' z pliku – zostały ułożone wcześniej w pracowni na tej mapie i są zapamiętane w tej przeglądarce. Trafią do zawodów; jeśli to próby, dołącz właściwy plik tras.'));
+    if (st.lost) extra.push(mk('p', 'Uwaga: ' + st.lost + ' punktów z pliku tras leży poza obrazem mapy i zostało pominiętych. Sprawdź w tabelce liczbę punktów oraz start i metę.'));
+    for (const e of extra) e.className = 'status';
+    box.replaceChildren(...(a.trasy.length ? [table] : []), ...extra, c);
   }
   window.addEventListener('bno-courses', showLoaded);
   $('tabbtn-gen').addEventListener('click', showLoaded);
@@ -102,10 +111,18 @@
     if (!files.length) return;
     $('gfiles').replaceChildren(); $('gout').hidden = true; $('gcopy').hidden = true; if ($('gdone')) $('gdone').hidden = true;
     $('gchosen').textContent = 'Wybrane pliki: ' + files.map((f) => f.name).join(', ');
+    // nowy zestaw plików: formularz, lista kontrolna i podgląd znikają, dopóki wczytanie się nie uda
+    loading = true; tried = true; $('gform').hidden = true; $('gcourses').textContent = '';
+    if ($('gprev')) $('gprev').replaceChildren(); prevSig = ''; delete $('gpub').dataset.sure;
+    if ($('gcheck')) for (const li of $('gcheck').children) li.className = '';
+    const before = (BnoLive.analysis() || {}).plik || '';
     BnoLive.prepare(files, (text) => {
       status(text);
-      const st = BnoLive.state();
-      $('gform').hidden = !st.loaded;
+      const st = BnoLive.state(), a = BnoLive.analysis();
+      if (st.error) loading = false; // błąd: pliki się nie wczytały
+      else if (/^(Czytam|Zamieniam|Wczytuję)/.test(text || '')) return; // jeszcze trwa
+      else if (st.loaded && (!a || a.plik !== before || !before)) loading = false;
+      else if (st.loaded && !/…$/.test(text || '')) loading = false; // ten sam obraz wczytany ponownie
       showLoaded();
     });
   });
@@ -170,15 +187,62 @@
 
   // Publikacja prosto z apki: obraz i opis trafiają do bazy, karta pojawia się u wszystkich bez udziału osoby prowadzącej stronę.
   // Mapa z trasami jest jawna od razu (każdy może ją wydrukować przed biegiem).
+  // Obraz mapy ponad limit bazy: próbujemy niższej jakości JPEG, zanim pokażemy błąd.
+  async function packFit(meta) {
+    let pack = null;
+    for (const q of [0.88, 0.8, 0.7]) {
+      pack = await BnoLive.exportPackage(Object.assign({}, meta, { jakosc: q }));
+      const jpg = pack.files.find((x) => x.name.endsWith('.jpg'));
+      if (!jpg || jpg.size <= 6900000) return pack;
+    }
+    throw new Error('Obraz mapy jest za duży dla bazy nawet po mocniejszej kompresji (limit ok. 7 MB). Wyeksportuj mapę z OCAD-a w mniejszej rozdzielczości (np. 200 dpi) albo przytnij ją do terenu zawodów.');
+  }
+  // Ostrzeżenia, które wymagają świadomego drugiego kliknięcia: trasa bez startu albo mety, punkty poza obrazem.
+  function courseWarnings() {
+    const a = BnoLive.analysis(), st = BnoLive.state(), w = [];
+    for (const c of (a && a.trasy) || []) {
+      const p = c.punkty, miss = [(!p.length || p[0].typ !== 'start') && 'startu', (!p.length || p[p.length - 1].typ !== 'meta') && 'mety'].filter(Boolean);
+      if (miss.length) w.push('trasa ' + c.nazwa + ' nie ma ' + miss.join(' ani '));
+    }
+    if (st.lost) w.push(st.lost + ' punktów z pliku tras leży poza obrazem mapy i zostało pominiętych');
+    return w;
+  }
+  // Pasek stanu konta: publikować może tylko konto organizatora – mówimy to na wejściu, a nie po przeliczeniu plików.
+  let canPublish = null; // null = jeszcze nie wiadomo
+  function account() {
+    const box = $('gkonto');
+    if (!box) return;
+    const u = window.BnoKonto && BnoKonto.user();
+    const lock = (off) => { for (const id of ['gpub', 'gswap']) if ($(id)) $(id).disabled = off; };
+    if (!u) { canPublish = false; lock(true); box.className = 'status'; box.textContent = 'Nie jesteś zalogowany. Pliki możesz wczytać i obejrzeć, ale do publikacji zaloguj się kontem organizatora (przycisk u góry strony).'; return; }
+    box.className = 'note'; box.textContent = 'Sprawdzam uprawnienia konta…';
+    BnoTajne.isOrg().then((yes) => {
+      if ((BnoKonto.user() || {}).uid !== u.uid) return;
+      canPublish = yes; lock(!yes);
+      box.className = yes ? 'note' : 'status';
+      box.textContent = yes ? 'Zalogowany jako ' + (u.name || u.email || 'organizator') + ' – konto ma uprawnienia organizatora.'
+        : 'Konto ' + (u.name || u.email || '') + ' nie ma uprawnień organizatora, więc publikacja się nie uda. Przekaż administratorowi bazy identyfikator konta: ' + u.uid;
+    });
+  }
+  if (window.BnoKonto && window.BnoTajne && $('gkonto')) { BnoKonto.onChange(account); $('tabbtn-gen').addEventListener('click', account); account(); }
+
   $('gpub').addEventListener('click', async () => {
     const meta = formMeta(), out = $('gout'), btn = $('gpub');
     if (!meta) return;
     if (!window.BnoKonto || !BnoKonto.user()) { out.value = 'Zaloguj się kontem organizatora (przycisk u góry strony), żeby publikować.'; return; }
+    const warn = courseWarnings(), wbox = $('gwarn');
+    if (warn.length && btn.dataset.sure !== '1') {
+      btn.dataset.sure = '1';
+      const text = 'UWAGA: ' + warn.join('; ') + '. Jeśli tak ma być, kliknij „Opublikuj zawody” jeszcze raz.';
+      if (wbox) { wbox.textContent = text; wbox.hidden = false; } out.value = text;
+      return;
+    }
+    delete btn.dataset.sure; if (wbox) wbox.hidden = true;
     btn.disabled = true;
     try {
       out.value = 'Przygotowuję pliki…';
       await new Promise((resolve) => setTimeout(resolve, 30));
-      const pack = await BnoLive.exportPackage(meta);
+      const pack = await packFit(meta);
       const blob = async (suffix) => { const f = pack.files.find((x) => x.name.endsWith(suffix)); return f ? (await fetch(f.url)).blob() : null; };
       const e = await BnoTajne.publish(pack.entry, await blob('.jpg'), await blob('.siatka.png'), (text) => { out.value = text; });
       const url = new URL('./', document.baseURI).href + '#zawody=' + encodeURIComponent(e.id);
@@ -212,12 +276,12 @@
       if (!BnoLive.state().courses.length || !BnoLive.state().calibrated) { note.textContent = 'Najpierw wczytaj w kroku 1 nową mapę z położeniem i trasami.'; return; }
       if (!window.BnoKonto || !BnoKonto.user()) { note.textContent = 'Zaloguj się kontem organizatora (przycisk u góry strony).'; return; }
       const name = sel.options[sel.selectedIndex].textContent;
-      if ($('gswap').dataset.sure !== sel.value) { $('gswap').dataset.sure = sel.value; note.textContent = 'Mapa i trasy zawodów „' + name + '” zostaną zastąpione wczytanymi teraz. Kliknij jeszcze raz, żeby potwierdzić.'; return; }
+      if ($('gswap').dataset.sure !== sel.value) { $('gswap').dataset.sure = sel.value; const w = courseWarnings(); note.textContent = 'Mapa i trasy zawodów „' + name + '” zostaną zastąpione wczytanymi teraz. Pinezka, opis, termin, starty i wyniki zostają.' + (w.length ? ' UWAGA: ' + w.join('; ') + '.' : '') + ' Kliknij jeszcze raz, żeby potwierdzić.'; return; }
       $('gswap').dataset.sure = ''; $('gswap').disabled = true;
       try {
         note.textContent = 'Przygotowuję pliki…';
         await new Promise((resolve) => setTimeout(resolve, 30));
-        const pack = await BnoLive.exportPackage({ nazwa: name, opis: '', miejsce: '', dojazd: null, ciecie: parseFloat($('gcontour').value), zawody: {} });
+        const pack = await packFit({ nazwa: name, opis: '', miejsce: '', dojazd: null, ciecie: parseFloat($('gcontour').value), zawody: {} });
         const blob = async (suffix) => { const f = pack.files.find((x) => x.name.endsWith(suffix)); return f ? (await fetch(f.url)).blob() : null; };
         const e = await BnoTajne.replace(sel.value, pack.entry, await blob('.jpg'), await blob('.siatka.png'), (text) => { note.textContent = text; });
         note.textContent = 'Podmieniono mapę i trasy w zawodach „' + e.nazwa + '”. Trasy teraz: ' + (e.trasy || []).map((c) => c.nazwa).join(', ') + '.';
