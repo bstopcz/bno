@@ -21,7 +21,7 @@ NEEDS = {
 # zakładki: (identyfikator, napis w pasku, czy widoczna w pasku)
 PAGES = {
     'biegacz': {
-        'out': 'index.html', 'title': 'BKS Wataha BnO', 'manifest': 'manifest.webmanifest', 'cls': '',
+        'out': 'index.html', 'title': 'Internetowy Punkt Kontrolny – BKS Wataha', 'manifest': 'manifest.webmanifest', 'cls': '',
         'tabs': [('open', 'Treningi', 1), ('comp', 'Zawody', 1), ('live', 'Na żywo', 1), ('replay', 'Analiza', 1), ('cal', 'Kalendarz', 1),
                  ('profile', 'Profil', 0), ('build', 'Ułóż trasę', 0)],
         'foot': '<a href="organizator/">Dla organizatorów</a> · <a href="pracownia/">Pracownia map i tras</a>',
@@ -76,6 +76,7 @@ def build(name, tpl):
     t = t.replace('<!--@tryb-->', '\n'.join(head))
     if sub:  # <base> musi stać przed pierwszym odnośnikiem do pliku
         t = t.replace('<base href="../">\n', '', 1).replace('<meta charset="utf-8">\n', '<meta charset="utf-8">\n<base href="../">\n', 1)
+    assert '<title>BKS Wataha BnO</title>' in t
     t = t.replace('<title>BKS Wataha BnO</title>', '<title>%s</title>' % p['title'], 1)
     t = t.replace('href="manifest.webmanifest"', 'href="%s"' % p['manifest'], 1)
     assert '<!--@' not in t, name

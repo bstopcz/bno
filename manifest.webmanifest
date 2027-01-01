@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "BKS Wataha BnO",
-  "short_name": "Wataha BnO",
-  "description": "Nawigacja treningowa do biegu na orientację",
+  "name": "Internetowy Punkt Kontrolny – BKS Wataha",
+  "short_name": "IPK Wataha",
+  "description": "Trasy na orientację do samodzielnego startu z telefonem: treningi i zawody stałe z pomiarem czasu",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
