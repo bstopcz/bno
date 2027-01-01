@@ -219,6 +219,7 @@
   .rp-run.on { opacity: 1; } .rp-run.off { text-decoration: line-through; }
   .rp-sw { width: 12px; height: 12px; border-radius: 50%; flex: none; }
   .rp-run button { border: 0; background: none; padding: 6px 4px; min-height: 0; font-size: 14px; color: var(--fg); } .rp-run .rp-solo { color: var(--accent); font-weight: 700; padding-right: 8px; }
+  #comps.one { grid-template-columns: minmax(0, 760px); } #comps.one > button { justify-self: start; }
   .card.linked { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
   details > p.note { margin-inline: 14px; }
   .orgrow { padding: 12px 0; border-top: 1px solid var(--line); } .orgrow:first-child { border-top: 0; } .orgrow .tools { margin: 8px 0 6px; } .orgrow .note { margin: 0; min-height: 1em; }
@@ -441,7 +442,7 @@
 <main id="tab-comp" hidden>
   <h2>Zawody</h2>
   <p class="lead">Trasy na orientację, które biegniesz z telefonem, kiedy chcesz – jak segmenty na Stravie. Startujesz sam,
-     punkty zalicza GPS, a Twój czas trafia do wspólnej tabeli. Wybierz zawody na mapie albo z listy, a potem trasę. Kto woli biec z kartką, może wcześniej wydrukować mapę z trasą.</p>
+     punkty zalicza GPS, a Twój czas trafia do wspólnej tabeli. Wejdź w zawody z mapy albo z listy, wybierz trasę i startuj. Kto woli biec z kartką, po wyborze trasy może wydrukować mapę.</p>
   <div id="cmap"></div>
   <p id="comps-note" class="status">Pobieram listę zawodów…</p>
   <div id="comps"></div>

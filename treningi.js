@@ -107,13 +107,15 @@
   }
 
   // Mapa do druku: kto woli biec z kartką, drukuje mapę z wybraną trasą przed startem (to narzędzie treningowe, nie zawody o medale).
-  function printing(c, t) {
+  function printing(c, t, pickedCourse) {
     if (!window.BnoDruk) return;
     const row = el('div', 'tools'), pnote = el('p', 'note', '');
-    const list = Array.isArray(t.trasy) && t.trasy.length ? t.trasy.map((k, i) => [i, 'Mapa do druku: ' + k.nazwa]) : [[-1, 'Mapa do druku (PDF)']];
-    for (const [i, label] of list) {
+    const has = Array.isArray(t.trasy) && t.trasy.length;
+    const list = pickedCourse ? [[null, 'Mapa z wybraną trasą do druku (PDF)']] : has ? t.trasy.map((k, i) => [i, 'Mapa do druku: ' + k.nazwa]) : [[-1, 'Mapa do druku (PDF)']];
+    for (const [fixed, label] of list) {
       const b = el('button', null, label);
       b.addEventListener('click', async () => {
+        const i = fixed === null ? pickedCourse() : fixed;
         b.disabled = true; pnote.textContent = 'Przygotowuję PDF…';
         try {
           const { blob, name } = await BnoDruk.pdf(t, i);
@@ -174,7 +176,27 @@
     function fitAll() { const b = L.latLngBounds(here.map((t) => [t.dojazd.lat, t.dojazd.lon])); if (lmap.getSize().x) lmap.fitBounds(b.pad(0.3), { maxZoom: 13 }); }
   }
 
-  function card(t) {
+  let opened = '', redraw = () => {}; // zawody, w które wszedł biegacz (na nowych stronach lista pokazuje krótkie karty, szczegóły są po wejściu)
+  const enter = (id) => { opened = id; redraw(); const top = document.getElementById('cmap') || cbox; if (id) setTimeout(() => (document.getElementById('zaw-' + id) || top).scrollIntoView({ block: 'start', behavior: 'smooth' }), 50); };
+  // Krótka karta na liście: nazwa, najważniejsze fakty i wejście.
+  function brief(t) {
+    const c = el('article', 'card brief');
+    c.id = 'zaw-' + t.id;
+    const zw = isComp(t) ? BnoZawody.when(t.zawody) : null;
+    c.append(el('span', 'badge' + (zw && zw.phase !== 'after' ? '' : ' ended'), !zw ? 'Sama mapa' : zw.phase === 'after' ? 'Zawody zakończone' : !zw.from && !zw.to ? 'Zawody stałe' : 'Zawody'));
+    c.append(el('h3', null, t.nazwa || 'Zawody bez nazwy'));
+    const facts = [t.rodzaj === 'sprint' ? 'sprint' : 'mapa leśna'];
+    if (isComp(t)) facts.push(t.trasy.length === 1 ? '1 trasa' : t.trasy.length + (t.trasy.length < 5 ? ' trasy' : ' tras'));
+    if (zw && (zw.from || zw.to)) facts.push(BnoZawody.windowText(t.zawody));
+    c.append(el('p', 'facts', facts.join(' · ')));
+    if (t.opis) c.append(el('p', null, t.opis));
+    const go = el('button', 'on', 'Wejdź');
+    go.addEventListener('click', () => enter(t.id));
+    c.append(go);
+    return c;
+  }
+
+  function card(t, detail) {
     const c = el('article', 'card');
     c.id = 'zaw-' + t.id;
     c.append(el('h3', null, t.nazwa || 'Trening bez nazwy'));
@@ -184,7 +206,16 @@
     facts.push(t.rodzaj === 'sprint' ? 'sprint' : 'mapa leśna');
     c.append(el('p', 'facts', facts.join(' · ')));
     if (t.opis) c.append(el('p', null, t.opis));
-    if (Array.isArray(t.trasy) && t.trasy.length) c.append(el('p', 'facts', (t.trasy.length > 1 ? 'Trasy do wyboru: ' : 'Trasa: ') + t.trasy.map((k) => { const n = k.ile || (k.punkty || []).filter((q) => q.typ === 'punkt').length; return k.nazwa + (n ? ' (' + n + ' PK)' : ''); }).join(', ')));
+    let sel = null; // wybór trasy po wejściu w zawody: dotyczy i wydruku, i startu
+    const label = (k) => { const n = k.ile || (k.punkty || []).filter((q) => q.typ === 'punkt').length; return k.nazwa + (n ? ' (' + n + ' PK)' : ''); };
+    if (detail && Array.isArray(t.trasy) && t.trasy.length) {
+      const lab = el('label', 'f', 'Wybierz trasę');
+      sel = el('select');
+      t.trasy.forEach((k, i) => { const o = el('option', null, label(k)); o.value = String(i); sel.append(o); });
+      try { const last = +sessionStorage.getItem('bno-trasa:' + t.id); if (last > 0 && last < t.trasy.length) sel.value = String(last); } catch (err) { /* nieistotne */ }
+      sel.addEventListener('change', () => { try { sessionStorage.setItem('bno-trasa:' + t.id, sel.value); } catch (err) { /* jw. */ } });
+      lab.append(sel); c.append(lab);
+    } else if (Array.isArray(t.trasy) && t.trasy.length) c.append(el('p', 'facts', (t.trasy.length > 1 ? 'Trasy do wyboru: ' : 'Trasa: ') + t.trasy.map((k) => { const n = k.ile || (k.punkty || []).filter((q) => q.typ === 'punkt').length; return k.nazwa + (n ? ' (' + n + ' PK)' : ''); }).join(', ')));
     else if (!box) c.insertBefore(el('span', 'badge ended', 'Sama mapa – bez trasy i pomiaru czasu'), c.firstChild);
 
     const where = el('div', 'where');
@@ -199,7 +230,15 @@
     }
     c.append(where);
 
-    const go = (o) => { BnoLive.openTraining(t, o); document.getElementById('tabbtn-live').click(); window.scrollTo(0, 0); };
+    const go = (o) => {
+      BnoLive.openTraining(t, o); document.getElementById('tabbtn-live').click(); window.scrollTo(0, 0);
+      // trasa wybrana na karcie zawodów ustawia się na mapie, gdy tylko mapa się wczyta (nie w biegu, który już trwa)
+      if (sel && +sel.value > 0) { const want = sel.value; let tries = 0; const timer = setInterval(() => {
+        const ls = document.getElementById('lcourse');
+        if (++tries > 60 || ls.disabled) { clearInterval(timer); return; }
+        if (ls.options.length > +want) { clearInterval(timer); if (ls.value !== want) { ls.value = want; ls.dispatchEvent(new Event('change')); } }
+      }, 250); }
+    };
     const zw = t.zawody && Array.isArray(t.trasy) && t.trasy.length ? BnoZawody.when(t.zawody) : null;
     if (zw && (zw.phase !== 'after' || (BnoZawody.load(t.id) || {}).state === 'run')) competition(c, t, zw, go); // bieg w toku da się dokończyć także po terminie
     else {
@@ -209,7 +248,7 @@
       c.append(open);
     }
     if (zw) results(c, t);
-    printing(c, t);
+    printing(c, t, sel ? () => +sel.value : null);
     // mapę można zapisać w telefonie wcześniej (w domu, na Wi-Fi), żeby w lesie działała bez zasięgu
     const files = [t.plik, t.siatka].filter(Boolean);
     if (t.zdalne && !t.tajne) { // mapa z bazy: zapis w telefonie to jej pobranie do pamięci apki
@@ -242,12 +281,19 @@
       const draw = () => {
         // wszystko jest w jednej zakładce „Zawody”: najpierw zawody z trasami, na końcu same mapy (strony testowe mają jeszcze osobną listę treningów)
         const plain = ok.filter((t) => !isComp(t));
-        if (box) box.replaceChildren(...plain.map(card));
-        cbox.replaceChildren(...[...cycles].map(([name, list]) => BnoOrg.cycleCard(name, list)), ...comps.map(card), ...(box ? [] : plain.map(card)));
-        pins(ok, (t) => { const c = document.getElementById('zaw-' + t.id); if (!c) return; for (const o of cbox.querySelectorAll('.card.linked')) o.classList.remove('linked'); linked = t.id; c.classList.add('linked'); c.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+        if (box) box.replaceChildren(...plain.map((t) => card(t)));
+        if (box) cbox.replaceChildren(...[...cycles].map(([name, list]) => BnoOrg.cycleCard(name, list)), ...comps.map((t) => card(t)));
+        else {
+          const one = opened && ok.find((t) => t.id === opened);
+          if (one) { const back = el('button', null, '← Wszystkie zawody'); back.addEventListener('click', () => enter('')); cbox.replaceChildren(back, card(one, true)); }
+          else { opened = ''; cbox.replaceChildren(...[...cycles].map(([name, list]) => BnoOrg.cycleCard(name, list)), ...comps.map(brief), ...plain.map(brief)); }
+          cbox.classList.toggle('one', !!one);
+        }
+        pins(ok, (t) => (box ? (document.getElementById('zaw-' + t.id) || cbox).scrollIntoView({ block: 'start', behavior: 'smooth' }) : enter(t.id)));
         const mark = linked && document.getElementById('zaw-' + linked);
         if (mark) mark.classList.add('linked'); // karta z linku zostaje podświetlona po każdym przerysowaniu
       };
+      redraw = draw;
       const build = (extra) => {
         const list = fixed.concat((extra || []).filter((e) => e && !fixed.some((t) => t && t.id === e.id)));
         ok = list.filter((t) => t && t.plik && Array.isArray(t.kalibracja) && t.kalibracja.length >= 2);
@@ -264,7 +310,8 @@
           try { wanted = decodeURIComponent(wanted); } catch (err) { /* zepsuty znak % w linku: szukamy po surowym tekście */ }
           const target = document.getElementById('zaw-' + wanted);
           if (!cbox.dataset.tab) { cbox.dataset.tab = '1'; document.getElementById('tabbtn-comp').click(); }
-          if (target) { linked = wanted; target.classList.add('linked'); setTimeout(() => target.scrollIntoView({ block: 'start' }), 100); }
+          if (target && !box) { linked = wanted; enter(wanted); }
+          else if (target) { linked = wanted; target.classList.add('linked'); setTimeout(() => target.scrollIntoView({ block: 'start' }), 100); }
         }
       };
       let known = [], knownText = '';
