@@ -99,6 +99,24 @@
     else if (proxy()) box.textContent = box.textContent.replace(/ Wysokości co.*?min\./, ` Rzeźba i roślinność z pełnego modelu geoportalu, siatka co ${km2 <= 0.6 ? 1 : km2 <= 4 ? 2 : 3} m.`);
   }
 
+  // Ramka dla Claude'a: gotowy tekst z zaznaczonym obszarem do wklejenia w rozmowie (redakcja mapy skillem kartograf-bno).
+  function claudeText() {
+    const sw = G.toEN(area.south, area.west), ne = G.toEN(area.north, area.east), s = sizeOf(area), f = (v) => v.toFixed(6);
+    const name = $('mname').value.trim();
+    return 'Zrób mapę tego obszaru (skill kartograf-bno), wynik w OCAD.\n'
+      + `Rodzaj: ${kind() === 'sprint' ? 'sprint (ISSprOM 2019)' : 'las (ISOM 2017-2)'}, skala 1:${$('mtype').value}, warstwice co ${$('mint').value} m.\n`
+      + `Ramka WGS84: S ${f(area.south)}, W ${f(area.west)}, N ${f(area.north)}, E ${f(area.east)}.\n`
+      + `Ramka PUWG 1992: E ${Math.round(sw.e)}–${Math.round(ne.e)}, N ${Math.round(sw.n)}–${Math.round(ne.n)} (${Math.round(s.w)} × ${Math.round(s.h)} m).`
+      + (name ? `\nNazwa pliku: ${name}` : '');
+  }
+  $('mclaude').addEventListener('click', async () => {
+    if (!area) { status('Najpierw zaznacz obszar: kliknij na mapie dwa przeciwległe rogi.'); return; }
+    const text = claudeText();
+    status('Ramka dla Claude\'a (zaznacz i skopiuj, jeśli schowek nie zadziała):\n' + text); // najpierw tekst na ekran: schowek bywa niedostępny
+    try { await navigator.clipboard.writeText(text); status('Skopiowano ramkę do schowka – wklej ją w rozmowie z Claude\'em:\n' + text); }
+    catch (err) { /* tekst już jest na ekranie */ }
+  });
+
   $('mtype').addEventListener('change', () => {
     const sprint = kind() === 'sprint';
     $('mint').value = sprint ? '2.5' : '5';
