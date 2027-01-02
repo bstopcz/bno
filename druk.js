@@ -74,6 +74,7 @@
     g.strokeStyle = '#000'; g.lineWidth = 0.15 * mm; g.strokeRect(dx, dy, dw, dh);
     // trasa: wymiary jak nadruk na mapie do biegu (kółko 6 mm, linia 0,35 mm)
     const P = pts.map((p) => ({ x: ox + (p.px - sx) * f, y: oy + (p.py - sy) * f, typ: p.typ, kod: p.kod }));
+    const iof = course && window.BnoOpisy && BnoOpisy.hasAny(course); // trasa ma opisy punktów: tabela w układzie IOF z piktogramami
     const Rr = 3 * mm, rr = (p) => (p.typ === 'start' ? Rr * 1.35 : p.typ === 'meta' ? Rr * 1.17 : Rr);
     g.save(); g.beginPath(); g.rect(dx, dy, dw, dh); g.clip();
     g.strokeStyle = 'rgba(160,0,200,0.9)'; g.fillStyle = 'rgba(160,0,200,0.95)'; g.lineWidth = 0.35 * mm; g.lineJoin = 'round';
@@ -114,7 +115,12 @@
     // odległość liczymy także od przebiegów między punktami, nie tylko od samych punktów
     const Q = []; P.forEach((q, i) => { Q.push(q); if (i + 1 < P.length) for (let k = 1; k < 8; k++) Q.push({ x: q.x + (P[i + 1].x - q.x) * k / 8, y: q.y + (P[i + 1].y - q.y) * k / 8 }); });
     let used = null;
-    if (P.length > 1) {
+    if (P.length > 1 && iof) {
+      const info = Object.assign(BnoOpisy.rows({ punkty: pts }, mpp), { title: t.nazwa || '', course: course.nazwa || '' });
+      const cell = Math.min(5.5, 0.7 * ah / (info.rows.length + 2)) * mm, sz = BnoOpisy.size(info.rows.length, cell);
+      const at = free(sz.w, sz.h); used = at.c;
+      BnoOpisy.table(g, at.x, at.y, cell, info);
+    } else if (P.length > 1) {
       const rows = P.map((q, i) => ({ lp: q.typ === 'start' ? 'S' : q.typ === 'meta' ? 'M' : '', kod: q.kod || '', m: i ? Math.hypot(pts[i].px - pts[i - 1].px, pts[i].py - pts[i - 1].py) * mpp : 0 }));
       let n = 0; for (const r of rows) if (!r.lp) r.lp = String(++n);
       const total = rows.reduce((a, r) => a + r.m, 0);

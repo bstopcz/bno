@@ -193,61 +193,90 @@
     return { name: id + '-livelox.zip', blob: await (window.BnoZip || window.BnoMapGenUi).zipStore(files), files: files.map((f) => f[0]) };
   }
 
-  // ---------- ranking cyklu ----------
-  // Punkty za etap: 1000 × czas zwycięzcy trasy / Twój czas (tylko biegi ukończone ze wszystkimi punktami).
-  // Zawodnika rozpoznajemy po imieniu i nazwisku (bez rozróżniania wielkości liter i polskich znaków).
+  // ---------- klasyfikacja cyklu ----------
+  // Punkty za zawody: 100 dla zwycięzcy trasy, pozostali 100 × czas zwycięzcy / własny czas (tylko biegi ukończone ze wszystkimi punktami).
+  // Zawodnika rozpoznajemy po koncie (pole u wyniku); stare wyniki bez konta – po imieniu i nazwisku.
   const person = (n) => String(n || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
-  function ranking(stages) { // stages: [{ t, rows }]
-    const people = new Map();
+  const whoKey = (r) => (typeof r.u === 'string' && r.u ? 'u:' + r.u : 'n:' + person(r.n));
+  function ranking(stages, course) { // stages: [{ t, rows }]; course: nazwa trasy (osobna klasyfikacja) albo null/undefined (wspólna)
+    const people = new Map(), one = course != null;
     stages.forEach((sg, k) => {
       const best = new Map();
       for (const r of sg.rows) if (r.st === 'OK' && r.t > 0) { const c = r.c || ''; if (!best.has(c) || r.t < best.get(c)) best.set(c, r.t); }
       for (const r of sg.rows) {
-        const key = person(r.n);
-        if (!key) continue;
-        if (!people.has(key)) people.set(key, { n: r.n, pts: stages.map(() => null), sum: 0, starts: 0 });
-        const p = people.get(key), v = r.st === 'OK' && r.t > 0 ? Math.round(1000 * best.get(r.c || '') / r.t) : 0;
-        if (p.pts[k] == null || v > p.pts[k]) p.pts[k] = v; // dwa wpisy tej samej osoby w etapie: liczy się lepszy
+        if (one && (r.c || '') !== course) continue;
+        const key = whoKey(r);
+        if (key.length < 3) continue;
+        if (!people.has(key)) people.set(key, { n: r.n, pts: stages.map(() => null), sum: 0, starts: 0, at: 0 });
+        const p = people.get(key), v = r.st === 'OK' && r.t > 0 ? Math.round(100 * best.get(r.c || '') / r.t) : 0;
+        if (p.pts[k] == null || v > p.pts[k]) p.pts[k] = v; // dwa wpisy tej samej osoby w jednych zawodach: liczy się lepszy
+        if ((r.at || 0) >= p.at) { p.at = r.at || 0; p.n = r.n; } // nazwisko z najnowszego wyniku
       }
     });
     const out = [...people.values()];
     for (const p of out) { p.sum = p.pts.reduce((a, b) => a + (b || 0), 0); p.starts = p.pts.filter((v) => v != null).length; }
     out.sort((a, b) => b.sum - a.sum || b.starts - a.starts || a.n.localeCompare(b.n, 'pl'));
+    let place = 0, prev = null;
+    out.forEach((p, i) => { if (p.sum !== prev) place = i + 1; prev = p.sum; p.place = p.sum > 0 ? place : 0; });
     return out;
   }
-  function rankingTable(stages) {
-    const rows = ranking(stages), wrap = mk('div', null, 'tablewrap'), t = mk('table'), head = mk('tr'), body = mk('tbody');
-    for (const h of ['Miejsce', 'Zawodnik'].concat(stages.map((s, i) => 'E' + (i + 1)), ['Suma'])) head.append(mk('th', h));
+  // Trasy o tych samych nazwach we wszystkich zawodach cyklu (i więcej niż jedna) dają osobne klasyfikacje; inaczej jest jedna wspólna.
+  function cycleCourses(stages) {
+    const sets = stages.map((s) => [...new Set(((s.t || s).trasy || []).map((c) => c.nazwa || ''))].sort());
+    if (!sets.length || sets[0].length < 2) return null;
+    if (!sets.every((x) => x.length === sets[0].length && x.every((v, i) => v === sets[0][i]))) return null;
+    return [...new Set(((stages[0].t || stages[0]).trasy || []).map((c) => c.nazwa || ''))]; // w kolejności tras z pierwszych zawodów
+  }
+  function rankingTable(stages, course) {
+    const rows = ranking(stages, course), wrap = mk('div', null, 'tablewrap'), t = mk('table'), head = mk('tr'), body = mk('tbody');
+    for (const h of ['Miejsce', 'Zawodnik', 'Suma', 'Starty'].concat(stages.map((s, i) => 'Z' + (i + 1)))) { const th = mk('th', h); if (/^Z\d/.test(h)) th.title = stages[+h.slice(1) - 1].t.nazwa || ''; head.append(th); }
     const thead = mk('thead'); thead.append(head);
-    let place = 0, prev = null;
-    rows.forEach((p, i) => {
+    for (const p of rows) {
       const tr = mk('tr');
-      if (p.sum !== prev) place = i + 1;
-      prev = p.sum;
-      for (const v of [p.sum > 0 ? String(place) : '—', p.n].concat(p.pts.map((v) => (v == null ? '—' : String(v))), [String(p.sum)])) tr.append(mk('td', v));
+      for (const v of [p.place ? String(p.place) : '—', p.n, String(p.sum), String(p.starts)].concat(p.pts.map((v) => (v == null ? '—' : String(v))))) tr.append(mk('td', v));
       body.append(tr);
-    });
+    }
     t.append(thead, body); wrap.append(t);
     return { wrap, count: rows.length };
   }
-  const stageOrder = (a, b) => String((a.zawody && a.zawody.od) || '9999').localeCompare(String((b.zawody && b.zawody.od) || '9999'));
+  function rankingCsv(name, stages) {
+    const q = (v) => { let s = String(v == null ? '' : v); if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const out = [q('Klasyfikacja cyklu: ' + name)], names = cycleCourses(stages) || [null];
+    for (const cn of names) {
+      out.push('', [(cn == null ? 'Wszystkie trasy' : 'Trasa ' + cn)].map(q).join(';'));
+      out.push(['Miejsce', 'Zawodnik', 'Suma punktów', 'Starty'].concat(stages.map((s) => s.t.nazwa || '')).map(q).join(';'));
+      for (const p of ranking(stages, cn)) out.push([p.place || '', p.n, p.sum, p.starts].concat(p.pts.map((v) => (v == null ? '' : v))).map(q).join(';'));
+    }
+    return '\ufeff' + out.join('\r\n');
+  }
+  const stageOrder = (a, b) => String((a.zawody && a.zawody.od) || '9999').localeCompare(String((b.zawody && b.zawody.od) || '9999')) || String(a.nazwa || '').localeCompare(String(b.nazwa || ''), 'pl');
+  const cycleData = (list) => Promise.all(list.slice().sort(stageOrder).map(async (t) => { const rows = await BnoZawody.list(t.id); if (rows == null) throw new Error('brak bazy'); return { t, rows }; }));
+  // Klasyfikacja cyklu w podanym pudełku: wyniki wszystkich zawodów cyklu pobierane w chwili wywołania.
+  async function cycleBoard(box, name, list) {
+    box.replaceChildren(mk('p', 'Pobieram wyniki zawodów cyklu…', 'note'));
+    try {
+      const data = await cycleData(list), names = cycleCourses(data), host = mk('div');
+      box.replaceChildren(mk('h3', 'Klasyfikacja cyklu „' + name + '”'));
+      if (!data.some((d) => d.rows.length)) { box.append(mk('p', 'W tym cyklu nikt jeszcze nie biegł.', 'note')); return; }
+      const draw = (cn) => { const { wrap, count } = rankingTable(data, cn); host.replaceChildren(count ? wrap : mk('p', 'Na tej trasie nikt jeszcze nie biegł.', 'note')); };
+      if (names) {
+        const lab = mk('label', 'Trasa ', 'f'), sel = mk('select');
+        for (const n of names) { const o = mk('option', n || 'bez nazwy'); o.value = n; sel.append(o); }
+        sel.addEventListener('change', () => draw(sel.value));
+        lab.append(sel); box.append(lab);
+        draw(names[0]);
+      } else draw(null);
+      box.append(host, mk('p', data.map((d, i) => 'Z' + (i + 1) + ' – ' + (d.t.nazwa || '')).join(' · '), 'note'),
+        mk('p', 'Punkty za każde zawody: zwycięzca trasy dostaje 100, pozostali 100 × czas zwycięzcy ÷ własny czas (zaokrąglone). Bieg nieukończony albo z pominiętym punktem daje 0 punktów; „—” to brak startu. '
+          + 'Suma to punkty ze wszystkich zawodów cyklu. ' + (names ? 'Każda trasa ma osobną klasyfikację.' : 'Punkty liczą się na tle własnej trasy, a klasyfikacja jest wspólna dla wszystkich tras.') + ' Wyniki łączymy po koncie zawodnika.', 'note'));
+    } catch (err) { box.replaceChildren(mk('p', BnoZawody.online() ? 'Nie udało się pobrać wyników. Sprawdź połączenie z internetem i spróbuj ponownie.' : 'Wspólna tabela wyników nie jest podłączona.', 'note')); }
+  }
   function cycleCard(name, list) {
     const c = mk('article', null, 'card'), stages = list.slice().sort(stageOrder);
     c.append(mk('span', 'Cykl', 'badge'), mk('h3', name));
-    c.append(mk('p', `${stages.length} ${stages.length === 1 ? 'etap' : stages.length < 5 ? 'etapy' : 'etapów'}: ` + stages.map((t, i) => `E${i + 1} – ${t.nazwa}`).join(', ') + '.', 'facts'));
-    const btn = mk('button', 'Pokaż ranking cyklu'), box = mk('div', null, 'board');
-    btn.addEventListener('click', async () => {
-      btn.textContent = 'Odśwież ranking';
-      box.replaceChildren(mk('p', 'Pobieram wyniki etapów…', 'note'));
-      try {
-        const data = await Promise.all(stages.map(async (t) => { const rows = await BnoZawody.list(t.id); if (rows == null) throw new Error('brak bazy'); return { t, rows }; }));
-        const { wrap, count } = rankingTable(data);
-        box.replaceChildren();
-        if (!count) { box.append(mk('p', 'W tym cyklu nikt jeszcze nie ukończył biegu.', 'note')); return; }
-        box.append(wrap, mk('p', 'Punkty za etap: 1000 × czas zwycięzcy Twojej trasy ÷ Twój czas. Bieg nieukończony albo z pominiętym punktem daje 0 punktów; „—” to brak startu. '
-          + 'Zawodnicy są łączeni po imieniu i nazwisku, więc w każdym etapie wpisuj je tak samo.', 'note'));
-      } catch (err) { box.replaceChildren(mk('p', BnoZawody.online() ? 'Nie udało się pobrać wyników. Sprawdź połączenie z internetem i spróbuj ponownie.' : 'Wspólna tabela wyników nie jest podłączona.', 'note')); }
-    });
+    c.append(mk('p', `${stages.length} ${stages.length === 1 ? 'zawody' : 'zawodów'}: ` + stages.map((t) => t.nazwa).join(', ') + '.', 'facts'));
+    const btn = mk('button', 'Klasyfikacja cyklu'), box = mk('div', null, 'board');
+    btn.addEventListener('click', () => { btn.textContent = 'Odśwież klasyfikację'; cycleBoard(box, name, stages); });
     c.append(btn, box);
     return c;
   }
@@ -341,6 +370,7 @@
     dBox.append(mk('b', 'Moje szkice'), mk('p', 'Zawody zapisane przyciskiem „Zapisz jako szkic” w „Nowych zawodach”. Leżą na Twoim koncie: widzisz je tylko Ty, na każdym urządzeniu po zalogowaniu. Zawodnicy zobaczą je dopiero po publikacji.', 'note'), dHost, dInfo);
     mBox.append(mk('b', 'Moje zawody'), mk('p', 'Opublikowane zawody, które prowadzisz. Tu poprawisz nazwę, opis, pinezkę, termin i cykl albo usuniesz zawody; mapę i trasy podmienisz w „Nowych zawodach”.', 'note'), mHost, info);
     oBox.append(mk('summary', 'Zawody innych organizatorów'), oHost);
+    pBox.id = 'orgludzie';
     pBox.append(mk('b', 'Organizatorzy'), mk('p', 'Widzisz to jako administrator: tu zatwierdzasz prośby o konto organizatora i odbierasz uprawnienia.', 'note'), pHost, pInfo);
     box.append(c, askHost, dBox, mBox, oBox, pBox);
     let tick = 0, swept = false;
@@ -390,10 +420,12 @@
       try { d = await BnoTajne.people(); } catch (err) { if (my === tick) pInfo.textContent = err.denied ? 'Baza nie pozwala odczytać listy organizatorów (reguły bazy są nieaktualne).' : 'Nie udało się pobrać listy organizatorów.'; return; }
       if (my !== tick) return;
       pHost.replaceChildren(mk('p', d.asks.length ? 'Prośby czekające na zatwierdzenie:' : 'Nie ma próśb czekających na zatwierdzenie.', 'note'));
-      const act = (btn, fn, ok) => btn.addEventListener('click', async () => { btn.disabled = true; try { await fn(); pInfo.textContent = ok; peopleRows(); } catch (err) { btn.disabled = false; pInfo.textContent = err.denied ? 'Baza odmówiła – to może zrobić tylko administrator.' : 'Nie udało się: ' + err.message; } });
+      const act = (btn, fn, ok) => btn.addEventListener('click', async () => { btn.disabled = true; try { await fn(); pInfo.textContent = ok; peopleRows(); window.dispatchEvent(new Event('bno-prosby')); } catch (err) { btn.disabled = false; pInfo.textContent = err.denied ? 'Baza odmówiła – to może zrobić tylko administrator.' : 'Nie udało się: ' + err.message; } });
       for (const a of d.asks) {
         const row = mk('div', null, 'tools'), yes = mk('button', 'Zatwierdź', 'on'), no = mk('button', 'Odrzuć');
         row.append(mk('span', (a.n || '(bez imienia)') + ' · ' + (a.o || '') + ' · ' + day(a.at)), yes, no);
+        const mail = /[^\s@<>()]+@[^\s@<>()]+\.[a-z]{2,}/i.exec(String(a.o || '')); // kontakt wygląda na e-mail: odnośnik do napisania wiadomości
+        if (mail) { const ml = document.createElement('a'); ml.href = 'mailto:' + mail[0]; ml.textContent = 'Napisz: ' + mail[0]; ml.className = 'maplink'; row.append(ml); }
         act(yes, () => BnoTajne.grant(a.uid), 'Zatwierdzono: ' + (a.n || a.uid) + ' ma teraz konto organizatora.');
         act(no, () => BnoTajne.dropAsk(a.uid), 'Odrzucono prośbę: ' + (a.n || a.uid) + '.');
         pHost.append(row);
@@ -484,7 +516,7 @@
     for (const t of comps) {
       const c = mk('div', null, 'orgrow'), info = mk('p', '', 'note'), row = mk('div', null, 'tools');
       c.append(mk('b', t.nazwa + (t.cykl ? ' · cykl ' + t.cykl : '')));
-      const count = mk('button', 'Policz wyniki'), link = mk('button', 'Kopiuj link do zawodów'), cs = mk('button', 'Wyniki do CSV'), lx = mk('button', 'Paczka do Liveloxa');
+      const count = mk('button', 'Policz wyniki'), link = mk('button', 'Kopiuj link do zawodów'), cs = mk('button', 'Wyniki do CSV'), cc = mk('button', 'Klasyfikacja cyklu do CSV'), lx = mk('button', 'Paczka do Liveloxa');
       const fetchRows = async () => { const rows = await BnoZawody.list(t.id); if (rows == null) throw new Error('Wspólna tabela wyników nie jest podłączona.'); return rows; };
       const guard = (btn, fn) => btn.addEventListener('click', async () => {
         btn.disabled = true;
@@ -514,7 +546,14 @@
         download(p.name, p.blob);
         info.textContent = `Pobrano ${p.name}: mapa, trasy${rows.length ? ` i ${rows.length} wyników` : ' (wyników jeszcze nie ma)'}. Instrukcja jest w pliku CZYTAJ.txt w paczce.`;
       });
+      guard(cc, async () => { // łączna klasyfikacja wszystkich zawodów tego cyklu
+        const data = await cycleData(comps.filter((x) => x.cykl === t.cykl));
+        if (!data.some((d) => d.rows.length)) { info.textContent = 'W tym cyklu nie ma jeszcze wyników.'; return; }
+        download(String(t.cykl).replace(/[^a-zA-Z0-9_-]+/g, '_') + '-klasyfikacja.csv', new Blob([rankingCsv(t.cykl, data)], { type: 'text/csv' }));
+        info.textContent = `Pobrano klasyfikację cyklu „${t.cykl}” (zawodów: ${data.length}).`;
+      });
       row.append(count, link, cs, lx);
+      if (t.cykl) cs.after(cc);
       const liveBox = mk('div');
       if (window.BnoTajne) {
         const lv = mk('button', 'Na żywo');
@@ -544,5 +583,5 @@
     }
   }
 
-  window.BnoOrg = { askBox, liveTable, headerSize, csv, iofCourses, iofResults, worldFile, kml, utm, liveloxPack, ranking, rankingTable, cycleCard, panel, linkTo };
+  window.BnoOrg = { askBox, liveTable, headerSize, csv, iofCourses, iofResults, worldFile, kml, utm, liveloxPack, ranking, rankingTable, rankingCsv, cycleCourses, cycleBoard, cycleCard, panel, linkTo };
 })();

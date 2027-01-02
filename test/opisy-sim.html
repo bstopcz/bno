@@ -1,0 +1,37 @@
+<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>opisy</title>
+<style>body{font:14px sans-serif;margin:12px;background:#fff;color:#000}canvas{border:1px solid #999;margin:6px 12px 6px 0;vertical-align:top}</style></head><body>
+<h3>Piktogramy opisów punktów (BnoOpisy) – arkusz kontrolny</h3>
+<canvas id="ark"></canvas><div id="tab"></div><pre id="log"></pre>
+<script src="../opisy.js"></script>
+<script>
+const log = (s) => { document.getElementById('log').textContent += s + '\n'; };
+try {
+  const all = BnoOpisy.codes(), list = [];
+  for (const col of ['c', 'd', 'e', 'f', 'g', 'h']) for (const k of all[col]) list.push([col, k]);
+  const per = 12, cw = 92, ch = 104, c = document.getElementById('ark'); c.width = per * cw; c.height = Math.ceil(list.length / per) * ch;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  list.forEach(([col, k], i) => {
+    const x = (i % per) * cw + cw / 2, y = Math.floor(i / per) * ch + 40;
+    g.strokeStyle = '#000'; g.lineWidth = 1; g.strokeRect(x - 32, y - 32, 64, 64);
+    const code = col === 'g' && !['11.9','11.10','11.11','11.12','11.14','11.15'].includes(k) ? k + (k === '11.4' || k === '11.5' ? 'NE' : k === '11.7' ? 'NW' : 'N') : k;
+    const ok = BnoOpisy.draw(g, col, code, x, y, 64);
+    g.fillStyle = '#000'; g.font = '13px sans-serif'; g.textAlign = 'center'; g.fillText(col.toUpperCase() + ' ' + code, x, y + 50);
+    if (!ok) log('FAIL brak rysunku ' + col + ' ' + k);
+  });
+  log('symboli: ' + list.length + ' (C ' + all.c.length + ', D ' + all.d.length + ', E ' + all.e.length + ', F ' + all.f.length + ', G ' + all.g.length + ', H ' + all.h.length + ')');
+  log('nieznany kod: ' + BnoOpisy.draw(g, 'd', '9.99', 10, 10, 20) + ' | zly format: ' + BnoOpisy.draw(g, 'd', 'abc', 10, 10, 20) + ' | wymiar F: ' + BnoOpisy.draw(g, 'f', '3x4', -50, -50, 20));
+  log('clean: ' + JSON.stringify(BnoOpisy.clean({ c: '0.1', d: '2.4', e: 'zly', f: '2.5', g: '11.1se', h: '' })));
+  const kal = [{ lat: 52, lon: 21, px: 0, py: 0 }, { lat: 52, lon: 21.0146, px: 1000, py: 0 }];
+  const P = (px, py, typ, kod, op) => ({ px, py, typ, kod, op });
+  const entry = { nazwa: 'Puchar Przykładowy 2027', kalibracja: kal, trasy: [{ nazwa: 'Średnia', punkty: [
+    P(100, 100, 'start', 'S1', { d: '5.2', f: '10.2' }), P(300, 150, 'punkt', '31', { d: '2.4', f: '1.5', g: '11.1N' }), P(500, 300, 'punkt', '32', { c: '0.5', d: '1.3', g: '11.9' }),
+    P(700, 250, 'punkt', '33', { d: '1.10', e: '8.1', g: '11.13SE' }), P(650, 500, 'punkt', '34', { d: '3.7', g: '11.2W' }), P(400, 600, 'punkt', '35', { c: '0.2', d: '5.11', g: '11.5SW' }),
+    P(300, 450, 'punkt', '36', { d: '4.5', e: '8.9', g: '11.3E' }), P(200, 500, 'punkt', '37', { d: '5.9', f: '10.1', h: '12.2' }), P(150, 300, 'punkt', '38', { d: '9.99' }), P(120, 150, 'meta', 'M1')] },
+    { nazwa: 'Bez opisów', punkty: [P(100, 100, 'start', 'S1'), P(300, 150, 'punkt', '31'), P(120, 150, 'meta', 'M1')] }] };
+  const s = BnoOpisy.sheet(entry, 0); document.getElementById('tab').append(s);
+  const info = BnoOpisy.rows(entry.trasy[0], 1);
+  log('tabela: ' + s.width + 'x' + s.height + ' wierszy ' + info.rows.length + ' PK ' + info.count + ' | hasAny: ' + BnoOpisy.hasAny(entry.trasy[0]) + ' / ' + BnoOpisy.hasAny(entry.trasy[1]));
+  log('KONIEC');
+} catch (e) { log('FAIL ' + e.message + ' ' + (e.stack || '').slice(0, 300)); }
+document.title = 'done';
+</script></body></html>

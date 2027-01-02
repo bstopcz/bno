@@ -346,7 +346,7 @@
         if (ll && cal) p = toPixel(cal, ll.lat, ll.lon);
         else if (q.mx != null && mmImg) p = { x: (q.mx - left) / mmImg, y: (top - q.my) / mmImg }; // te same milimetry co mapa OCAD
         if (!p || p.x < 0 || p.y < 0 || p.x > W || p.y > H) { lost++; return null; }
-        return { x: p.x, y: p.y, type: q.type, code: q.code };
+        return Object.assign({ x: p.x, y: p.y, type: q.type, code: q.code }, q.op ? { op: q.op } : null);
       }).filter(Boolean),
     })).filter((c) => c.points.some((p) => p.type === 'punkt'));
     // dwie trasy o tej samej nazwie mieszałyby się w wynikach: druga dostaje dopisek
@@ -563,7 +563,7 @@
       if (!W || !cal) return null;
       const pair = (x, y) => { const p = BnoGeo.toLatLon(cal, x, y); return { lat: p.lat, lon: p.lon, px: x, py: y }; };
       return { nazwa: ($('ltitle').textContent || mapName || 'mapa').replace(/\.(png|jpe?g|pdf|gif|webp)$/i, ''), plik: img.src, W, H, key: mapKey, kalibracja: [pair(0, 0), pair(W, 0), pair(0, H), pair(W, H)],
-        trasy: courses.map((c) => ({ nazwa: c.name, punkty: c.points.map((p) => ({ px: p.x, py: p.y, typ: p.type, kod: p.code })) })) }; // przed startem zawodów trasa jest ukryta
+        trasy: courses.map((c) => ({ nazwa: c.name, punkty: c.points.map((p) => Object.assign({ px: p.x, py: p.y, typ: p.type, kod: p.code }, p.op ? { op: p.op } : null)) })) }; // przed startem zawodów trasa jest ukryta
     },
     runImage: (r) => runImage(r), // do testów: obrazek biegu do udostępnienia
     canReach: (c, p, reachM) => canReach(c, p, reachM), // do testów: czy od punktu c da się dojść do pozycji p (piksele obrazu)
@@ -603,7 +603,7 @@
         return;
       }
       loadMap(t.plik, { comp: o && o.comp ? { id: t.id, title: t.nazwa, name: o.name, share: o.share === true, pick: +o.course || 0, z: t.zawody || {}, secret: !!t.tajne, wer: t.wer } : null, key: 'trening:' + t.id, name: /^(data|blob):/.test(t.plik) ? t.id + '.jpg' : t.plik, title: t.nazwa, preset: t.kalibracja, mode: t.rodzaj, contour: t.ciecie, grid: t.siatka, scale: t.skala, objects: t.obiekty, corners: t.rogi, ocad: t.zrodlo === 'OCAD',
-        courses: Array.isArray(t.trasy) ? t.trasy.map((c) => ({ name: c.nazwa, count: c.ile, points: (c.punkty || []).map((p) => ({ x: +p.px, y: +p.py, type: p.typ, code: p.kod })) })) : [] });
+        courses: Array.isArray(t.trasy) ? t.trasy.map((c) => ({ name: c.nazwa, count: c.ile, points: (c.punkty || []).map((p) => Object.assign({ x: +p.px, y: +p.py, type: p.typ, code: p.kod }, p.op ? { op: p.op } : null)) })) : [] });
     },
   };
 
@@ -660,7 +660,7 @@
       zrodlo: ocadCtx ? 'OCAD' : 'obraz',
       zawody: meta.zawody || undefined,
       cykl: (meta.zawody && meta.cykl) || undefined,
-      trasy: courses.length ? courses.map((c) => ({ nazwa: c.name, punkty: c.points.map((p) => ({ px: r(p.x * es, 10), py: r(p.y * es, 10), typ: p.type, kod: p.code })) })) : undefined,
+      trasy: courses.length ? courses.map((c) => ({ nazwa: c.name, punkty: c.points.map((p) => Object.assign({ px: r(p.x * es, 10), py: r(p.y * es, 10), typ: p.type, kod: p.code }, p.op ? { op: p.op } : null)) })) : undefined,
       obiekty: objects.length ? objects.map((q) => [q.kind, Math.round(q.x * es), Math.round(q.y * es)]) : undefined,
       rogi: ((list) => (list.length ? list.map((q) => [q.kind, q.end ? 1 : 0, Math.round(q.x * es), Math.round(q.y * es)]) : undefined))(ocadCorners()),
       kalibracja: pairs.map((q) => ({ lat: r(q.lat, 1e7), lon: r(q.lon, 1e7), px: r(q.px * es, 100), py: r(q.py * es, 100) })),
@@ -1819,7 +1819,7 @@
     return true;
   }
   // ---------- zawody z kontem: znacznik startu, ukryta mapa, podgląd na żywo ----------
-  const mapCourses = (list) => (list || []).map((c) => ({ name: c.nazwa, points: (c.punkty || []).map((p) => ({ x: +p.px, y: +p.py, type: p.typ, code: p.kod })) }));
+  const mapCourses = (list) => (list || []).map((c) => ({ name: c.nazwa, points: (c.punkty || []).map((p) => Object.assign({ x: +p.px, y: +p.py, type: p.typ, code: p.kod }, p.op ? { op: p.op } : null)) }));
   // Podmienia jawny obraz (sam wycinek przy starcie) na pełną mapę z trasami. Wymiary obrazu są te same, więc kalibracja zostaje.
   let applying = null; // jedno podmienianie mapy naraz (wznowienie i start mogą się zbiec)
   function applySecret(b) {

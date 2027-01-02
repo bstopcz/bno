@@ -13,7 +13,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # skrypt -> zakładki, bez których nie działa (skrypt trafia na stronę tylko wtedy, gdy ma wszystkie)
 NEEDS = {
-    'info.js': ['info'], 'app.js': ['routes'], 'treningi.js': ['comp'], 'druk.js': ['comp'], 'budowa-ui.js': ['build'], 'budowa.js': ['build'],
+    'info.js': ['info'], 'app.js': ['routes'], 'treningi.js': ['comp'], 'druk.js': ['comp'], 'opisy.js': ['comp'], 'budowa-ui.js': ['build'], 'budowa.js': ['build'],
     'gen.js': ['gen'], 'mapgen.js': ['mapgen'], 'mapgen-wzorce.js': ['mapgen'], 'mapgen-config.js': ['mapgen'], 'mapgen-ui.js': ['mapgen'],
     'kalendarz.js': ['cal'], 'analiza.js': ['replay'], 'odtwarzacz.js': ['comp'], 'organizator.js': ['comp'],
 }

@@ -232,8 +232,16 @@
   .rp-run.on { opacity: 1; } .rp-run.off { text-decoration: line-through; }
   .rp-sw { width: 12px; height: 12px; border-radius: 50%; flex: none; }
   .rp-run button { border: 0; background: none; padding: 6px 4px; min-height: 0; font-size: 14px; color: var(--fg); } .rp-run .rp-solo { color: var(--accent); font-weight: 700; padding-right: 8px; }
-  #witaj { border: 1px solid var(--line); border-radius: 14px; padding: 6px 16px 16px; margin: 0 0 16px; max-width: 900px; }
-  .kroki3 { padding-left: 22px; margin: 6px 0; } .kroki3 li { margin: 6px 0; }
+  #witaj { border: 1px solid var(--line); border-radius: 14px; padding: 6px 16px 16px; margin: 0 0 16px; max-width: 980px; background: linear-gradient(180deg, var(--accent-deep), var(--surface) 70%); }
+  .kroki3 { list-style: none; counter-reset: krok; padding: 0; margin: 8px 0 10px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .kroki3 li { counter-increment: krok; display: flex; flex-direction: column; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .kroki3 svg { width: 100%; max-width: 150px; height: auto; align-self: center; }
+  .kroki3 b { display: block; font: 700 20px/1.1 var(--display); letter-spacing: 0.04em; text-transform: uppercase; } .kroki3 b::before { content: counter(krok) ". "; color: var(--accent); }
+  .kroki3 span { display: block; font-size: 14px; color: var(--muted); margin-top: 3px; }
+  @media (max-width: 620px) { .kroki3 { grid-template-columns: 1fr; gap: 8px; } .kroki3 li { flex-direction: row; align-items: center; padding: 10px; } .kroki3 svg { width: 84px; flex: none; } }
+  .prosbybtn { margin-left: auto; flex: none; padding: 8px 12px; border-radius: 999px; border: 0; background: var(--accent); color: var(--accent-ink); font: 600 13px var(--body, inherit); cursor: pointer; white-space: nowrap; }
+  .prosbybtn:not([hidden]) + .kontobtn { margin-left: 8px; }
+  .paper { border: 1px solid var(--line); border-radius: 12px; padding: 4px 12px 12px; margin: 8px 0; } .paper input[type=text] { display: block; width: 100%; margin: 8px 0; }
   .rekord { margin: 2px 0 6px; font-size: 14px; } .rekord b { color: var(--accent); }
   #comps.one { grid-template-columns: minmax(0, 760px); } #comps.one > button { justify-self: start; }
   .card.linked { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
@@ -449,7 +457,7 @@
       <li><b>Termin</b> – „Zawody stałe” (można biec w dowolnym dniu) albo, po odznaczeniu, daty od–do.</li>
       <li><b>„Ustawienia dodatkowe”</b> – cykl / liga oraz cięcie warstwicowe mapy.</li>
     </ul>
-    <p class="note">Zawody z identycznie wpisaną nazwą cyklu dostają wspólny ranking z sumą punktów.</p>
+    <p class="note">Zawody z identycznie wpisaną nazwą cyklu dostają wspólną klasyfikację z sumą punktów („Klasyfikacja cyklu” na karcie zawodów).</p>
   </details>
 
   <details>
@@ -507,7 +515,8 @@
       <li><b>„Starty zawodników”</b> – lista startów. „Usuń start” (dwa kliknięcia) kasuje start razem z wynikiem, np. po awarii telefonu – ta osoba może wtedy pobiec ponownie.</li>
       <li><b>„Wyniki do CSV”</b> – tabela z międzyczasami do otwarcia w Excelu.</li>
       <li><b>„Paczka do Liveloxa”</b> – ZIP z mapą ułożoną na terenie, trasami i wynikami; instrukcja jest w pliku CZYTAJ.txt w paczce.</li>
-      <li><b>„Pokaż ranking cyklu”</b> – na górze zakładki „Zawody”, dla zawodów ze wspólną nazwą cyklu.</li>
+      <li><b>„Klasyfikacja cyklu”</b> – na karcie zawodów ze wspólną nazwą cyklu: suma punktów ze wszystkich zawodów (100 za wygraną trasę, reszta proporcjonalnie do czasu). W panelu jest też „Klasyfikacja cyklu do CSV”.</li>
+      <li><b>Wyniki „z zegarka”</b> – zawodnik, który biegł z kartką, może dodać wynik z pliku GPX; w tabeli ma dopisek „z zegarka”. Taki wynik usuwasz tak samo jak każdy inny („Starty zawodników” nie pokaże go, bo nie było startu z telefonem – użyj „Usuń razem z wynikami…” albo poproś zawodnika o usunięcie danych).</li>
     </ul>
     <p class="note">Start jest jeden na konto. Drugi raz ta sama osoba pobiegnie dopiero po usunięciu jej startu.</p>
   </details>
@@ -536,14 +545,24 @@
   <section id="witaj" class="runonly" hidden>
     <h3>Jak to działa</h3>
     <ol class="kroki3">
-      <li><b>Wejdź w zawody</b> – wybierz pinezkę na mapie albo pozycję z listy. Pinezka stoi w miejscu startu.</li>
-      <li><b>Wybierz trasę</b> – krótszą albo dłuższą. Mapę z trasą możesz wydrukować i biec z kartką.</li>
-      <li><b>Biegnij</b> – z telefonem: punkty zalicza GPS, telefon pika na każdym punkcie, a Twój czas trafia do tabeli. Potrzebujesz konta Google, internetu na starcie i ekranu włączonego w biegu.</li>
+      <li>
+        <svg viewBox="0 0 96 72" aria-hidden="true"><rect x="4" y="8" width="88" height="58" rx="6" fill="#19211c" stroke="#2a362e"/><path d="M4 44 Q30 30 52 46 T92 38" fill="none" stroke="#6b4f2a" stroke-width="2"/><path d="M4 56 Q34 44 58 58 T92 52" fill="none" stroke="#6b4f2a" stroke-width="2"/><path d="M18 8 L30 66" stroke="#2a362e" stroke-width="3"/><path d="M48 12 c-9 0 -15 7 -15 15 c0 11 15 25 15 25 s15 -14 15 -25 c0 -8 -6 -15 -15 -15 z" fill="#8cc63f"/><circle cx="48" cy="27" r="5.5" fill="#0b1403"/></svg>
+        <div><b>Wejdź w zawody</b><span>Wybierz pinezkę na mapie albo pozycję z listy. Pinezka stoi w miejscu startu.</span></div>
+      </li>
+      <li>
+        <svg viewBox="0 0 96 72" aria-hidden="true"><rect x="8" y="6" width="50" height="60" rx="4" fill="#e9f0ea"/><path d="M18 52 L27 36 L36 52 Z" fill="none" stroke="#c4007a" stroke-width="2.5"/><path d="M31 40 L43 22" stroke="#c4007a" stroke-width="2"/><circle cx="46" cy="18" r="6" fill="none" stroke="#c4007a" stroke-width="2.5"/><rect x="62" y="16" width="26" height="48" rx="5" fill="#19211c" stroke="#8cc63f" stroke-width="2"/><circle cx="75" cy="36" r="5" fill="none" stroke="#c4007a" stroke-width="2"/><circle cx="75" cy="48" r="2.5" fill="#3aa0ff"/><path d="M71 58 h8" stroke="#8cc63f" stroke-width="2" stroke-linecap="round"/></svg>
+        <div><b>Wybierz trasę</b><span>Krótszą albo dłuższą. Biegniesz z telefonem albo drukujesz mapę i biegniesz z kartką.</span></div>
+      </li>
+      <li>
+        <svg viewBox="0 0 96 72" aria-hidden="true"><circle cx="20" cy="22" r="8" fill="none" stroke="#c4007a" stroke-width="2.5"/><path d="M12 56 C30 58 26 34 44 34 S58 14 76 18" fill="none" stroke="#3aa0ff" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 7"/><circle cx="76" cy="18" r="7" fill="none" stroke="#c4007a" stroke-width="2.5"/><circle cx="76" cy="18" r="3.5" fill="none" stroke="#c4007a" stroke-width="2"/><rect x="50" y="42" width="40" height="22" rx="5" fill="#8cc63f"/><text x="70" y="58" text-anchor="middle" font-size="14" font-weight="700" font-family="sans-serif" fill="#0b1403">23:41</text></svg>
+        <div><b>Biegnij</b><span>Telefon pika na każdym punkcie, a czas trafia do tabeli. Z kartką: wynik dodasz potem z pliku GPX z zegarka.</span></div>
+      </li>
     </ol>
-    <p class="note">Na telefonie najwygodniej dodać stronę do ekranu głównego (menu przeglądarki → „Dodaj do ekranu głównego”) – działa wtedy jak aplikacja.
-       To narzędzie treningowe i jest bezpłatne.</p>
-    <button id="witajok">Rozumiem, pokaż zawody</button>
+    <p class="note">Start z telefonem wymaga konta Google, internetu na starcie i włączonego ekranu. Na telefonie najwygodniej dodać stronę do ekranu głównego
+       (menu przeglądarki → „Dodaj do ekranu głównego”). To narzędzie treningowe i jest bezpłatne.</p>
+    <div class="tools"><button id="witajok" class="on">Pokaż zawody</button><button id="witajdemo">Zobacz przykład</button></div>
   </section>
+  <p class="note runonly" id="witajwiecej" hidden><a href="#">Jak to działa?</a></p>
   <div id="cmap"></div>
   <p id="comps-note" class="status">Pobieram listę zawodów…</p>
   <div id="comps"></div>
@@ -564,8 +583,9 @@
     </ol>
     <p>Gdy strona się przypadkiem odświeży w trakcie biegu, wejdź w zawody jeszcze raz („Wróć do biegu”) – zegar liczy od pierwotnego startu.
        Po terminie zawody stają się zwykłym treningiem.</p>
-    <p><b>Biegłeś z kartką?</b> „Biegłem z kartką – dodaj ślad z zegarka” otwiera Analizę na mapie tych zawodów: dodajesz plik GPX i oglądasz swój bieg obok innych,
-       z międzyczasami policzonymi ze śladu. Taki bieg nie trafia do tabeli wyników.</p>
+    <p><b>Biegłeś z kartką?</b> „Biegłem z kartką – dodaj wynik z zegarka”: wybierasz plik GPX całej aktywności, a apka znajduje w nim start przy trójkącie,
+       kolejne punkty (zbliżenie na 20 m) i metę, liczy czas i pokazuje międzyczasy do sprawdzenia. „Dodaj wynik do tabeli” (wymaga konta Google) wpisuje go do wyników
+       z dopiskiem „z zegarka”; punkt, przez który ślad nie przechodzi, daje NKL. W zawodach z terminem bieg musi mieścić się w terminie, a wynik można dodać do 30 dni po biegu.</p>
     <p><b>Odtwarzanie biegów.</b> „Odtwórz biegi” pokazuje na mapie, którędy kto biegł: wszyscy razem od startu,
        razem od wybranego punktu albo każdy o swojej godzinie. Zawodników włączasz i wyłączasz; „sam” zostawia jednego.
        Swój ślad możesz podmienić na dokładniejszy z zegarka – plik GPX całej aktywności, apka sama wytnie z niego czas biegu.</p>
@@ -582,8 +602,8 @@
       <li><b>Paczka do Liveloxa</b> – ZIP z mapą ułożoną na terenie (KMZ oraz JPG z plikiem georeferencji), trasami i wynikami
           w formacie IOF XML 3.0. W Liveloxie zakładasz wydarzenie i wgrywasz po kolei mapę, trasy i wyniki; ślady GPX każdy zawodnik wgrywa sam
           (plik pobiera w „Na żywo” → Moje biegi).</li>
-      <li><b>Ranking cyklu</b> – zawody, którym w „Nowych zawodach” wpisano tę samą nazwę cyklu, mają na górze zakładki wspólny ranking:
-          1000 punktów za wygraną trasę, reszta proporcjonalnie do czasu.</li>
+      <li><b>Klasyfikacja cyklu</b> – zawody, którym w „Nowych zawodach” wpisano tę samą nazwę cyklu, mają wspólną klasyfikację:
+          100 punktów za wygraną trasę, reszta proporcjonalnie do czasu, suma ze wszystkich zawodów. Gdy trasy nazywają się tak samo we wszystkich zawodach cyklu, każda trasa ma osobną klasyfikację.</li>
     </ul>
     <p class="note">Pojedynczy wynik usuniesz razem ze startem w „Starty zawodników” → „Usuń start”; samego czasu nie da się poprawić.
        Nowe zawody publikuje się w zakładce „Nowe zawody”.</p>
@@ -1487,6 +1507,7 @@
       <li><b>Co:</b> trasa, którą przebiegłeś, z czasem – od startu do mety.</li>
       <li><b>Kiedy jest wysyłany:</b> gdy przed startem zaznaczone jest pole „Pokaż mój ślad GPS innym po biegu”. Pole jest domyślnie zaznaczone – jeśli nie chcesz pokazywać śladu, odznacz je przed startem. Apka pamięta Twój wybór na następne zawody.</li>
       <li><b>Ślad z zegarka:</b> trafia do bazy tylko wtedy, gdy sam wgrasz plik GPX; apka przycina go do czasu Twojego biegu.</li>
+      <li><b>Wynik z zegarka (bieg z kartką):</b> plik GPX jest czytany w Twojej przeglądarce. Do bazy trafia dopiero po kliknięciu „Dodaj wynik do tabeli”: imię i nazwisko, czas, międzyczasy i identyfikator konta – tak jak przy biegu z telefonem – a ślad tylko wtedy, gdy zostawisz zaznaczone pole o pokazywaniu śladu.</li>
       <li><b>Kto widzi:</b> każdy, kto otworzy „Odtwórz biegi” w tych zawodach – razem z Twoim imieniem i nazwiskiem.</li>
       <li><b>Bez zgody:</b> ślad zostaje tylko w telefonie. Możesz go udostępnić później.</li>
     </ul>
@@ -1607,10 +1628,11 @@
 <script src="tajne.js"></script>
 <script src="zip.js"></script>
 <script src="zawody.js"></script>
-<script>if (window.BnoKonto) { BnoKonto.mount(document.getElementById('kontobox')); BnoKonto.button(document.getElementById('kontobtn')); }</script>
+<script>if (window.BnoKonto) { BnoKonto.mount(document.getElementById('kontobox')); BnoKonto.button(document.getElementById('kontobtn')); if (window.BnoTajne && BnoTajne.askBadge) BnoTajne.askBadge(document.getElementById('kontobtn')); }</script>
 <script src="live.js"></script>
 <script src="organizator.js"></script>
 <script src="odtwarzacz.js"></script>
+<script src="opisy.js"></script>
 <script src="druk.js"></script>
 <script src="treningi.js"></script>
 <script src="budowa.js"></script>

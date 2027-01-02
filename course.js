@@ -43,6 +43,27 @@
   // ---- projekt tras OCAD (.ocd, FileType = 1) ----
   // Punkty kontrolne to obiekty z opisem w napisach typu 1 (pierwsze pole = kod, Y = rodzaj: s/c/f),
   // trasy to napisy typu 2 (pierwsze pole = nazwa, potem kolejne pozycje: s<kod>, c<kod>, f<kod>).
+  // Opis punktu w projekcie tras OCAD: pola c…h napisu obiektu to symbole kolumn C–H arkusza opisów (numery IOF, np. d2.4),
+  // pole s – wymiar do kolumny F. Bierzemy wyłącznie wartości o postaci numeru symbolu; wszystko inne pomijamy.
+  const OCAD_DIR = { '01': 'N', '02': 'W', '03': 'S', '04': 'E', '05': 'NW', '06': 'SW', '07': 'SE', '08': 'NE' };
+  function describe(fields) {
+    const op = {};
+    for (const f of fields) {
+      const k = f[0], v = f.slice(1).trim();
+      // OCAD zapisuje kierunek jako dwie ostatnie cyfry numeru (sprawdzone na projektach tras z arkuszem opisów z OCAD-a):
+      // g11.508 = symbol 11.5 (narożnik zewnętrzny) w kierunku 08 = NE; kolejność kierunków: N, W, S, E, NW, SW, SE, NE.
+      const m = /^(\d{1,2})\.(\d{1,4})$/.exec(v);
+      if ('cdefgh'.includes(k) && m) {
+        const fr = m[2], dir = fr.length > 2 ? OCAD_DIR[fr.slice(-2)] : '';
+        if (fr.length > 2 && dir === undefined) continue; // nieznany kierunek: wolimy puste pole niż zły symbol
+        op[k] = m[1] + '.' + String(+(fr.length > 2 ? fr.slice(0, -2) : fr)) + (dir || '');
+      }
+      else if ('cdefgh'.includes(k) && /^\d{1,2}\.\d{1,2}[NSEW]{1,2}$/i.test(v)) op[k] = v.toUpperCase();
+      else if (k === 's' && /^[\d.,x×/ ]{1,9}$/.test(v) && !op.f) op.f = v;
+      else if (k === 't' && v && v.length <= 60) op.t = v; // opis słowny (trasy dla początkujących)
+    }
+    return Object.keys(op).length ? op : null;
+  }
   function parseOcadCourses(buffer) {
     const d = new DataView(buffer), size = d.byteLength;
     if (size < 60 || d.getUint16(0, true) !== 0x0cad) throw new Error('To nie jest plik OCAD.');
@@ -87,10 +108,15 @@
       else if (part[0] === 'a') geo.angle = v; else if (part[0] === 'i') geo.grid = v; else if (part[0] === 'r') geo.realWorld = v === 1;
     }
     const byCode = new Map();
+    let described = 0;
     for (const c of csObjects) {
       const o = objs[c.objIndex - base];
       const kind = (c.fields.find((f) => f[0] === 'Y') || 'Yc').slice(1);
-      if (o && o.ok && TYPE[{ s: 'start', c: 'control', f: 'finish' }[kind]]) byCode.set(c.code, { code: c.code, mx: o.x, my: o.y });
+      if (o && o.ok && TYPE[{ s: 'start', c: 'control', f: 'finish' }[kind]]) {
+        const item = { code: c.code, mx: o.x, my: o.y }, op = describe(c.fields);
+        if (op) { item.op = op; described++; }
+        byCode.set(c.code, item);
+      }
     }
     const courses = [];
     for (const fields of courseStrings) {
@@ -103,7 +129,9 @@
       if (list.some((p) => p.type === 'punkt')) courses.push({ name: fields[0] || 'Trasa ' + (courses.length + 1), controls: list });
     }
     if (!courses.length) throw new Error('Nie udało się odczytać tras z pliku projektu OCAD (trasy są, ale nie umiem powiązać ich punktów z pozycjami). Wyeksportuj trasy jako IOF XML 3.0.');
-    return { courses, geo, notes: ['Trasy odczytane z pliku projektu tras OCAD – obejrzyj punkty na mapie przed publikacją.'] };
+    const notes = ['Trasy odczytane z pliku projektu tras OCAD – obejrzyj punkty na mapie przed publikacją.'];
+    if (described) notes.push('Opisy punktów (piktogramy) odczytane z projektu tras dla ' + described + ' punktów – sprawdź je na wydruku próbnym.');
+    return { courses, geo, notes };
   }
 
   // Czy plik .ocd jest projektem tras (a nie mapą)?

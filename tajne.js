@@ -271,7 +271,16 @@
     return entry;
   }
   // ---------- konta organizatorów: prośba o uprawnienia i jej zatwierdzanie przez administratora ----------
-  async function isAdmin() { const u = me(); if (!u) return false; try { return (await call(`admini/${u.uid}`, 'GET', null, true)) === true; } catch (err) { return false; } }
+  // wynik sprawdzenia jest pamiętany do zamknięcia karty (odmowa najwyżej 5 minut), żeby nie pytać bazy przy każdej okazji
+  async function isAdmin() {
+    const u = me(); if (!u) return false;
+    const key = 'bno-admin:' + u.uid;
+    try { const c = JSON.parse(sessionStorage.getItem(key) || 'null'); if (c && (c.v === true || Date.now() - c.at < 300000)) return c.v === true; } catch (err) { /* brak pamięci karty */ }
+    let v = false, sure = true;
+    try { v = (await call(`admini/${u.uid}`, 'GET', null, true)) === true; } catch (err) { sure = !!(err && err.denied); }
+    if (sure) { try { sessionStorage.setItem(key, JSON.stringify({ v, at: Date.now() })); } catch (err) { /* jw. */ } }
+    return v;
+  }
   const askOrg = (n, o) => call(`prosby/${uidOrThrow()}`, 'PUT', { n: String(n || '').trim().slice(0, 60), o: String(o || '').trim().slice(0, 200), at: { '.sv': 'timestamp' } }, true).catch((err) => { throw draftDenied(err); });
   async function myAsk() { const u = me(); if (!u) return null; try { return await call(`prosby/${u.uid}`, 'GET', null, true); } catch (err) { return null; } }
   const dropAsk = (uid) => call(`prosby/${safe(uid || uidOrThrow())}`, 'PUT', null, true);
@@ -284,6 +293,48 @@
   }
   const grant = (uid) => call(`organizatorzy/${safe(uid)}`, 'PUT', true, true);
   const revoke = (uid) => { if (uid === uidOrThrow()) throw new Error('Nie możesz odebrać uprawnień własnemu kontu.'); return call(`organizatorzy/${safe(uid)}`, 'PUT', null, true); };
+  // ---------- znacznik dla administratora: ile próśb o konto organizatora czeka ----------
+  // Bez serwera nie wyślemy e-maila, więc administrator widzi liczbę przy przycisku konta na każdej stronie. Kto nie jest
+  // administratorem, ten poza jednym sprawdzeniem (zapamiętanym do zamknięcia karty) nie wysyła tu żadnych zapytań.
+  const askTarget = () => { // sekcja „Organizatorzy” w panelu na stronie organizatora: otwarta i przewinięta
+    const tab = document.getElementById('tabbtn-comp');
+    if (tab) tab.click();
+    let tries = 0;
+    const timer = setInterval(() => {
+      const sec = document.getElementById('orgludzie');
+      if (sec) { for (let d = sec.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true; }
+      if (sec && !sec.hidden && sec.offsetParent) { clearInterval(timer); sec.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+      else if (++tries > 40) clearInterval(timer);
+    }, 250);
+  };
+  function askBadge(anchor) {
+    if (!anchor || !K() || !base()) return;
+    const b = document.createElement('button');
+    b.id = 'prosbybtn'; b.className = 'prosbybtn'; b.hidden = true;
+    anchor.before(b);
+    b.addEventListener('click', () => { if (window.BNO_PAGE === 'organizator') askTarget(); else location.href = new URL('organizator/', document.baseURI).href + '#prosby'; });
+    let admin = false, timer = null;
+    const count = async () => {
+      if (!admin || !me() || document.visibilityState === 'hidden') return;
+      try { const n = (await people()).asks.length; b.hidden = !n; b.textContent = n === 1 ? '1 prośba o konto' : n + ' prośby o konto'; b.title = 'Prośby o konto organizatora czekające na zatwierdzenie'; }
+      catch (err) { /* brak sieci albo stare reguły: znacznika po prostu nie ma */ }
+    };
+    const check = async () => {
+      const u = me();
+      admin = false; b.hidden = true;
+      if (timer) { clearInterval(timer); timer = null; }
+      if (!u) return;
+      admin = await isAdmin();
+      if (!admin || (me() || {}).uid !== u.uid) return; // w międzyczasie ktoś się przelogował
+      count();
+      timer = setInterval(count, 300000);
+    };
+    K().onChange(() => { check(); });
+    window.addEventListener('bno-prosby', count);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') count(); });
+    check();
+    if (window.BNO_PAGE === 'organizator' && location.hash === '#prosby') askTarget();
+  }
   // Publikacja z zakładki „Publikacja”: zawody albo sama mapa, zawsze z jawną mapą. say: komunikaty o postępie.
   let pendingPub = ''; // identyfikator publikacji przerwanej w tej wizycie: ponowne kliknięcie ją dokańcza
   const twice = async (fn) => { try { return await fn(); } catch (err) { if (err && err.denied) throw err; await new Promise((res) => setTimeout(res, 1500)); return fn(); } }; // jedna ponowna próba przy zerwanym łączu
@@ -391,5 +442,5 @@
     return Object.values(d || {}).filter((v) => v && typeof v.n === 'string' && v.up > 0).sort((a, b) => (a.st === 'done') - (b.st === 'done') || b.up - a.up);
   }
 
-  window.BnoTajne = { draftSave, drafts, draftImage, draftEdit, draftDrop, draftPublish, isAdmin, askOrg, myAsk, dropAsk, people, grant, revoke, purge, sweepLive, replace, shared, share, unshare, startDone, list, resolve, savedOffline, publish, unpublish, edit, starts, dropStart, splitEntry, start, myStart, bundle, entry, isOrg, unzip, split, upload, setOpen, isOpen, ping, live, cached };
+  window.BnoTajne = { askBadge, draftSave, drafts, draftImage, draftEdit, draftDrop, draftPublish, isAdmin, askOrg, myAsk, dropAsk, people, grant, revoke, purge, sweepLive, replace, shared, share, unshare, startDone, list, resolve, savedOffline, publish, unpublish, edit, starts, dropStart, splitEntry, start, myStart, bundle, entry, isOrg, unzip, split, upload, setOpen, isOpen, ping, live, cached };
 })();

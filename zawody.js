@@ -152,6 +152,85 @@
     now.watch = true; save(id, now); // zgoda na ślad z telefonu to osobna decyzja – tu jej nie zmieniamy
     return cut.length;
   }
+  // ---------- wynik z samego śladu GPX (bieg z kartką, bez telefonu) ----------
+  // Ze śladu z zegarka liczymy to samo, co telefon mierzy w biegu: start przy trójkącie (do 25 m), punkty po kolei (do 20 m,
+  // liczy się chwila największego zbliżenia) i metę (do 25 m). Zwraca opis biegu; nic nie wysyła.
+  const START_M = 25, CTRL_M = 20, DAY30 = 30 * 86400000;
+  const dayText = (ms) => new Date(ms).toLocaleString('pl-PL', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  function gpxRun(t, ci, text) {
+    const course = t && Array.isArray(t.trasy) ? t.trasy[ci] : null;
+    if (!course || !Array.isArray(course.punkty) || course.punkty.length < 2) throw new Error('Te zawody nie mają trasy, na której da się policzyć wynik.');
+    const pts = parseGpx(text);
+    if (pts.length < 5) throw new Error('W tym pliku nie ma śladu z czasami. Wyeksportuj z zegarka plik GPX całej aktywności.');
+    const cal = BnoGeo.fit(t.kalibracja);
+    const ctrl = course.punkty.map((p) => Object.assign({ typ: p.typ, kod: p.kod || '' }, BnoGeo.toLatLon(cal, p.px, p.py)));
+    if (ctrl[0].typ !== 'start') throw new Error('Ta trasa nie ma startu, więc nie da się policzyć czasu ze śladu.');
+    const rad = (c) => (c.typ === 'punkt' ? CTRL_M : START_M), memo = new Map();
+    const D = (i, k) => { const key = i * 1000 + k; let v = memo.get(key); if (v === undefined) { v = BnoGeo.distance(pts[i], ctrl[k]); memo.set(key, v); } return v; };
+    const visit = (k, from) => { // pierwsze wejście w zasięg punktu k od pomiaru from; zwraca pomiar największego zbliżenia w tym przejściu
+      const r = rad(ctrl[k]);
+      for (let i = from; i < pts.length; i++) {
+        if (D(i, k) > r) continue;
+        let best = i;
+        for (let j = i; j < pts.length && D(j, k) <= r; j++) if (D(j, k) < D(best, k)) best = j;
+        return best;
+      }
+      return -1;
+    };
+    // każde wyjście spod trójkąta to możliwy start (rozgrzewka przy starcie, meta obok startu); wygrywa to, od którego zalicza się najwięcej
+    const exits = [];
+    for (let i = 0; i < pts.length; i++) if (D(i, 0) <= START_M && (i === pts.length - 1 || D(i + 1, 0) > START_M)) exits.push(i);
+    if (!exits.length) throw new Error('Ten ślad nie przechodzi przez start (trójkąt) wybranej trasy. Sprawdź, czy to właściwy plik i właściwa trasa.');
+    const step = Math.max(1, Math.ceil(exits.length / 60)), last = ctrl.length - 1;
+    const cands = exits.filter((e, k) => k % step === 0 || k === exits.length - 1).map((e) => {
+      let best = e; // chwila największego zbliżenia do trójkąta w ostatnich 20 s przed wyjściem
+      for (let j = e; j >= 0 && D(j, 0) <= START_M && pts[e].ms - pts[j].ms < 20000; j--) if (D(j, 0) < D(best, 0)) best = j;
+      return best;
+    });
+    let m = null;
+    for (const c of cands) {
+      const s = [[0, 0]], missing = [];
+      let at = c;
+      for (let k = 1; k < ctrl.length; k++) { const v = visit(k, at); if (v < 0) { missing.push(k); continue; } s.push([k, pts[v].ms - pts[c].ms]); at = v; }
+      const r = { s, missing, startIdx: c, finIdx: at, finished: !missing.includes(last) };
+      if (!m || (r.finished && !m.finished) || (r.finished === m.finished && (r.missing.length < m.missing.length || (r.missing.length === m.missing.length && r.startIdx > m.startIdx)))) m = r;
+    }
+    const t0 = pts[m.startIdx].ms, fin = m.finished ? pts[m.finIdx].ms : null;
+    const label = (k) => (ctrl[k].typ === 'meta' || k === last ? 'meta' : String(ctrl.slice(0, k + 1).filter((q) => q.typ === 'punkt').length) + (ctrl[k].kod ? ' (' + ctrl[k].kod + ')' : ''));
+    const lost = m.missing.filter((k) => k !== last);
+    const run = { id: t.id, title: t.nazwa || '', course: course.nazwa || '', t0, at: fin, t: fin != null ? fin - t0 : null, s: m.s, m: lost.length, missing: lost.map(label), finished: m.finished, label,
+      st: lost.length ? 'NKL' : 'OK', problem: '', pts: pts.filter((p) => p.ms >= t0 - 20000 && p.ms <= (fin != null ? fin : pts[pts.length - 1].ms) + 20000).map((p) => [p.lat, p.lon, (p.ms - t0) / 1000]) };
+    const zw = when(t.zawody), now = Date.now();
+    if (!run.finished) run.problem = 'Ślad nie dochodzi do mety tej trasy, więc nie da się policzyć czasu. Sam ślad możesz obejrzeć w Analizie.';
+    else if ((zw.from && t0 < zw.from.getTime()) || (zw.to && fin > zw.to.getTime())) run.problem = `Ten bieg (${dayText(t0)}) nie mieści się w terminie zawodów: ${windowText(t.zawody)}.`;
+    else if (fin > now + 300000) run.problem = 'Czasy w tym pliku są z przyszłości – sprawdź datę w zegarku.';
+    else if (fin < now - DAY30) run.problem = `Ten bieg jest sprzed ponad 30 dni (${dayText(t0)}). Wynik z zegarka można dodać do 30 dni po biegu.`;
+    return run;
+  }
+  // Wynik policzony przez gpxRun trafia do wspólnej tabeli (pole g: true = z zegarka), a ślad – jeśli zawodnik się zgadza – do odtwarzania.
+  // Zwraca { kept: w tabeli został lepszy wcześniejszy wynik, track: czy ślad doszedł }.
+  async function addGpxResult(run, name, share) {
+    if (!run || run.problem || !run.finished) throw new Error((run && run.problem) || 'Z tego śladu nie da się policzyć wyniku.');
+    const k = window.BnoKonto, me = k && k.user();
+    if (!me) throw new Error('Zaloguj się (przycisk u góry strony), żeby dodać wynik do tabeli.');
+    const n = String(name || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    if (n.length < 3) throw new Error('Wpisz imię i nazwisko – pod nim wynik trafi do tabeli.');
+    const res = { n, c: run.course, t: Math.round(run.t), st: run.st, m: run.m, s: run.s, at: run.at, d: device(), g: true };
+    let kept = false;
+    try { kept = (await send(run.id, res)) === 'kept'; }
+    catch (err) {
+      if (err.denied) throw new Error('Baza nie przyjęła wyniku. W zawodach z terminem liczy się jeden wynik na osobę, a jeśli to Twój pierwszy – reguły bazy mogą być jeszcze nieaktualne (zgłoś to organizatorowi).');
+      throw new Error(/konta/.test(err.message) ? 'Zaloguj się, żeby dodać wynik do tabeli.' : 'Nie udało się wysłać wyniku. Sprawdź połączenie z internetem i spróbuj ponownie.');
+    }
+    let track = false;
+    if (share && run.pts.length > 1) { try { await sendTrack(run.id, { n, c: res.c, d: res.d, at: res.at, t0: run.t0, src: 'zegarek', up: Date.now(), p: encode(run.pts) }); track = true; } catch (err) { /* wynik jest; ślad można dodać ponownie */ } }
+    const cur = load(run.id);
+    if (!kept && !(cur && cur.state === 'run')) { // wynik z kartki staje się „moim biegiem” w tym telefonie: wyróżnienie w tabeli i wpis w historii konta
+      save(run.id, { state: 'done', uid: me.uid, stamped: false, result: res, title: run.title, km: 0, sent: true, track: '', share: false, trackSent: true, watch: track });
+      k.syncLocal().catch(() => {});
+    }
+    return { kept, track };
+  }
   // Zgoda na pokazanie śladu z apki udzielona po biegu
   async function shareOwn(id) {
     const st = load(id);
@@ -211,7 +290,7 @@
       const tr = mk('tr');
       let pos = '—';
       if (r.st === 'OK') { shown++; if (r.t !== prev) place = shown; prev = r.t; pos = String(place); }
-      const note = r.st === 'OK' ? '' : r.st === 'NKL' ? `NKL – pominięte punkty: ${r.m || '?'}` : 'nie ukończył(a)';
+      const note = [r.st === 'OK' ? '' : r.st === 'NKL' ? `NKL – pominięte punkty: ${r.m || '?'}` : 'nie ukończył(a)', r.g === true ? 'z zegarka' : ''].filter(Boolean).join(' · '); // g: wynik policzony ze śladu GPX (bieg z kartką)
       for (const v of [pos, r.n, r.st === 'DNF' ? '—' : mmss(r.t), note]) tr.append(mk('td', v));
       if (typeof r.u === 'string' && /^[A-Za-z0-9]{1,128}$/.test(r.u) && window.BnoKonto && BnoKonto.available()) { // zawodnik z kontem: nazwisko otwiera jego profil (o ile go udostępnia)
         const a = mk('a', r.n, 'who-link'); a.href = '#'; a.title = 'Profil zawodnika';
@@ -289,5 +368,5 @@
     }
   }
 
-  window.BnoZawody = { load, save, when, windowText, finish, flush, list, show, splitsTable, encode, decode, tracks, parseGpx, shareGpx, shareOwn, online: () => !!base() };
+  window.BnoZawody = { load, save, when, windowText, finish, flush, list, show, splitsTable, encode, decode, tracks, parseGpx, shareGpx, shareOwn, gpxRun, addGpxResult, mmss, online: () => !!base() };
 })();

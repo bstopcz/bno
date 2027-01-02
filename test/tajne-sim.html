@@ -1375,6 +1375,8 @@
     const sv = (v) => { if (v && typeof v === 'object') for (const k in v) { if (v[k] && v[k]['.sv']) v[k] = Date.now(); } return v; };
     if (seg[0] === 'starty') { if (!auth || seg[2] !== auth || DB[path]) return R(false); DB[path] = sv(body); return R(true, DB[path]); }
     if (seg[0] === 'mapy' || seg[0] === 'jawne') { if (!window.ORG) return R(false); DB[path] = body; return R(true, seg[0] === 'mapy' ? {} : body); }
+    if (seg[0] === 'wyniki' && body.g === true) { // wynik z zegarka: bez startu w bazie, najwyżej 30 dni wstecz; nadpisanie tylko w zawodach stałych
+      if (!window.GPXRULES || !auth || seg[2] !== auth || body.u !== auth || (DB[path] && !window.BEZ) || !(body.t >= 0) || body.at > Date.now() + 300000 || body.at < Date.now() - 30 * 86400000) return R(false); DB[path] = body; return R(true, body); }
     if (seg[0] === 'wyniki') { const st = DB['starty/' + seg[1] + '/' + auth], s0 = body.at - body.t;
       if (!auth || seg[2] !== auth || body.u !== auth || DB[path] || !st || s0 < st.t - 5000 || s0 > st.t + 600000 || !(body.t >= 0) || body.at > Date.now() + 300000) return R(false); DB[path] = body;
       if (window.LOSE) { window.LOSE = 0; return Promise.reject(new TypeError('utracona odpowiedz')); } // zapis doszedł, odpowiedź zginęła
@@ -1620,8 +1622,65 @@ setTimeout(async () => {
     const p1 = await BnoTajne.people(); await BnoTajne.grant('X7'); await BnoTajne.dropAsk('UIDME'); const p2 = await BnoTajne.people();
     const self = await Promise.resolve().then(() => BnoTajne.revoke('UIDME')).then(() => 'ODEBRANE (blad!)', (e) => e.message.slice(0, 24)); await BnoTajne.revoke('X8'); const p3 = await BnoTajne.people();
     log('K7 prosba: admin przed ' + adm0 + ' | wlasna prosba ' + my.n + ' / ' + my.o + ' data ' + (my.at > 0) + ' | bez admina: lista ' + ppl0 + ' nadanie ' + gr0);
+    try { sessionStorage.clear(); } catch (e) {} // sprawdzenie administratora jest pamiętane w karcie
     log('K8 administrator ' + (await BnoTajne.isAdmin()) + ' | czekaja ' + p1.asks.map((a) => a.n) + ' organizatorzy ' + p1.orgs.map((o) => o.n || o.uid) + ' | po zatwierdzeniu X7 i odrzuceniu: czekaja ' + p2.asks.length + ' organizatorzy ' + p2.orgs.map((o) => o.n || o.uid) + ' | odebranie sobie: ' + self + ' | po odebraniu X8: ' + p3.orgs.map((o) => o.n || o.uid));
     window.ADMIN = false; window.ORG = false;
+    // ---------- L. wynik z samego GPX, klasyfikacja cyklu, znacznik próśb ----------
+    try { sessionStorage.clear(); } catch (e) {}
+    const gBase = Date.now() - 3600000, mkGpx = (way, t0) => { // ślad: 4 m/s po łamanej, pomiar co 2 s
+      const out = []; let tm = t0 || gBase;
+      for (let i = 1; i < way.length; i++) { const [ax, ay] = way[i - 1], [bx, by] = way[i], n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / 8)); for (let k = i === 1 ? 0 : 1; k <= n; k++) { const q = ll(ax + (bx - ax) * k / n, ay + (by - ay) * k / n); out.push(`<trkpt lat="${q.lat}" lon="${q.lon}"><time>${new Date(tm).toISOString()}</time></trkpt>`); tm += 2000; } }
+      return '<gpx><trk><trkseg>' + out.join('') + '</trkseg></trk></gpx>';
+    };
+    const gEnt = { id: 'gpx1', nazwa: 'Zawody z kartka', kalibracja: kal, zawody: { bez: true }, trasy };
+    const fullW = [[700, 290], [750, 290], [890, 339], [780, 300], [760, 292], [740, 270]];
+    const rn1 = BnoZawody.gpxRun(gEnt, 0, mkGpx(fullW));
+    log('L1 komplet: ukonczony ' + rn1.finished + ' st ' + rn1.st + ' czas ' + Math.round(rn1.t / 1000) + ' s miedzyczasy ' + rn1.s.map((x) => x[0] + ':' + Math.round(x[1] / 1000)).join(' ') + ' brak [' + rn1.missing + '] problem "' + rn1.problem + '" slad ' + rn1.pts.length);
+    const rn2 = BnoZawody.gpxRun(gEnt, 0, mkGpx([[700, 290], [750, 290], [800, 250], [780, 300], [760, 292]]));
+    log('L2 bez punktu 1: st ' + rn2.st + ' m ' + rn2.m + ' brak [' + rn2.missing + '] ukonczony ' + rn2.finished + ' problem "' + rn2.problem + '"');
+    const rn3 = BnoZawody.gpxRun(gEnt, 0, mkGpx([[700, 290], [750, 290], [890, 339], [950, 400]]));
+    const rn3b = await Promise.resolve().then(() => BnoZawody.gpxRun(gEnt, 0, mkGpx([[900, 600], [1000, 700]]))).then(() => 'POLICZONY (blad!)', (e) => e.message.slice(0, 44));
+    const rn3c = await BnoZawody.addGpxResult(rn3, 'Jan Kartka', true).then(() => 'DODANY (blad!)', (e) => e.message.slice(0, 40));
+    log('L3 bez mety: ukonczony ' + rn3.finished + ' problem "' + rn3.problem.slice(0, 48) + '" dodanie: ' + rn3c + ' | slad obok trasy: ' + rn3b);
+    const rn4 = BnoZawody.gpxRun(Object.assign({}, gEnt, { zawody: { od: '2020-01-01', do: '2020-01-02' } }), 0, mkGpx(fullW)), rn4b = BnoZawody.gpxRun(gEnt, 0, mkGpx(fullW, Date.now() - 40 * 86400000));
+    log('L4 poza terminem: "' + rn4.problem.slice(0, 60) + '" | starszy niz 30 dni: "' + rn4b.problem.slice(0, 40) + '"');
+    window.GPXRULES = false; window.BEZ = true;
+    const ad0 = await BnoZawody.addGpxResult(rn1, 'Jan Kartka', true).then(() => 'DODANY (blad!)', (e) => e.message.slice(0, 30));
+    window.GPXRULES = true;
+    const ad1 = await BnoZawody.addGpxResult(rn1, ' Jan  Kartka ', true), wy1 = DB['wyniki/gpx1/UIDME'], trk1 = Object.keys(DB).filter((k) => k.startsWith('slady/gpx1/')).length;
+    const slowR = BnoZawody.gpxRun(gEnt, 0, mkGpx([[700, 290], [750, 290], [890, 339], [890, 500], [890, 339], [780, 300], [760, 292]]));
+    const ad2 = await BnoZawody.addGpxResult(slowR, 'Jan Kartka', false), wy2 = DB['wyniki/gpx1/UIDME'];
+    const fastR = BnoZawody.gpxRun(gEnt, 1, mkGpx([[720, 290], [750, 290], [780, 300], [760, 292]], gBase + 600000));
+    DB['wyniki/gpx1/UIDME'] = Object.assign({}, wy1, { t: 999000 }); const ad3 = await BnoZawody.addGpxResult(fastR, 'Jan Kartka', false), wy3 = DB['wyniki/gpx1/UIDME'];
+    log('L5 stare reguly: ' + ad0 + ' | dodany: g ' + wy1.g + ' n "' + wy1.n + '" c ' + wy1.c + ' st ' + wy1.st + ' t ' + Math.round(wy1.t / 1000) + ' at=meta ' + (wy1.at === rn1.at) + ' u ' + wy1.u + ' slady ' + trk1 + ' stan ' + (BnoZawody.load('gpx1') || {}).state
+      + ' | wolniejszy: zostal ' + ad2.kept + ' t ' + Math.round(wy2.t / 1000) + ' | lepszy od 999 s: zostal ' + ad3.kept + ' t ' + Math.round(wy3.t / 1000) + ' c ' + wy3.c);
+    const boxL = document.createElement('div'); document.body.append(boxL); await BnoZawody.show(boxL, 'gpx1');
+    log('L5b tabela: ' + [...boxL.querySelectorAll('tbody tr')].slice(0, 1).map((tr) => [...tr.children].map((c) => c.textContent).join(' | ')).join(' ; '));
+    boxL.remove(); BnoZawody.save('gpx1', null);
+    // klasyfikacja cyklu: 2 zawody x 2 trasy
+    const RowL = (u, n, c, t, st) => ({ u, n, c, t, st, at: 1e12 + t, d: u + c });
+    const TrL = [{ nazwa: 'A' }, { nazwa: 'B' }], stg1 = { t: { id: 'c1', nazwa: 'Etap pierwszy', trasy: TrL }, rows: [RowL('u1', 'Ala', 'A', 100000, 'OK'), RowL('u2', 'Ola', 'A', 125000, 'OK'), RowL('u3', 'Jan', 'B', 200000, 'OK'), RowL('u4', 'Olek', 'B', 150000, 'NKL')] };
+    const stg2 = { t: { id: 'c2', nazwa: 'Etap drugi', trasy: TrL }, rows: [RowL('u2', 'Ola Nowa', 'A', 90000, 'OK'), RowL('u1', 'Ala', 'A', 180000, 'OK'), RowL('u3', 'Jan', 'B', 300000, 'OK'), RowL('u4', 'Olek', 'B', 240000, 'OK')] };
+    const showR = (rows) => rows.map((p) => p.place + '.' + p.n + '=' + p.sum + '(' + p.pts.map((v) => (v == null ? '-' : v)).join('+') + ',' + p.starts + ')').join(' ');
+    log('L6 trasy cyklu ' + JSON.stringify(BnoOrg.cycleCourses([stg1, stg2])) + ' | A: ' + showR(BnoOrg.ranking([stg1, stg2], 'A')) + ' | B: ' + showR(BnoOrg.ranking([stg1, stg2], 'B')) + ' | wspolna: ' + showR(BnoOrg.ranking([stg1, stg2])));
+    const stg3 = { t: { id: 'c3', nazwa: 'Inne trasy', trasy: [{ nazwa: 'A' }, { nazwa: 'C' }] }, rows: [] };
+    const cyB = document.createElement('div'); document.body.append(cyB); const realList = BnoZawody.list; BnoZawody.list = (id) => Promise.resolve(id === 'c1' ? stg1.rows : stg2.rows);
+    await BnoOrg.cycleBoard(cyB, 'Liga', [stg2.t, stg1.t]);
+    log('L6b rozne trasy -> ' + JSON.stringify(BnoOrg.cycleCourses([stg1, stg3])) + ' | tablica: wybor ' + [...cyB.querySelectorAll('select option')].map((o) => o.value) + ' naglowek ' + [...cyB.querySelectorAll('th')].map((c) => c.textContent).join(',') + ' wiersz 1: ' + [...cyB.querySelectorAll('tbody tr')][0].textContent
+      + ' | CSV: ' + BnoOrg.rankingCsv('Liga', [stg1, stg2]).slice(1).split('\r\n').slice(0, 5).join(' / '));
+    BnoZawody.list = realList; cyB.remove();
+    // znacznik próśb dla administratora
+    const kBtn = document.getElementById('kontobtn') || document.body.appendChild(Object.assign(document.createElement('button'), { id: 'kontobtn' }));
+    window.ORG = true; window.ADMIN = false; for (const k in DB) if (k.startsWith('prosby/')) delete DB[k];
+    DB['prosby/X5'] = { n: 'Ewa', o: 'ewa@example.com', at: 7 }; DB['prosby/X6'] = { n: 'Adam', o: 'tel. 600', at: 8 };
+    const cl0 = CALLS.length; BnoTajne.askBadge(kBtn); await wait(1500);
+    const bdg = document.getElementById('prosbybtn'), nonAdmin = 'ukryty ' + bdg.hidden + ' zapytania [' + CALLS.slice(cl0).filter((c) => /prosby|organizatorzy$/.test(c)) + '] admini ' + CALLS.slice(cl0).filter((c) => /admini/.test(c)).length;
+    bdg.remove(); try { sessionStorage.clear(); } catch (e) {}
+    window.ADMIN = true; BnoTajne.askBadge(kBtn); await wait(1500);
+    const bdg2 = document.getElementById('prosbybtn'), bTxt = bdg2.hidden ? '(ukryty)' : bdg2.textContent;
+    await BnoTajne.grant('X5'); await BnoTajne.dropAsk('X6'); window.dispatchEvent(new Event('bno-prosby')); await wait(1200);
+    log('L7 znacznik: nie-admin ' + nonAdmin + ' | admin: "' + bTxt + '" | po zatwierdzeniu i odrzuceniu ukryty ' + bdg2.hidden);
+    bdg2.remove(); window.ADMIN = false; window.ORG = false; window.ORGS = {};
     log('KONIEC');
   } catch (e) { log('FAIL ' + e.message + ' ' + (e.stack || '').slice(0, 400)); }
 }, 2500);

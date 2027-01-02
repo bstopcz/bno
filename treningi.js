@@ -19,7 +19,11 @@
   function competition(c, t, zw, go) {
     const open = !zw.from && !zw.to; // zawody stałe
     c.insertBefore(el('span', 'badge', open ? 'Zawody stałe' : 'Zawody'), c.firstChild);
-    if (t.cykl) c.append(el('p', 'facts', 'Etap cyklu „' + t.cykl + '” – ranking cyklu jest na górze tej zakładki.'));
+    if (t.cykl) { // etap cyklu: klasyfikacja łączna z wyników wszystkich etapów
+      const list = cycleList.get(t.cykl) || [t], cb = el('button', null, 'Klasyfikacja cyklu'), cbox2 = el('div', 'board');
+      c.append(el('p', 'facts', 'Etap cyklu „' + t.cykl + '” (' + list.length + (list.length === 1 ? ' zawody' : ' zawodów') + ').'));
+      if (window.BnoOrg && BnoOrg.cycleBoard) { cb.addEventListener('click', () => { cb.textContent = 'Odśwież klasyfikację cyklu'; BnoOrg.cycleBoard(cbox2, t.cykl, list); }); c.append(cb, cbox2); }
+    }
     c.append(el('p', 'facts', (open ? 'Bez terminu – biegniesz w dowolnym dniu' : 'Termin: ' + BnoZawody.windowText(t.zawody) + '. Biegniesz, kiedy chcesz') + '; liczy się czas od Twojego startu do mety.'));
     if (zw.phase === 'before') { c.append(el('p', null, 'Zawody jeszcze się nie zaczęły – start z telefonem będzie możliwy w terminie. Mapę z trasą możesz już obejrzeć i wydrukować.')); return; }
     let st = BnoZawody.load(t.id);
@@ -109,6 +113,74 @@
       c.append(tools);
     }
     c.append(box);
+  }
+
+  // Bieg z kartką: ślad GPX z zegarka daje wynik w tabeli (start, punkty i meta liczone ze śladu) i – za zgodą – ślad w odtwarzaniu.
+  let flash = null; // { id, text }: potwierdzenie, które ma przetrwać przerysowanie karty po dodaniu wyniku
+  function paper(c, t, pick) {
+    const btn = el('button', null, 'Biegłem z kartką – dodaj wynik z zegarka'), box = el('div', 'paper'), done = el('p', 'status', '');
+    box.hidden = true; done.hidden = true;
+    if (flash && flash.id === t.id) { done.textContent = flash.text; done.hidden = false; flash = null; }
+    btn.addEventListener('click', () => { box.hidden = !box.hidden; });
+    const file = el('input'), choose = el('button', 'on', 'Wybierz plik GPX z zegarka'), note = el('p', 'note', ''), sum = el('div');
+    file.type = 'file'; file.accept = '.gpx,application/gpx+xml'; file.hidden = true;
+    box.append(el('p', 'note', 'Wgraj plik GPX całej aktywności z zegarka (z czasami). Apka znajdzie w nim start przy trójkącie, kolejne punkty i metę na trasie wybranej wyżej, policzy czas i pokaże go do sprawdzenia. '
+      + 'Punkt zalicza zbliżenie na 20 m, start i metę – na 25 m. Do tabeli nic nie trafi, dopóki nie klikniesz „Dodaj wynik do tabeli”.'), choose, file, note, sum);
+    choose.addEventListener('click', () => file.click());
+    const render = (run) => {
+      sum.replaceChildren();
+      const head = el('p', null, '');
+      head.append('Trasa ' + (run.course || 'bez nazwy') + ' · start ' + new Date(run.t0).toLocaleString('pl-PL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }));
+      if (run.finished) head.append(' · czas: ', el('b', null, BnoZawody.mmss(run.t)));
+      sum.append(head);
+      if (run.s.length > 1) {
+        const wrap = el('div', 'tablewrap'), tb = el('table'), hr = el('tr'), body = el('tbody');
+        for (const h of ['Punkt', 'Czas od startu', 'Odcinek']) hr.append(el('th', null, h));
+        for (let k = 1; k < run.s.length; k++) { const tr = el('tr'); for (const v of [run.label(run.s[k][0]), BnoZawody.mmss(run.s[k][1]), BnoZawody.mmss(run.s[k][1] - run.s[k - 1][1])]) tr.append(el('td', null, v)); body.append(tr); }
+        const th = el('thead'); th.append(hr); tb.append(th, body); wrap.append(tb); sum.append(wrap);
+      }
+      if (run.missing.length) sum.append(el('p', 'status', 'Ślad nie przechodzi przez punkty: ' + run.missing.join(', ') + '. Wynik trafi do tabeli jako NKL (pominięte punkty).'));
+      if (run.problem) { sum.append(el('p', 'status', run.problem)); }
+      else {
+        const name = el('input'), shareBox = el('label', 'sharebox'), share = el('input'), add = el('button', 'on', 'Dodaj wynik do tabeli'), out = el('p', 'note', '');
+        name.type = 'text'; name.maxLength = 40; name.placeholder = 'Imię i nazwisko (do tabeli wyników)';
+        try { name.value = localStorage.getItem('bno-imie') || ''; } catch (err) { /* nieistotne */ }
+        if (!name.value && window.BnoKonto && BnoKonto.user()) name.value = BnoKonto.fullName();
+        share.type = 'checkbox';
+        try { share.checked = localStorage.getItem('bno-slad2') !== 'nie'; } catch (err) { share.checked = true; }
+        shareBox.append(share, document.createTextNode(' Pokaż mój ślad GPS innym po biegu (odtwarzanie biegów)'));
+        const logged = () => !(window.BnoKonto && BnoKonto.available()) || !!BnoKonto.user();
+        if (!logged()) out.textContent = 'Wynik jest przypisany do konta: po kliknięciu poprosimy o zalogowanie przez Google.';
+        add.addEventListener('click', async () => {
+          add.disabled = true;
+          try {
+            if (!logged()) { await BnoKonto.login(); if (!logged()) throw new Error('Zaloguj się, żeby dodać wynik do tabeli.'); }
+            const n = name.value.trim().replace(/\s+/g, ' ');
+            try { localStorage.setItem('bno-imie', n); localStorage.setItem('bno-slad2', share.checked ? 'tak' : 'nie'); } catch (err) { /* nieistotne */ }
+            out.textContent = 'Wysyłam wynik…';
+            const r = await BnoZawody.addGpxResult(run, n, share.checked);
+            flash = { id: t.id, text: r.kept ? 'W tabeli jest już Twój lepszy wynik – zostaje on. ' + (r.track ? 'Ślad z zegarka dodany do odtwarzania.' : '')
+              : 'Wynik z zegarka dodany do tabeli: ' + (run.st === 'OK' ? BnoZawody.mmss(run.t) : 'NKL, ' + BnoZawody.mmss(run.t)) + '.' + (share.checked ? (r.track ? ' Ślad jest w odtwarzaniu biegów.' : ' Śladu nie udało się wysłać – spróbuj dodać go ponownie.') : '') };
+            window.dispatchEvent(new Event('bno-zawody')); // karta rysuje się od nowa: tabela, rekord i potwierdzenie
+          } catch (err) { out.textContent = err.message || 'Nie udało się dodać wyniku.'; add.disabled = false; }
+        });
+        sum.append(name, shareBox, add, out);
+      }
+      if (window.BnoAnaliza && BnoAnaliza.openComp && document.getElementById('tabbtn-replay')) {
+        const an = el('button', null, 'Obejrzyj ślady na mapie (Analiza)');
+        an.addEventListener('click', () => BnoAnaliza.openComp(t.id));
+        sum.append(an);
+      }
+    };
+    file.addEventListener('change', async () => {
+      const f = file.files[0];
+      if (!f) return;
+      note.textContent = 'Czytam ślad…'; sum.replaceChildren();
+      try { const run = BnoZawody.gpxRun(t, pick ? pick() : 0, await f.text()); note.textContent = 'Plik: ' + f.name; render(run); }
+      catch (err) { note.textContent = err.message || 'Nie udało się odczytać pliku.'; }
+      file.value = '';
+    });
+    c.append(btn, done, box);
   }
 
   // Mapa do druku: kto woli biec z kartką, drukuje mapę z wybraną trasą przed startem (to narzędzie treningowe, nie zawody o medale).
@@ -205,12 +277,20 @@
     if (s.mine) p.append(' · Twoje miejsce: ', el('b', null, String(s.place)), ' (' + clock(s.mine.t) + ')');
   }
   const hello = document.getElementById('witaj');
-  if (hello) {
+  if (hello && !window.BNO_ORG) { // tylko apka biegacza; organizator i pracownia nie mają powitania
     let seen = false;
     try { seen = !!localStorage.getItem('bno-witaj'); } catch (err) { /* brak pamięci: powitanie pokaże się ponownie */ }
-    hello.hidden = seen;
-    document.getElementById('witajok').addEventListener('click', () => { hello.hidden = true; try { localStorage.setItem('bno-witaj', '1'); } catch (err) { /* jw. */ } });
-  }
+    const more = document.getElementById('witajwiecej'), demo = document.getElementById('witajdemo');
+    const set = (hide) => { hello.hidden = hide; if (more) more.hidden = !hide; };
+    set(seen);
+    document.getElementById('witajok').addEventListener('click', () => { set(true); try { localStorage.setItem('bno-witaj', '1'); } catch (err) { /* jw. */ } });
+    if (more) more.addEventListener('click', (e) => { e.preventDefault(); set(false); hello.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+    if (demo) { // przykład z dwoma fikcyjnymi biegami w Analizie
+      if (!document.getElementById('tab-replay')) demo.hidden = true;
+      demo.addEventListener('click', () => { if (!(window.BnoAnaliza && BnoAnaliza.openComp && BnoAnaliza.openComp('przyklad'))) document.getElementById('tabbtn-replay').click(); });
+    }
+  } else if (hello) hello.hidden = true;
+  let cycleList = new Map(); // nazwa cyklu -> zawody tego cyklu (do klasyfikacji na karcie zawodów)
   let opened = '', redraw = () => {}; // zawody, w które wszedł biegacz (na nowych stronach lista pokazuje krótkie karty, szczegóły są po wejściu)
   const enter = (id) => { opened = id; redraw(); const top = document.getElementById('cmap') || cbox; if (id) setTimeout(() => (document.getElementById('zaw-' + id) || top).scrollIntoView({ block: 'start', behavior: 'smooth' }), 50); };
   // Krótka karta na liście: nazwa, najważniejsze fakty i wejście.
@@ -300,11 +380,7 @@
     }
     if (zw) results(c, t);
     printing(c, t, sel ? () => +sel.value : null);
-    if (zw && window.BnoAnaliza && BnoAnaliza.openComp && document.getElementById('tabbtn-replay')) { // biegacz z kartką: swój ślad z zegarka ogląda i porównuje w Analizie
-      const an = el('button', null, 'Biegłem z kartką – dodaj ślad z zegarka');
-      an.addEventListener('click', () => BnoAnaliza.openComp(t.id));
-      c.append(an);
-    }
+    if (zw && zw.phase !== 'before' && BnoZawody.gpxRun) paper(c, t, sel ? () => +sel.value : null); // biegacz z kartką: wynik i ślad z zegarka
     // mapę można zapisać w telefonie wcześniej (w domu, na Wi-Fi), żeby w lesie działała bez zasięgu
     const files = [t.plik, t.siatka].filter(Boolean);
     if (t.zdalne && !t.tajne) { // mapa z bazy: zapis w telefonie to jej pobranie do pamięci apki
@@ -355,6 +431,7 @@
         ok = list.filter((t) => t && t.plik && Array.isArray(t.kalibracja) && t.kalibracja.length >= 2);
         comps = ok.filter(isComp); cycles = new Map();
         for (const t of comps) if (t.cykl) cycles.set(t.cykl, (cycles.get(t.cykl) || []).concat([t]));
+        cycleList = cycles;
         draw();
         BnoOrg.panel(document.getElementById('korgbox'), comps);
         if (note) note.textContent = ok.some((t) => !isComp(t)) ? '' : 'Nie ma jeszcze żadnego treningu. Wróć tu później albo wczytaj własną mapę w zakładce „Na żywo”.';
