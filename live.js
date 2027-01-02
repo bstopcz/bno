@@ -1775,7 +1775,8 @@
         track: r.track.map((p) => [Math.round(p[0] * 1e6) / 1e6, Math.round(p[1] * 1e6) / 1e6, Math.round(p[2])]) };
       BnoStore.saveRun(stored);
       showRun(stored);
-      if (cz) { const board = mk('div', null, 'board'); $('lresult').append(board); sent.then(() => BnoZawody.show(board, cz.id)); window.dispatchEvent(new Event('bno-zawody')); }
+      if (cz) { const board = mk('div', null, 'board'); $('lresult').append(board); sent.then(() => BnoZawody.show(board, cz.id)); window.dispatchEvent(new Event('bno-zawody'));
+        const again = () => window.dispatchEvent(new Event('bno-zawody')); sent.then(again, again); } // po wysłaniu wyniku rekord trasy i miejsce na karcie liczą się od nowa
     }, 60);
   }
   function twoTap(b, fn) { // przyciski, których nie chcesz nacisnąć przypadkiem w biegu

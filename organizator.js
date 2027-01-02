@@ -437,7 +437,7 @@
           del.addEventListener('click', async () => {
             if (!twoClicks(del, 'Na pewno usunąć? Kliknij jeszcze raz', 5000)) return;
             del.disabled = true;
-            try { await BnoTajne.unpublish(t.id); row.remove(); form.remove(); info.textContent = 'Usunięto „' + t.nazwa + '” z listy (wpis i obraz mapy). Wyniki, starty i ślady zostały w bazie. Odśwież stronę.'; }
+            try { await BnoTajne.unpublish(t.id); row.remove(); form.remove(); window.dispatchEvent(new CustomEvent('bno-usuniete', { detail: t.id })); info.textContent = 'Usunięto „' + t.nazwa + '” z listy (wpis i obraz mapy). Wyniki, starty i ślady zostały w bazie.'; }
             catch (err) { del.disabled = false; info.textContent = err.denied ? denied : 'Nie udało się usunąć: ' + err.message; }
           });
           delAll.addEventListener('click', async () => {
@@ -445,8 +445,8 @@
             delAll.disabled = true; del.disabled = true;
             try {
               const n = await BnoTajne.purge(t.id, (text) => { info.textContent = text; }); // najpierw dane osobowe: gdyby się nie udało, zawody zostają na liście i można ponowić
-              await BnoTajne.unpublish(t.id); row.remove(); form.remove();
-              info.textContent = 'Usunięto „' + t.nazwa + '” razem z wynikami, startami i śladami (wpisów: ' + n + '). Odśwież stronę.';
+              await BnoTajne.unpublish(t.id); row.remove(); form.remove(); window.dispatchEvent(new CustomEvent('bno-usuniete', { detail: t.id }));
+              info.textContent = 'Usunięto „' + t.nazwa + '” razem z wynikami, startami i śladami (wpisów: ' + n + ').';
             } catch (err) { delAll.disabled = false; del.disabled = false; info.textContent = err.denied ? denied : 'Nie udało się usunąć wszystkiego: ' + err.message + ' Spróbuj ponownie.'; }
           });
           row.append(ed, del, delAll); host.append(form);

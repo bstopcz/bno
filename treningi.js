@@ -381,6 +381,11 @@
         build(extra);
       }).catch(() => { fresh = 'blad'; build(known); });
       window.addEventListener('bno-zawody', draw);
+      window.addEventListener('bno-usuniete', (e) => { // organizator usunął zawody: karta i pinezka znikają od razu, bez odświeżania strony
+        ok = ok.filter((t) => t.id !== e.detail); comps = comps.filter((t) => t.id !== e.detail);
+        try { localStorage.removeItem('bno-lista'); } catch (err) { /* nieistotne */ }
+        draw();
+      });
       if (window.BnoKonto) { let uid = BnoKonto.user() ? BnoKonto.user().uid : null; BnoKonto.onChange((u) => { const now = u ? u.uid : null; if (now !== uid) { uid = now; draw(); } }); } // po zalogowaniu karta zawodów pokazuje zgłoszenie
     })
     .catch(() => {
